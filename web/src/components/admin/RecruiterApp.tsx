@@ -6,7 +6,7 @@
 // only ever sees jobs they posted and the people who applied to them.
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ROLE_LABEL, normalizeRole, jobCategoryLabel, JOB_CATEGORIES,
+  jobCategoryLabel, JOB_CATEGORIES, profileCompletion,
   type ApiClient, type ApplicationStatus, type DirectoryUser, type Job, type JobApplication,
   type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard, type UserRole,
 } from '@vca/shared';
@@ -14,6 +14,30 @@ import { useAuth } from '../../auth/AuthContext';
 import '../../admin.css';
 import { Funnel } from './charts';
 import { UserDetailDrawer } from './UserDetail';
+import { detectRole } from '../career/ats';
+
+// ---- Candidate readiness & domain (all computed from REAL profile data) ----
+// Readiness is the same 0–100 metric as the member's own profile completion and
+// the 70% apply gate, so a recruiter sees exactly the score the candidate sees.
+function readinessOf(u: DirectoryUser): number {
+  const p = u.profile;
+  if (!p) return 0;
+  return profileCompletion({
+    headline: p.headline, bio: p.bio, location: p.location,
+    skills: p.skills, experience: p.experience, education: p.education,
+    hasCv: !!(p.cvUrl || p.cvName),
+  });
+}
+/** Best-guess professional domain from the member's headline + skills (via the ATS role detector). */
+function domainOf(u: DirectoryUser): { id: string; label: string } {
+  const p = u.profile;
+  const r = detectRole({ title: p?.headline ?? '', summary: p?.bio ?? '', skills: p?.skills ?? [] });
+  return { id: r.id, label: r.label };
+}
+/** aa-pill variant by readiness band. */
+function readyClass(score: number): string {
+  return score >= 85 ? 'good' : score >= 70 ? 'recruiter' : score >= 40 ? 'muted' : 'crit';
+}
 
 /* ---------- helpers ---------- */
 const AV = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#6250d6', '#008300', '#e34948'];
@@ -114,25 +138,31 @@ const ICON = {
   reset: 'M3 12a9 9 0 1 0 3-6.7M3 4v4h4',
   eye: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
 };
-const roleCls = (role?: UserRole | string) => {
-  const r = normalizeRole(role || 'member');
-  return r === 'super_admin' ? 'admin' : r === 'recruiter' ? 'recruiter' : 'member';
-};
-
 const STATUS_PILL: Record<string, string> = { shortlisted: 'recruiter', rejected: 'crit', applied: 'muted' };
 const STATUS_LABEL: Record<string, string> = { shortlisted: 'Shortlisted', rejected: 'Not selected', applied: 'Applied' };
 
 /* ================= DASHBOARD ================= */
-function DashboardPage({ goCandidates }: { goCandidates: () => void }) {
+function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; goTalent: () => void }) {
   const { api } = useAuth();
   const { data } = usePage<RecruiterDashboard>(() => api.recruiterDashboard());
+  // Real talent pool: every member, scored with the same readiness metric as the gate.
+  const { data: dir } = usePage(() => api.recruiterListUsers({ page: 1, limit: 100, role: 'member' }), []);
+  const [detail, setDetail] = useState<DirectoryUser | null>(null);
+
+  const scored = useMemo(
+    () => (dir?.users ?? []).map((u) => ({ u, score: readinessOf(u) })).sort((a, b) => b.score - a.score),
+    [dir],
+  );
+  const ready = scored.filter((s) => s.score >= 70);
+  const topReady = ready.slice(0, 6);
+
   if (!data) return <div className="aa-skeleton" />;
   const { funnel } = data;
   const kpis = [
     { label: 'Jobs posted', val: data.jobCount, icon: ICON.jobs, c: '--aa-s4' },
     { label: 'Total applicants', val: funnel.total, icon: ICON.apps, c: '--aa-s1' },
     { label: 'Shortlisted', val: funnel.shortlisted, icon: ICON.users, c: '--aa-s7' },
-    { label: 'Not selected', val: funnel.rejected, icon: ICON.users, c: '--aa-crit' },
+    { label: 'Ready talent (70%+)', val: dir ? ready.length : '—', icon: ICON.check, c: '--aa-good' },
   ];
   return (
     <>
@@ -142,9 +172,36 @@ function DashboardPage({ goCandidates }: { goCandidates: () => void }) {
             <div className="aa-kpi__top">
               <span className="aa-kpi__ic" style={{ background: `color-mix(in srgb, var(${k.c}) 14%, transparent)`, color: `var(${k.c})` }}><Ic d={k.icon} size={18} /></span>
             </div>
-            <div><div className="aa-kpi__val aa-tnum">{fmt(k.val)}</div><div className="aa-kpi__label">{k.label}</div></div>
+            <div><div className="aa-kpi__val aa-tnum">{typeof k.val === 'number' ? fmt(k.val) : k.val}</div><div className="aa-kpi__label">{k.label}</div></div>
           </div>
         ))}
+      </div>
+
+      {/* Pre-vetted talent — real members at 70%+ readiness you can source even before posting */}
+      <div className="aa-card">
+        <div className="aa-card__head">
+          <div><h3>Pre-vetted talent ready now</h3><span className="aa-sub">members at 70%+ profile readiness — source them before you even post a role</span></div>
+          <button className="aa-btn aa-btn--sm" onClick={goTalent}>Browse all talent →</button>
+        </div>
+        {!dir ? <div className="aa-skeleton" /> : topReady.length === 0 ? (
+          <div className="aa-empty">No members have reached 70% readiness yet. As members complete their profiles and CVs, they’ll appear here.</div>
+        ) : (
+          <div className="aa-feed">
+            {topReady.map(({ u, score }) => {
+              const d = domainOf(u);
+              return (
+                <div className="aa-feeditem" key={u.id} style={{ cursor: 'pointer' }} onClick={() => setDetail(u)}>
+                  <span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}</span>
+                  <div className="aa-feed-main">
+                    <p><b>{u.name}</b> <span className={`aa-pill aa-pill--${readyClass(score)} aa-tnum`}>{score}% ready</span> <span className="aa-pill aa-pill--muted">{d.label}</span></p>
+                    <span className="aa-t">{u.profile?.headline || (u.profile?.skills?.slice(0, 3).join(' · ')) || '—'}{u.profile?.location ? ` · ${u.profile.location}` : ''}</span>
+                  </div>
+                  {u.profile?.cvUrl && <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a>}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <div className="aa-grid-2">
@@ -172,6 +229,7 @@ function DashboardPage({ goCandidates }: { goCandidates: () => void }) {
           </div>
         </div>
       </div>
+      {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
     </>
   );
 }
@@ -300,44 +358,76 @@ function PeoplePage() {
   const { api } = useAuth();
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search, 300);
-  const [role, setRole] = useState<UserRole | ''>('');
-  const [page, setPage] = useState(1);
-  useEffect(() => { setPage(1); }, [debounced, role]);
-  const { data, loading } = usePage(() => api.recruiterListUsers({ page, limit: 25, search: debounced, role }), [page, debounced, role]);
-  const users = data?.users ?? [];
+  const [role, setRole] = useState<UserRole | ''>('member');
+  const [minReady, setMinReady] = useState('');   // '', '70', '80', '90'
+  const [skill, setSkill] = useState('');
+  const [domain, setDomain] = useState('');        // ATS role id
+  // Fetch a generous page; readiness/skill/domain are computed and filtered client-side.
+  const { data, loading } = usePage(() => api.recruiterListUsers({ page: 1, limit: 100, search: debounced, role }), [debounced, role]);
   const [detail, setDetail] = useState<DirectoryUser | null>(null);
+
+  const all = data?.users ?? [];
+  const scored = useMemo(
+    () => all.map((u) => ({ u, score: readinessOf(u), dom: domainOf(u) })).sort((a, b) => b.score - a.score),
+    [all],
+  );
+  const domainOpts = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const s of scored) if (!seen.has(s.dom.id)) seen.set(s.dom.id, s.dom.label);
+    return [['', 'All domains'], ...Array.from(seen, ([id, label]) => [id, label] as [string, string])] as [string, string][];
+  }, [scored]);
+  const skillQ = skill.trim().toLowerCase();
+  const rows = scored.filter(({ u, score, dom }) => {
+    if (minReady && score < Number(minReady)) return false;
+    if (domain && dom.id !== domain) return false;
+    if (skillQ && !(u.profile?.skills ?? []).some((sk) => sk.toLowerCase().includes(skillQ))) return false;
+    return true;
+  });
 
   return (
     <>
       <div className="aa-toolbar">
-        <SearchBox value={search} onChange={setSearch} placeholder="Search people by name, email…" />
-        <FilterSelect value={role} onChange={(v) => setRole(v as UserRole | '')} label="Filter by role"
-          options={[['', 'All roles'], ['member', 'Members'], ['recruiter', 'Recruiters'], ['super_admin', 'Admins']]} />
+        <SearchBox value={search} onChange={setSearch} placeholder="Search by name, email…" />
+        <FilterSelect value={minReady} onChange={setMinReady} label="Readiness"
+          options={[['', 'Any readiness'], ['70', '70%+ ready'], ['80', '80%+ ready'], ['90', '90%+ ready']]} />
+        <FilterSelect value={domain} onChange={setDomain} label="Domain" options={domainOpts} />
+        <FilterSelect value={role} onChange={(v) => setRole(v as UserRole | '')} label="Role"
+          options={[['member', 'Members'], ['', 'All roles'], ['recruiter', 'Recruiters'], ['super_admin', 'Admins']]} />
+      </div>
+      <div className="aa-toolbar" style={{ marginTop: -6 }}>
+        <SearchBox value={skill} onChange={setSkill} placeholder="Filter by skill (e.g. React, Figma, SQL, CRM)…" />
         <span className="aa-spacer" />
-        <span className="aa-note">View only</span>
+        <span className="aa-note">{loading ? 'Loading…' : `${rows.length} of ${all.length} loaded match`}</span>
       </div>
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><th>Person</th><th>Role</th><th>Headline</th><th>Location</th><th>Expected salary</th><th>CV</th><th></th></tr></thead>
+            <thead><tr><th>Person</th><th>Readiness</th><th>Domain</th><th>Headline</th><th>Location</th><th>Top skills</th><th>CV</th><th></th></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={7} className="aa-empty">Loading…</td></tr>}
-              {!loading && users.length === 0 && <tr><td colSpan={7} className="aa-empty">No people match.</td></tr>}
-              {users.map((u) => (
+              {loading && <tr><td colSpan={8} className="aa-empty">Loading…</td></tr>}
+              {!loading && rows.length === 0 && <tr><td colSpan={8} className="aa-empty">No people match these filters.</td></tr>}
+              {rows.map(({ u, score, dom }) => (
                 <tr key={u.id} onClick={() => setDetail(u)} style={{ cursor: 'pointer' }}>
                   <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}</span><div><div className="aa-u__name">{u.name}</div><div className="aa-u__mail">{u.email}</div></div></div></td>
-                  <td><span className={`aa-pill aa-pill--${roleCls(u.role)}`}>{ROLE_LABEL[normalizeRole(u.role || 'member')]}</span></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 220 }}>{u.profile?.headline || '-'}</div></td>
+                  <td><span className={`aa-pill aa-pill--${readyClass(score)} aa-tnum`} title="Profile readiness — the same 0–100 score as the 70% apply gate">{score}%</span></td>
+                  <td><span className="aa-pill aa-pill--muted">{dom.label}</span></td>
+                  <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 190 }}>{u.profile?.headline || '-'}</div></td>
                   <td style={{ color: 'var(--aa-text-2)' }}>{u.profile?.location || '-'}</td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>{u.profile?.expectedSalary || '-'}</td>
-                  <td>{u.profile?.cvUrl ? <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>}</td>
+                  <td style={{ color: 'var(--aa-text-2)' }}>
+                    {(u.profile?.skills?.length) ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 230 }}>
+                        {u.profile.skills.slice(0, 4).map((sk) => <span key={sk} className="aa-pill aa-pill--muted" style={{ fontSize: 11 }}>{sk}</span>)}
+                        {u.profile.skills.length > 4 && <span className="aa-note">+{u.profile.skills.length - 4}</span>}
+                      </div>
+                    ) : '-'}
+                  </td>
+                  <td onClick={(e) => e.stopPropagation()}>{u.profile?.cvUrl ? <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good"><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>}</td>
                   <td onClick={(e) => e.stopPropagation()}><div className="aa-rowact"><button className="aa-iconbtn" title="View details" onClick={() => setDetail(u)}><Ic d={ICON.eye} size={15} /></button></div></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? users.length} onPage={setPage} />
       </div>
       {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
     </>
@@ -503,14 +593,14 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
   { id: 'jobs', label: 'My Jobs', icon: ICON.jobs, group: 'Hiring' },
   { id: 'create-job', label: 'Post a Job', icon: ICON.plus, group: 'Hiring' },
   { id: 'candidates', label: 'Candidates', icon: ICON.apps, group: 'Hiring' },
-  { id: 'people', label: 'People', icon: ICON.users, group: 'Talent' },
+  { id: 'people', label: 'Talent Pool', icon: ICON.users, group: 'Talent' },
 ];
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Dashboard', 'Your hiring pipeline at a glance'],
   jobs: ['My Jobs', 'Every role you’ve posted'],
   'create-job': ['Post a Job', 'Create a job or import several from JSON'],
   candidates: ['Candidates', 'Everyone who applied to your roles'],
-  people: ['People', 'Browse every member (view only)'],
+  people: ['Talent Pool', 'Browse members by readiness, domain and skill (view only)'],
 };
 
 function sectionFromPath(): Section {
@@ -543,7 +633,7 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
       case 'create-job': return <CreateJobPage goJobs={() => go('jobs')} />;
       case 'candidates': return <CandidatesPage />;
       case 'people': return <PeoplePage />;
-      default: return <DashboardPage goCandidates={() => go('candidates')} />;
+      default: return <DashboardPage goCandidates={() => go('candidates')} goTalent={() => go('people')} />;
     }
   })();
 
