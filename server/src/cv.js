@@ -90,7 +90,7 @@ async function loadPdfjs() {
   if (!_pdfjs) _pdfjs = import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => null);
   return _pdfjs;
 }
-async function pdfTextPdfjs(buf) {
+export async function pdfTextPdfjs(buf) {
   const lib = await loadPdfjs();
   if (!lib?.getDocument) return '';
   const data = new Uint8Array(buf);
@@ -155,9 +155,11 @@ export function looksGarbled(text) {
   return false;
 }
 
-async function pdfText(buf) {
+// `pdfExtract` runs the heavy pdf.js step; the server injects a worker-thread
+// version so parsing never blocks the event loop. Defaults to in-thread (tests).
+async function pdfText(buf, pdfExtract) {
   let best = '';
-  try { best = await pdfTextPdfjs(buf); } catch { best = ''; }
+  try { best = pdfExtract ? await pdfExtract(buf) : await pdfTextPdfjs(buf); } catch { best = ''; }
   if (best && !looksGarbled(best)) return best;
   let naive = '';
   try { naive = pdfTextNaive(buf); } catch { naive = ''; }
@@ -168,7 +170,7 @@ async function pdfText(buf) {
 }
 
 // ---- dispatch ------------------------------------------------------------
-export async function extractText(buf, contentType = '') {
+export async function extractText(buf, contentType = '', opts = {}) {
   if (!buf || !buf.length) return '';
   const type = String(contentType).toLowerCase();
   const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
@@ -177,7 +179,7 @@ export async function extractText(buf, contentType = '') {
     const txt = isZip ? docxText(buf) : '';
     if (txt) return txt;
   }
-  if (isPdf || type.includes('pdf')) return pdfText(buf);
+  if (isPdf || type.includes('pdf')) return pdfText(buf, opts.pdfExtract);
   return buf.toString('utf8');
 }
 
@@ -590,10 +592,10 @@ export function parseResume(text) {
  *
  * @param {Buffer} buf
  * @param {string} contentType
- * @param {{ aiExtract?: (buf: Buffer, mime: string) => Promise<string> }} [opts]
+ * @param {{ aiExtract?: (buf: Buffer, mime: string) => Promise<string>, pdfExtract?: (buf: Buffer) => Promise<string> }} [opts]
  */
 export async function parseCv(buf, contentType, opts = {}) {
-  let text = await extractText(buf, contentType);
+  let text = await extractText(buf, contentType, { pdfExtract: opts.pdfExtract });
   if ((looksGarbled(text) || text.trim().length < 40) && typeof opts.aiExtract === 'function') {
     try {
       const aiText = await opts.aiExtract(buf, String(contentType || ''));
