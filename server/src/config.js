@@ -40,6 +40,7 @@ function parseDuration(v, fallbackSec) {
 }
 
 const DEV_SECRET = 'dev-only-insecure-secret-change-me-0123456789';
+const DEFAULT_ADMIN_PASSWORD = 'admin';
 
 export const config = {
   isProd,
@@ -79,7 +80,7 @@ export const config = {
   // --- admin dashboard ---
   /** Seeded admin account. Defaults to admin/admin for a quick start — CHANGE THESE in production. */
   adminEmail: (process.env.ADMIN_EMAIL ?? 'admin').trim().toLowerCase(),
-  adminPassword: process.env.ADMIN_PASSWORD ?? 'admin',
+  adminPassword: process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD,
   adminName: process.env.ADMIN_NAME ?? 'Administrator',
 
   // --- social login (OAuth) ---
@@ -132,6 +133,8 @@ export function checkConfig(c = config) {
   if (c.isProd && !c.mongoUri) problems.push('MONGODB_URI is required in production.');
   if (!c.jwtSecret || c.jwtSecret.length < 32) problems.push('JWT_SECRET must be set to at least 32 random characters.');
   if (c.isProd && c.jwtSecret === DEV_SECRET) problems.push('JWT_SECRET must not be the development default.');
+  if (c.isProd && c.adminPassword === DEFAULT_ADMIN_PASSWORD) problems.push('ADMIN_PASSWORD must be changed from the default "admin" in production.');
+  else if (c.isProd && String(c.adminPassword ?? '').length < 10) problems.push('ADMIN_PASSWORD must be at least 10 characters in production.');
   if (c.turnUrls.length && c.turnSecret.length < 32) problems.push('TURN_SECRET must be at least 32 random characters when TURN_URLS is set.');
   return problems;
 }
