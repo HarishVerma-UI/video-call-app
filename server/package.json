@@ -16,6 +16,7 @@
     "@aws-sdk/s3-request-presigner": "^3.700.0",
     "@google/genai": "^3.6.1",
     "mongodb": "^6.10.0",
+    "pdfjs-dist": "4.2.67",
     "ws": "^8.18.0"
   },
   "engines": {

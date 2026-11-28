@@ -16,6 +16,7 @@ import { setAuditStore } from './audit.js';
 import { HttpError, readJson, sendJson } from './http.js';
 import { createRateLimiter } from './auth/rateLimit.js';
 import { createCvChat } from './cvChat.js';
+import { createCvAiExtract } from './cvAi.js';
 import { createPublicCv } from './publicCv.js';
 import { createLogStore } from './logStore.js';
 import { attachSignaling } from './signaling.js';
@@ -129,7 +130,8 @@ export function createApp(
   let signaling;
   // Late-bound: signaling is created below, but social only calls notify at request time.
   const notify = (userId, payload) => signaling?.notifyUser(userId, payload) ?? 0;
-  const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, notify, log });
+  const cvAiExtract = createCvAiExtract({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, log });
+  const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, notify, log, cvAiExtract });
   const cvChat = createCvChat({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, settings: social.settings ?? createMemorySettingsStore(), log, generate: cvChatGenerate });
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media });
