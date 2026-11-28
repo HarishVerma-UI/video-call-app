@@ -73,7 +73,7 @@ function entries(v, keys, maxItems = 20) {
  * @param {{ profiles, connections, posts, dms, media, requireUser, log? }} deps
  */
 export function createSocial(deps) {
-  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs } = deps;
+  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null } = deps;
   // Push a live notification to a user (no-op until signaling is attached).
   const notify = deps.notify ?? (() => 0);
 
@@ -244,7 +244,7 @@ export function createSocial(deps) {
     }
     let parsed;
     try {
-      parsed = parseCv(buf, contentType);
+      parsed = await parseCv(buf, contentType, { aiExtract: cvAiExtract });
     } catch (err) {
       log('cv parse failed', err);
       parsed = { name: '', email: '', phone: '', location: '', headline: '', summary: '', skills: [], experience: [], education: [], category: '', lowConfidence: true };

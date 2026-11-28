@@ -2,9 +2,14 @@
 // plus the /api/profile/cv/parse route.
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
-import { extractText, parseResume, readZipEntry } from '../src/cv.js';
+import { extractText, parseResume, parseCv, looksGarbled, readZipEntry } from '../src/cv.js';
+import { createCvAiExtract } from '../src/cvAi.js';
 import { registerUser, startTestApp } from './helpers.js';
+
+const JAVA_CV_PDF = readFileSync(fileURLToPath(new URL('./fixtures/java-cv-latex.pdf', import.meta.url)));
 
 const RESUME = `Asha Verma
 Senior Angular Developer
@@ -71,13 +76,13 @@ test('readZipEntry reads stored and deflated entries', () => {
   assert.equal(readZipEntry(stored, 'missing.xml'), null);
 });
 
-test('extractText: plain text passes through; docx is unzipped', () => {
-  assert.match(extractText(Buffer.from(RESUME), 'text/plain'), /Angular/);
-  const fromDocx = extractText(docx(RESUME, false), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+test('extractText: plain text passes through; docx is unzipped', async () => {
+  assert.match(await extractText(Buffer.from(RESUME), 'text/plain'), /Angular/);
+  const fromDocx = await extractText(docx(RESUME, false), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   assert.match(fromDocx, /Angular/);
   assert.match(fromDocx, /Asha Verma/);
   // deflated docx, detected by the ZIP magic bytes even with a generic type
-  assert.match(extractText(docx(RESUME, true), 'application/octet-stream'), /TypeScript/);
+  assert.match(await extractText(docx(RESUME, true), 'application/octet-stream'), /TypeScript/);
 });
 
 test('parseResume pulls out the key fields', () => {
@@ -200,4 +205,53 @@ test('cv parse accepts plain-text CVs and rejects other file types', async () =>
 test('cv parse requires auth', async () => {
   const res = await fetch(`http://${t.base}/api/profile/cv/parse`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: RESUME });
   assert.equal(res.status, 401);
+});
+
+test('looksGarbled: real prose is clean, font-dump is garbled', () => {
+  assert.equal(looksGarbled('Results-driven Java developer with 5 years building Spring Boot microservices.'), false);
+  assert.equal(looksGarbled('> on behalf of TeX users groups CIDInit TeX-LXMHRD-LMSans10-Oblique-0 FontAwesome'), true);
+  assert.equal(looksGarbled('\u0005\u0006\u0007\u0001ý÷ö È§È'), true);
+  assert.equal(looksGarbled(''), true);
+});
+
+test('parseCv: reads a LaTeX/CID-font PDF the naive scanner turns to garbage', async () => {
+  const p = await parseCv(JAVA_CV_PDF, 'application/pdf');
+  assert.equal(p.lowConfidence, false);
+  assert.equal(p.name, 'Amit Sharma');
+  assert.match(p.headline, /Java/i);
+  assert.equal(p.category, 'tech');
+  assert.equal(p.email, 'amit.sharma.java@example.com');
+  assert.ok(/Bengaluru/i.test(p.location), `location was "${p.location}"`);
+  for (const s of ['Spring Boot', 'Docker', 'Kubernetes']) assert.ok(p.skills.includes(s), `missing skill ${s}`);
+  assert.ok(p.experience.length >= 2 && p.education.length >= 1);
+  assert.ok(!looksGarbled(p.summary) && /Java/i.test(p.summary));
+});
+
+test('parseCv: AI fallback supplies text when extraction is empty/garbled', async () => {
+  let sawFallback = false;
+  const aiExtract = async () => { sawFallback = true; return RESUME; };
+  // A tiny body extracts to too-little text, so the AI hook is consulted.
+  const p = await parseCv(Buffer.from('hi'), 'application/pdf', { aiExtract });
+  assert.equal(sawFallback, true);
+  assert.equal(p.name, 'Asha Verma');
+  assert.ok(p.skills.includes('Angular'));
+});
+
+test('parseCv: good extraction never calls the AI fallback', async () => {
+  let called = false;
+  const aiExtract = async () => { called = true; return 'IGNORED'; };
+  const p = await parseCv(JAVA_CV_PDF, 'application/pdf', { aiExtract });
+  assert.equal(called, false);
+  assert.equal(p.name, 'Amit Sharma');
+});
+
+test('createCvAiExtract: null without key; uses injected generate with one', async () => {
+  assert.equal(createCvAiExtract({ apiKey: '' }), null);
+  let gotMime = '';
+  const gen = async ({ mime }) => { gotMime = mime; return 'Jane Roe\nSales Executive\n\nSkills\nCRM, Lead Generation'; };
+  const ai = createCvAiExtract({ apiKey: 'k', generate: gen });
+  assert.equal(await ai(Buffer.from('x'), 'image/jpeg'), 'Jane Roe\nSales Executive\n\nSkills\nCRM, Lead Generation');
+  assert.equal(gotMime, 'image/jpeg');
+  // A docx the library already failed on isn't worth sending as opaque bytes.
+  assert.equal(await ai(Buffer.from('x'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), '');
 });

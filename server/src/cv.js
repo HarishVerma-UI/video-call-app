@@ -81,15 +81,47 @@ function docxText(buf) {
   return decodeEntities(s);
 }
 
-// ---- PDF (best effort) ---------------------------------------------------
+// ---- PDF -----------------------------------------------------------------
+// Primary path: pdf.js (Mozilla) decodes the real text layer, including the CID /
+// Type0 fonts that LaTeX, InDesign and many "designed" resumes use — the ones the
+// naive operator scan below turns into font-table garbage.
+let _pdfjs = null;
+async function loadPdfjs() {
+  if (!_pdfjs) _pdfjs = import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => null);
+  return _pdfjs;
+}
+async function pdfTextPdfjs(buf) {
+  const lib = await loadPdfjs();
+  if (!lib?.getDocument) return '';
+  const data = new Uint8Array(buf);
+  const doc = await lib.getDocument({ data, useSystemFonts: false, isEvalSupported: false, disableFontFace: true }).promise;
+  try {
+    const out = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const tc = await page.getTextContent();
+      let line = '';
+      for (const it of tc.items) {
+        line += it.str;
+        if (it.hasEOL) { out.push(line); line = ''; } else if (it.str) line += ' ';
+      }
+      if (line) out.push(line);
+    }
+    return out.join('\n').replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  } finally {
+    try { await doc.destroy(); } catch { /* ignore */ }
+  }
+}
+
+// Fallback: scan the content streams for text-showing operators. Works on simple
+// PDFs; produces garbage on CID fonts, so its output is garbage-checked before use.
 function unescapePdf(s) {
   return s
     .replace(/\\n/g, '\n').replace(/\\r/g, '\n').replace(/\\t/g, '\t')
     .replace(/\\([()\\])/g, '$1')
     .replace(/\\(\d{1,3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
 }
-
-function pdfText(buf) {
+function pdfTextNaive(buf) {
   const str = buf.toString('latin1');
   const parts = [];
   const re = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
@@ -100,15 +132,43 @@ function pdfText(buf) {
   }
   const content = parts.length ? parts.join('\n') : str;
   const chunks = [];
-  // text in ( ) before Tj / TJ / ' / "
   const re2 = /\((?:\\.|[^\\()])*\)/g;
   let t;
   while ((t = re2.exec(content))) chunks.push(unescapePdf(t[0].slice(1, -1)));
   return chunks.join(' ').replace(/[ \t]{2,}/g, ' ');
 }
 
+/**
+ * True when extracted text is not real prose — mostly control/non-printable bytes,
+ * or littered with font-dump tokens (CIDInit, LMSans, FontAwesome, Oblique-0 …).
+ * We treat such text as "couldn't read it" rather than dumping it into the profile.
+ */
+export function looksGarbled(text) {
+  const t = String(text || '');
+  if (t.trim().length < 20) return true;
+  if (/CIDInit|LMSans|LMRoman|FontAwesome|\bObliqueu?-?0\b|\/Type0|BaseFont|FontMatrix|CMapName/i.test(t)) return true;
+  const letters = (t.match(/[A-Za-z]/g) || []).length;
+  const weird = (t.match(/[^\x09\x0A\x0D\x20-\x7E -ɏ]/g) || []).length;
+  // Real resumes are mostly letters; garbage is mostly symbols/control bytes.
+  if (letters < t.length * 0.35) return true;
+  if (weird > t.length * 0.15) return true;
+  return false;
+}
+
+async function pdfText(buf) {
+  let best = '';
+  try { best = await pdfTextPdfjs(buf); } catch { best = ''; }
+  if (best && !looksGarbled(best)) return best;
+  let naive = '';
+  try { naive = pdfTextNaive(buf); } catch { naive = ''; }
+  if (naive && !looksGarbled(naive)) return naive;
+  // Return whichever has the most real letters; parseCv decides if it's usable.
+  const score = (s) => (String(s).match(/[A-Za-z]/g) || []).length;
+  return score(best) >= score(naive) ? best : naive;
+}
+
 // ---- dispatch ------------------------------------------------------------
-export function extractText(buf, contentType = '') {
+export async function extractText(buf, contentType = '') {
   if (!buf || !buf.length) return '';
   const type = String(contentType).toLowerCase();
   const isZip = buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
@@ -443,29 +503,60 @@ export function parseResume(text) {
   const phoneM = clean.match(PHONE_RE);
   const phone = phoneM ? phoneM[0].trim().replace(/\s{2,}/g, ' ') : '';
 
-  let name = '';
-  for (const l of nonEmpty.slice(0, 8)) {
-    if (EMAIL_RE.test(l) || /\d{4,}/.test(l) || SECTION_RE.test(l)) continue;
-    if (/^(curriculum vitae|resume|cv)$/i.test(l)) continue;
-    const words = l.split(/\s+/);
-    if (words.length >= 1 && words.length <= 4 && l.length <= 50 && /^[A-Za-z][A-Za-z.'-]*$/.test(words[0])) { name = l; break; }
-  }
+  const LOCATIONISH = /\b(india|usa|united states|uk|united kingdom|uae|remote|bangalore|bengaluru|pune|mumbai|delhi|noida|gurgaon|gurugram|hyderabad|chennai|kolkata|ahmedabad|jaipur|karnataka|maharashtra)\b/i;
 
+  let name = '';
   let headline = '';
-  const nameIdx = name ? nonEmpty.indexOf(name) : -1;
-  if (nameIdx >= 0) {
-    for (const l of nonEmpty.slice(nameIdx + 1, nameIdx + 4)) {
-      if (EMAIL_RE.test(l) || PHONE_RE.test(l) || SECTION_RE.test(l)) continue;
-      if (l.length >= 3 && l.length <= 80) { headline = l; break; }
+
+  // Designed CVs often put the header on one line: "Full Name | Senior Java
+  // Developer" (also separated by · – —). Split it so the name isn't mistaken for
+  // a stray title fragment, and the title becomes the headline.
+  const SEP_RE = /\s[|•·–—-]\s/;
+  for (let i = 0; i < Math.min(nonEmpty.length, 4); i++) {
+    const l = nonEmpty[i];
+    if (EMAIL_RE.test(l) || /\d{4,}/.test(l) || SECTION_RE.test(l)) continue;
+    const parts = l.split(SEP_RE);
+    if (parts.length !== 2) continue;
+    const left = parts[0].trim();
+    const right = parts[1].trim();
+    const lw = left.split(/\s+/);
+    if (lw.length >= 1 && lw.length <= 4 && left.length <= 50 && /^[A-Za-z][A-Za-z.'-]*$/.test(lw[0])) {
+      name = left;
+      let h = right;
+      // The title may wrap onto the next short line ("…Senior Java Backend" / "Developer").
+      const nxt = nonEmpty[i + 1];
+      if (nxt && nxt.length <= 24 && !nxt.includes(',') && !EMAIL_RE.test(nxt) && !SECTION_RE.test(nxt) && !/\d{4,}/.test(nxt)) h = `${h} ${nxt}`.trim();
+      if (h.length >= 3 && h.length <= 80) headline = h;
+      break;
     }
   }
 
-  // location: a line like "City, Country" near the top, not the name
+  if (!name) {
+    for (const l of nonEmpty.slice(0, 8)) {
+      if (EMAIL_RE.test(l) || /\d{4,}/.test(l) || SECTION_RE.test(l)) continue;
+      if (/^(curriculum vitae|resume|cv)$/i.test(l)) continue;
+      const words = l.split(/\s+/);
+      if (words.length >= 1 && words.length <= 4 && l.length <= 50 && /^[A-Za-z][A-Za-z.'-]*$/.test(words[0])) { name = l; break; }
+    }
+  }
+
+  if (!headline) {
+    const nameIdx = name ? nonEmpty.indexOf(name) : -1;
+    if (nameIdx >= 0) {
+      for (const l of nonEmpty.slice(nameIdx + 1, nameIdx + 4)) {
+        if (EMAIL_RE.test(l) || PHONE_RE.test(l) || SECTION_RE.test(l)) continue;
+        if (l.includes(',') && LOCATIONISH.test(l)) continue; // that's the location line, not a title
+        if (l.length >= 3 && l.length <= 80) { headline = l; break; }
+      }
+    }
+  }
+
+  // location: "City, Country" or "City, State, Country" near the top, not the name/headline
   let location = '';
   for (const l of nonEmpty.slice(0, 10)) {
-    if (l === name || EMAIL_RE.test(l)) continue;
-    const mm = l.match(/^([A-Za-z.'-]+(?:\s[A-Za-z.'-]+){0,2}),\s*([A-Za-z.'-]+(?:\s[A-Za-z.'-]+){0,2})$/);
-    if (mm && l.length <= 50) { location = l; break; }
+    if (l === name || l === headline || EMAIL_RE.test(l)) continue;
+    const mm = l.match(/^[A-Za-z.'-]+(?:\s[A-Za-z.'-]+){0,2}(?:,\s*[A-Za-z.'-]+(?:\s[A-Za-z.'-]+){0,2}){1,2}$/);
+    if (mm && l.length <= 60) { location = l; break; }
   }
 
   let summary = extractSummary(lines);
@@ -489,7 +580,25 @@ export function parseResume(text) {
   return { name, email, phone, location, headline, summary, skills, experience, education, category, lowConfidence };
 }
 
-/** Convenience: bytes → parsed resume fields. */
-export function parseCv(buf, contentType) {
-  return parseResume(extractText(buf, contentType));
+/**
+ * Convenience: bytes → parsed resume fields.
+ *
+ * Reads the file with the library extractor first. If that still comes back
+ * unreadable (a scanned image PDF, an exotic font encoding) and an `aiExtract`
+ * hook is supplied, it asks the AI to read the raw file and parses that text
+ * instead — so even CVs no parser can decode still populate the profile.
+ *
+ * @param {Buffer} buf
+ * @param {string} contentType
+ * @param {{ aiExtract?: (buf: Buffer, mime: string) => Promise<string> }} [opts]
+ */
+export async function parseCv(buf, contentType, opts = {}) {
+  let text = await extractText(buf, contentType);
+  if ((looksGarbled(text) || text.trim().length < 40) && typeof opts.aiExtract === 'function') {
+    try {
+      const aiText = await opts.aiExtract(buf, String(contentType || ''));
+      if (aiText && !looksGarbled(aiText) && aiText.trim().length > text.trim().length) text = aiText;
+    } catch { /* fall back to whatever the library produced */ }
+  }
+  return parseResume(text);
 }
