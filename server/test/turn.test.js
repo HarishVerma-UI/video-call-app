@@ -25,7 +25,7 @@ test('TURN credentials follow the coturn REST scheme and expire', () => {
 });
 
 test('production config insists on a strong TURN secret', () => {
-  const base = { isProd: true, mongoUri: 'mongodb://x', jwtSecret: 'x'.repeat(40), turnUrls: ['turn:a:3478'], turnSecret: 'short' };
+  const base = { isProd: true, mongoUri: 'mongodb://x', jwtSecret: 'x'.repeat(40), adminPassword: 'a-strong-admin-pass', turnUrls: ['turn:a:3478'], turnSecret: 'short' };
   const problems = checkConfig(base);
   assert.ok(problems.some((p) => p.includes('TURN_SECRET')));
   assert.deepEqual(checkConfig({ ...base, turnSecret: SECRET }), []);
