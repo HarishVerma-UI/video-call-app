@@ -3,6 +3,7 @@
 // messages. All routes require a signed-in user.
 
 import { HttpError, readJson, readRaw, sendJson } from './http.js';
+import { createRateLimiter } from './auth/rateLimit.js';
 import { isSuperAdmin } from './auth/roles.js';
 import { recordAudit, actorOf } from './audit.js';
 import { parseCv } from './cv.js';
@@ -73,7 +74,9 @@ function entries(v, keys, maxItems = 20) {
  * @param {{ profiles, connections, posts, dms, media, requireUser, log? }} deps
  */
 export function createSocial(deps) {
-  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null } = deps;
+  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null, pdfExtract = null } = deps;
+  // CV parsing is CPU-heavy (pdf.js) and can call paid AI — throttle it per user.
+  const cvParseLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
   // Push a live notification to a user (no-op until signaling is attached).
   const notify = deps.notify ?? (() => 0);
 
@@ -233,7 +236,9 @@ export function createSocial(deps) {
 
   // Parse an uploaded CV (raw bytes in the body) into profile fields for review.
   async function parseCvHandler(req, res) {
-    await requireUser(req);
+    const user = await requireUser(req);
+    const limited = cvParseLimiter.hit(user.id);
+    if (!limited.ok) throw new HttpError(429, 'Too many CV uploads in a row. Wait a minute and try again.', { retryAfterSec: limited.retryAfterSec });
     const buf = await readRaw(req);
     const contentType = req.headers['content-type'] ?? '';
     try {
@@ -244,7 +249,7 @@ export function createSocial(deps) {
     }
     let parsed;
     try {
-      parsed = await parseCv(buf, contentType, { aiExtract: cvAiExtract });
+      parsed = await parseCv(buf, contentType, { aiExtract: cvAiExtract, pdfExtract });
     } catch (err) {
       log('cv parse failed', err);
       parsed = { name: '', email: '', phone: '', location: '', headline: '', summary: '', skills: [], experience: [], education: [], category: '', lowConfidence: true };

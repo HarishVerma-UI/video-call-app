@@ -207,6 +207,19 @@ test('cv parse requires auth', async () => {
   assert.equal(res.status, 401);
 });
 
+test('cv parse is rate-limited per user', async () => {
+  const u = await registerUser(t.base, 'CV Flooder');
+  const post = () => fetch(`http://${t.base}/api/profile/cv/parse`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain', Authorization: `Bearer ${u.token}` },
+    body: RESUME,
+  });
+  const statuses = [];
+  for (let i = 0; i < 12; i++) statuses.push((await post()).status);
+  assert.ok(statuses.slice(0, 10).every((s) => s === 200), `first 10 should pass: ${statuses}`);
+  assert.ok(statuses.includes(429), `should hit 429 after the limit: ${statuses}`);
+});
+
 test('looksGarbled: real prose is clean, font-dump is garbled', () => {
   assert.equal(looksGarbled('Results-driven Java developer with 5 years building Spring Boot microservices.'), false);
   assert.equal(looksGarbled('> on behalf of TeX users groups CIDInit TeX-LXMHRD-LMSans10-Oblique-0 FontAwesome'), true);

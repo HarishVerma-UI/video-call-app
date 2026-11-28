@@ -114,6 +114,12 @@ export const config = {
     publicBaseUrl: (process.env.S3_PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
   },
 
+  // --- CV parsing ---
+  cv: {
+    /** Worker threads for PDF text extraction (keeps parsing off the event loop). 0 = parse in-thread. */
+    parseWorkers: Number(process.env.CV_PARSE_WORKERS ?? 2),
+  },
+
   // --- auth ---
   jwtSecret: process.env.JWT_SECRET || (isProd ? '' : DEV_SECRET),
   jwtExpiresInSec: parseDuration(process.env.JWT_EXPIRES_IN, 7 * 86400),
