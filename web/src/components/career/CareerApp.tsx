@@ -93,6 +93,8 @@ const ICON = {
   check: 'M20 6 9 17l-5-5',
   sync: 'M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5|M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5',
   spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
+  layers: 'M12 2 2 7l10 5 10-5-10-5z|M2 17l10 5 10-5|M2 12l10 5 10-5',
+  edit: 'M12 20h9|M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
 };
 async function copyText(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; }
@@ -112,11 +114,68 @@ function cvToText(cv: CvData, t: typeof CV_LABELS): string {
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return <label className={`aa-field${wide ? ' aa-field--wide' : ''}`}><span>{label}</span>{children}</label>;
 }
-function CvGeneratorPage() {
-  const { cv, setCv, meta, ats, pullFromProfile, loadSample } = useMasterCv();
-  const [tpl, setTpl] = useState<TemplateId>('modern-tech');
+/** Shared top toolbar for both CV build views (sync, sample, copy, export). */
+function CvToolbar({ tpl }: { tpl: TemplateId }) {
+  const { cv, meta, pullFromProfile, loadSample } = useMasterCv();
   const [msg, setMsg] = useState('');
   const [syncing, setSyncing] = useState(false);
+  const t = CV_LABELS;
+  const syncFromProfile = async () => {
+    if (meta.dirty && !confirm('Replace your unsaved changes with your saved profile?')) return;
+    setSyncing(true); setMsg('');
+    try { await pullFromProfile(); setMsg('Synced from your Huddle profile.'); }
+    catch { setMsg('Could not reach your profile, nothing changed.'); }
+    finally { setSyncing(false); }
+  };
+  const copy = async () => setMsg((await copyText(cvToText(cv, t))) ? 'CV text copied to clipboard.' : 'Copy failed, select the preview manually.');
+  return (
+    <>
+      <div className="cp-toolbar aa-toolbar cp-noprint">
+        <button className="aa-btn" onClick={syncFromProfile} disabled={syncing}><Ic d={ICON.sync} size={15} /> {syncing ? 'Syncing…' : 'Sync from my profile'}</button>
+        <select className="aa-btn cp-sample-select" value="" aria-label="Load a sample persona"
+          onChange={(e) => { const p = PERSONAS.find((x) => x.id === e.target.value); if (!p) return; if (meta.dirty && !confirm('Replace your unsaved changes with a sample CV?')) return; loadSample(p.id); setMsg(`Sample loaded: ${p.label}. It isn’t saved to your profile.`); }}>
+          <option value="">Load sample…</option>
+          {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
+        <span className="aa-spacer" />
+        <button className="aa-btn" onClick={copy}><Ic d={ICON.copy} size={15} /> Copy text</button>
+        <CvExportBar cv={cv} tpl={tpl} />
+      </div>
+      {msg && <p className="aa-msg aa-msg--ok cp-noprint" role="status">{msg}</p>}
+    </>
+  );
+}
+
+/** 3D Template Stage — browse every template pre-filled with the member's real CV. */
+function TemplateStagePage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: Section) => void }) {
+  const { cv, ats } = useMasterCv();
+  const t = CV_LABELS;
+  const active = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[0];
+  const num = TEMPLATES.findIndex((x) => x.id === active.id) + 1;
+  return (
+    <div className="cp-workspace">
+      <CvToolbar tpl={tpl} />
+      <div className="aa-card cp-card cp-noprint">
+        <div className="cp-card__head">
+          <div><h3>Choose a template</h3><span className="cp-card__eyebrow">Your real CV, previewed live in every layout — glide and pick · ATS {ats.score}/100</span></div>
+          <span className="cp-active-template">{active.name}</span>
+        </div>
+        <TemplateGallery templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={t} />
+        <div className="cp-stage-cta cp-noprint">
+          <div className="cp-stage-cta__meta">
+            <span className="cp-stage-cta__num">#{String(num).padStart(2, '0')} / {TEMPLATES.length}</span>
+            <div><b>{active.name}</b><span>{active.desc}</span></div>
+          </div>
+          <button className="aa-btn aa-btn--primary" onClick={() => go('editor')}>Use this template &amp; edit live <Ic d={ICON.next} size={15} /></button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Live CV Editor — all CV section inputs on their own page with an instant preview. */
+function CvEditorPage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: Section) => void }) {
+  const { cv, setCv, ats } = useMasterCv();
   const previewRef = useRef<HTMLDivElement>(null);
   const [previewScale, setPreviewScale] = useState(1);
   const t = CV_LABELS;
@@ -132,49 +191,31 @@ function CvGeneratorPage() {
     return () => window.removeEventListener('resize', updateScale);
   }, []);
 
-  const syncFromProfile = async () => {
-    if (meta.dirty && !confirm('Replace your unsaved changes with your saved profile?')) return;
-    setSyncing(true); setMsg('');
-    try { await pullFromProfile(); setMsg('Synced from your Huddle profile.'); }
-    catch { setMsg('Could not reach your profile, nothing changed.'); }
-    finally { setSyncing(false); }
-  };
-  const copy = async () => setMsg((await copyText(cvToText(cv, t))) ? 'CV text copied to clipboard.' : 'Copy failed, select the preview manually.');
-
   const setExp = (i: number, k: keyof Experience, v: string) => setCv((c) => ({ ...c, experience: c.experience.map((e, j) => j === i ? { ...e, [k]: v } : e) }));
   const addExp = () => setCv((c) => ({ ...c, experience: [...c.experience, { title: '', company: '', start: '', end: '', description: '' }] }));
   const delExp = (i: number) => setCv((c) => ({ ...c, experience: c.experience.filter((_, j) => j !== i) }));
   const setEdu = (i: number, k: keyof Education, v: string) => setCv((c) => ({ ...c, education: c.education.map((e, j) => j === i ? { ...e, [k]: v } : e) }));
   const addEdu = () => setCv((c) => ({ ...c, education: [...c.education, { degree: '', school: '', year: '' }] }));
   const delEdu = (i: number) => setCv((c) => ({ ...c, education: c.education.filter((_, j) => j !== i) }));
-  const activeTemplate = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[0];
+  const active = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[0];
 
   return (
     <div className="cp-workspace">
-      <div className="cp-toolbar aa-toolbar cp-noprint">
-        <button className="aa-btn" onClick={syncFromProfile} disabled={syncing}><Ic d={ICON.sync} size={15} /> {syncing ? 'Syncing…' : 'Sync from my profile'}</button>
-        <select className="aa-btn cp-sample-select" value="" aria-label="Load a sample persona"
-          onChange={(e) => { const p = PERSONAS.find((x) => x.id === e.target.value); if (!p) return; if (meta.dirty && !confirm('Replace your unsaved changes with a sample CV?')) return; loadSample(p.id); setMsg(`Sample loaded: ${p.label}. It isn’t saved to your profile.`); }}>
-          <option value="">Load sample…</option>
-          {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
-        <span className="aa-spacer" />
-        <button className="aa-btn" onClick={copy}><Ic d={ICON.copy} size={15} /> Copy text</button>
-        <CvExportBar cv={cv} tpl={tpl} />
-      </div>
+      <CvToolbar tpl={tpl} />
       <MyCvCard />
-      {msg && <p className="aa-msg aa-msg--ok cp-noprint" role="status">{msg}</p>}
-
-      <div className="aa-card cp-card cp-noprint">
-        <div className="cp-card__head">
-          <div><h3>Choose a template</h3><span className="cp-card__eyebrow">Your real CV, previewed live in every layout — glide and pick</span></div>
-          <span className="cp-active-template">{activeTemplate.name}</span>
-        </div>
-        <TemplateGallery templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={t} />
-      </div>
-
       <div className="cp-grid">
         <div className="cp-stack cp-noprint">
+          <div className="aa-card aa-form cp-card">
+            <div className="aa-card__head"><h3>Active template</h3><button className="aa-btn aa-btn--sm" onClick={() => go('cv')}><Ic d={ICON.layers} size={14} /> Browse stage</button></div>
+            <div className="cp-details-grid">
+              <Field label="Template" wide>
+                <select value={tpl} onChange={(e) => setTpl(e.target.value as TemplateId)}>
+                  {TEMPLATES.map((x, i) => <option key={x.id} value={x.id}>#{i + 1} — {x.name} ({x.category})</option>)}
+                </select>
+              </Field>
+            </div>
+          </div>
+
           <div className="aa-card aa-form cp-card">
             <div className="aa-card__head"><h3>Details</h3></div>
             <div className="aa-form__grid cp-details-grid">
@@ -224,7 +265,7 @@ function CvGeneratorPage() {
         <div className="cp-stack cp-preview-column">
           <div className="cp-preview-heading cp-noprint">
             <div><h3>Live preview</h3><p>Your changes update the CV instantly. ATS score <b data-testid="gen-ats">{ats.score}</b>.</p></div>
-            <span>{activeTemplate.name}</span>
+            <span>{active.name}</span>
           </div>
           <div className="cp-preview-wrap" ref={previewRef}>
             <div className="cp-preview-sized" style={{ width: 794 * previewScale, height: 1123 * previewScale }}>
@@ -305,7 +346,7 @@ function AiCvChatPage({ go }: { go: (s: Section) => void }) {
     }
   };
 
-  const openInGenerator = () => go('cv'); // same masterCV — nothing to copy
+  const openInGenerator = () => go('editor'); // same masterCV — nothing to copy
   const saveToProfile = async () => {
     try { await saveMaster(); setNote('Saved to your profile. Jobs, applications and every Resume tool now use it.'); }
     catch (e) { setErr(cvErrorText(e)); }
@@ -784,7 +825,8 @@ function MockInterviewPage() {
 type Section = StudioSection;
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
-  { id: 'cv', label: 'CV Generator', icon: ICON.cv, group: 'Build' },
+  { id: 'cv', label: '3D Template Stage', icon: ICON.layers, group: 'Build' },
+  { id: 'editor', label: 'Live AI CV Editor', icon: ICON.edit, group: 'Build' },
   { id: 'role', label: 'AI CV Builder', icon: ICON.wand, group: 'Build' },
   { id: 'expert', label: 'Expert CV Review', icon: ICON.expert, group: 'Prepare' },
   { id: 'mock', label: 'Mock Interview', icon: ICON.mic, group: 'Prepare' },
@@ -793,7 +835,8 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
 ];
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Career Dashboard', 'Upload, score and sync your CV, every tool uses the same copy'],
-  cv: ['CV Generator', 'Pick a template, edit live, export'],
+  cv: ['3D Template Stage', 'Glide through every template pre-filled with your real CV'],
+  editor: ['Live AI CV Editor', 'Edit every CV section with an instant live preview'],
   role: ['AI CV Builder', 'Chat with AI, your CV builds itself as you answer'],
   expert: ['Expert CV Review', 'Co-build or refine your CV in a focused 30-minute session'],
   mock: ['Mock Interview', 'Practise a 1:1 mock interview with a specialist and get feedback'],
@@ -823,6 +866,8 @@ function CareerStudio({ exit }: { exit: () => void }) {
   const [expertNotice, setExpertNotice] = useState('');
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
+  // The selected template is shared between the Template Stage and the Editor.
+  const [tpl, setTpl] = useState<TemplateId>('modern-tech');
 
   useEffect(() => {
     const onPop = () => setSection(sectionFromPath());
@@ -857,7 +902,8 @@ function CareerStudio({ exit }: { exit: () => void }) {
 
   const body = (() => {
     switch (section) {
-      case 'cv': return <CvGeneratorPage />;
+      case 'cv': return <TemplateStagePage tpl={tpl} setTpl={setTpl} go={go} />;
+      case 'editor': return <CvEditorPage tpl={tpl} setTpl={setTpl} go={go} />;
       case 'role': return <AiCvChatPage go={go} />;
       case 'expert': return <ExpertReviewPage
         mode={expertMode}

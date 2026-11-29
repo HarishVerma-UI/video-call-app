@@ -6,7 +6,7 @@ import { cvErrorText } from '../../profile/ProfileContext';
 import { ROLES, atsTone } from './ats';
 import { PERSONAS, READY_GATE, SCAN_STAGES, useMasterCv } from './MasterCv';
 
-export type StudioSection = 'dashboard' | 'cv' | 'role' | 'expert' | 'experts' | 'mock' | 'sync';
+export type StudioSection = 'dashboard' | 'cv' | 'editor' | 'role' | 'expert' | 'experts' | 'mock' | 'sync';
 
 const P = {
   upload: 'M12 16V4|M7 9l5-5 5 5|M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3',
@@ -290,7 +290,8 @@ function ReadinessCard({ go }: { go: (s: StudioSection) => void }) {
 /* ================= DASHBOARD ================= */
 export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
   const tools: { id: StudioSection; icon: string; title: string; desc: string }[] = [
-    { id: 'cv', icon: P.cv, title: 'CV Generator', desc: '10 templates, live edit, PDF / CSV / public link' },
+    { id: 'cv', icon: P.cv, title: '3D Template Stage', desc: 'Glide 10 templates pre-filled with your real CV' },
+    { id: 'editor', icon: P.wand, title: 'Live AI CV Editor', desc: 'Edit every section live, export PDF / CSV / link' },
     { id: 'role', icon: P.wand, title: 'AI CV Builder', desc: 'Answer 3 questions, AI writes your CV' },
     { id: 'expert', icon: P.expert, title: 'Expert CV Review', desc: '30-minute session with a specialist' },
     { id: 'mock', icon: P.mic, title: 'Mock Interview', desc: '1:1 practice with instant feedback' },
@@ -366,7 +367,7 @@ export function ProfileSyncPage({ go }: { go: (s: StudioSection) => void }) {
         <section className="aa-card st-card">
           <div className="st-card__head">
             <div><h3>Experience &amp; education</h3><p>{cv.experience.length} role{cv.experience.length === 1 ? '' : 's'} · {cv.education.length} qualification{cv.education.length === 1 ? '' : 's'}</p></div>
-            <button className="aa-btn aa-btn--sm" onClick={() => go('cv')}>Edit in CV Generator</button>
+            <button className="aa-btn aa-btn--sm" onClick={() => go('editor')}>Edit in CV Editor</button>
           </div>
           <ul className="st-facts">
             {cv.experience.map((e, i) => <li key={`e${i}`}><span>{[e.start, e.end].filter(Boolean).join(' – ') || 'Role'}</span><b>{e.title}{e.company ? ` · ${e.company}` : ''}</b></li>)}
