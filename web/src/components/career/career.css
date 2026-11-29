@@ -681,3 +681,10 @@
   .tg__card { width: 240px; height: 330px; margin: -165px 0 0 -120px; }
   .tg__paper { transform: scale(.302); }
 }
+
+/* ===== Template stage "use this" bar ===== */
+.cp-stage-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin: 6px 16px 2px; padding: 12px 16px; border: 1px solid var(--aa-border); border-radius: 14px; background: var(--aa-surface-2); }
+.cp-stage-cta__meta { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cp-stage-cta__num { flex-shrink: 0; font-weight: 700; font-size: 12px; color: var(--aa-accent); font-variant-numeric: tabular-nums; }
+.cp-stage-cta__meta b { font-size: 14px; font-weight: 700; }
+.cp-stage-cta__meta span { display: block; color: var(--aa-muted); font-size: 12px; }
