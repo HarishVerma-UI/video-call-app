@@ -87,7 +87,13 @@ function docxText(buf) {
 // naive operator scan below turns into font-table garbage.
 let _pdfjs = null;
 async function loadPdfjs() {
-  if (!_pdfjs) _pdfjs = import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => null);
+  if (!_pdfjs) {
+    _pdfjs = import('pdfjs-dist/legacy/build/pdf.mjs').catch((e) => {
+      // Loud, once: without pdf.js, LaTeX / CID-font PDFs can't be read (run `npm install`).
+      console.error(`[cv] pdf.js could not be loaded, PDF CVs will fall back to a basic reader: ${e?.message || e}`);
+      return null;
+    });
+  }
   return _pdfjs;
 }
 export async function pdfTextPdfjs(buf) {
@@ -147,11 +153,14 @@ export function looksGarbled(text) {
   const t = String(text || '');
   if (t.trim().length < 20) return true;
   if (/CIDInit|LMSans|LMRoman|FontAwesome|\bObliqueu?-?0\b|\/Type0|BaseFont|FontMatrix|CMapName/i.test(t)) return true;
-  const letters = (t.match(/[A-Za-z]/g) || []).length;
-  const weird = (t.match(/[^\x09\x0A\x0D\x20-\x7E -ɏ]/g) || []).length;
+  // Letters in ANY script (Hindi, Cyrillic, accented Latin…) count as real text.
+  const letters = (t.match(/\p{L}/gu) || []).length;
+  // Garbage = control bytes, replacement/private-use chars, and Latin-1 symbol bytes (÷ ³ ¸ …)
+  // that font programs decode to (not NBSP or the "·" separator); real prose rarely has them.
+  const weird = (t.match(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00A1-\u00B6\u00B8-\u00BF\u00D7\u00F7\uE000-\uF8FF\uFFFD]/gu) || []).length;
   // Real resumes are mostly letters; garbage is mostly symbols/control bytes.
   if (letters < t.length * 0.35) return true;
-  if (weird > t.length * 0.15) return true;
+  if (weird > t.length * 0.08) return true;
   return false;
 }
 
@@ -164,9 +173,9 @@ async function pdfText(buf, pdfExtract) {
   let naive = '';
   try { naive = pdfTextNaive(buf); } catch { naive = ''; }
   if (naive && !looksGarbled(naive)) return naive;
-  // Return whichever has the most real letters; parseCv decides if it's usable.
-  const score = (s) => (String(s).match(/[A-Za-z]/g) || []).length;
-  return score(best) >= score(naive) ? best : naive;
+  // Both readers produced font-table garbage ("CIDInit … LMSans10 … FontAwesome"):
+  // report "couldn't read it" (empty) so nothing garbled ever lands in a profile.
+  return '';
 }
 
 // ---- dispatch ------------------------------------------------------------

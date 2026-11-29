@@ -1,10 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CvPaper, type CV_LABELS, type CvData, type TemplateId } from './CvPaper';
 
 export type TemplateCategory = 'Tech' | 'Executive' | 'Minimal';
 export interface GalleryTemplate { id: TemplateId; name: string; desc: string; category: TemplateCategory }
 
-const CATS: (TemplateCategory | 'All')[] = ['All', 'Tech', 'Executive', 'Minimal'];
+export type TemplateFilter = TemplateCategory | 'All';
+const CATS: TemplateFilter[] = ['All', 'Tech', 'Executive', 'Minimal'];
+
+/** The All / Tech / Executive / Minimal chips; render them anywhere (e.g. in a toolbar). */
+export function TemplateFilters({ value, onChange, total }: { value: TemplateFilter; onChange: (c: TemplateFilter) => void; total: number }) {
+  return (
+    <div className="tg__cats" role="group" aria-label="Template category">
+      {CATS.map((c) => (
+        <button key={c} type="button" className={`tg__cat${value === c ? ' is-on' : ''}`} onClick={() => onChange(c)} aria-pressed={value === c}>
+          {c === 'All' ? `All ${total}` : c}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * A coverflow-style template browser: each card is the member's REAL CV rendered
@@ -12,14 +26,24 @@ const CATS: (TemplateCategory | 'All')[] = ['All', 'Tech', 'Executive', 'Minimal
  * with the arrows, arrow keys, a swipe, or by clicking a side card; the centered
  * card is the selected template for the editor and preview below.
  */
-export function TemplateGallery({ templates, cv, tpl, onSelect, t }: {
+export function TemplateGallery({ templates, cv, tpl, onSelect, t, title, cta, cat: catProp, onCat }: {
   templates: GalleryTemplate[];
   cv: CvData;
   tpl: TemplateId;
   onSelect: (id: TemplateId) => void;
   t: typeof CV_LABELS;
+  /** Shown at the start of the filter row (keeps the header to one line). */
+  title?: ReactNode;
+  /** Action next to the selected template's name, e.g. "Use this template". */
+  cta?: ReactNode;
+  /** Controlled filter: pass both to show the filters elsewhere (the row here is then hidden). */
+  cat?: TemplateFilter;
+  onCat?: (c: TemplateFilter) => void;
 }) {
-  const [cat, setCat] = useState<TemplateCategory | 'All'>('All');
+  const [catState, setCatState] = useState<TemplateFilter>('All');
+  const controlled = catProp !== undefined && !!onCat;
+  const cat = controlled ? catProp : catState;
+  const setCat = controlled ? onCat : setCatState;
   const list = useMemo(() => (cat === 'All' ? templates : templates.filter((x) => x.category === cat)), [cat, templates]);
   const [idx, setIdx] = useState(() => Math.max(0, templates.findIndex((x) => x.id === tpl)));
 
@@ -54,14 +78,13 @@ export function TemplateGallery({ templates, cv, tpl, onSelect, t }: {
 
   return (
     <div className="tg">
-      <div className="tg__filters">
-        {CATS.map((c) => (
-          <button key={c} type="button" className={`tg__cat${cat === c ? ' is-on' : ''}`} onClick={() => setCat(c)}>
-            {c === 'All' ? `All ${templates.length}` : c}
-          </button>
-        ))}
-        <span className="tg__hint" aria-hidden="true">← → to glide · click a side card</span>
-      </div>
+      {!controlled && (
+        <div className="tg__filters">
+          {title}
+          <TemplateFilters value={cat} onChange={setCat} total={templates.length} />
+          <span className="tg__hint" aria-hidden="true">← → to glide · click a side card</span>
+        </div>
+      )}
 
       <div
         className="tg__stage"
@@ -119,6 +142,8 @@ export function TemplateGallery({ templates, cv, tpl, onSelect, t }: {
           </>}
         </div>
         <button type="button" className="tg__nav" onClick={() => go(1)} aria-label="Next template">›</button>
+        {controlled && <span className="tg__hint tg__hint--meta" aria-hidden="true">← → to glide · click a side card</span>}
+        {cta && <div className="tg__cta">{cta}</div>}
       </div>
     </div>
   );

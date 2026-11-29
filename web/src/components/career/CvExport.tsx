@@ -99,7 +99,8 @@ export const publicCvUrl = (slug: string) => `${location.origin}/${slug}`;
  * Download PDF / CSV + "Public link" for any CV on the Resume pages. The link
  * panel and messages open as a popover under the buttons.
  */
-export function CvExportBar({ cv, tpl }: { cv: CvData; tpl: TemplateId }) {
+/** `linkOnly`: just the public-link button and panel (New CV has its own downloads). */
+export function CvExportBar({ cv, tpl, linkOnly = false }: { cv: CvData; tpl: TemplateId; linkOnly?: boolean }) {
   const { api } = useAuth();
   const [busy, setBusy] = useState<'' | 'pdf' | 'link'>('');
   const [published, setPublished] = useState<PublishedCv | null>(null);
@@ -141,10 +142,14 @@ export function CvExportBar({ cv, tpl }: { cv: CvData; tpl: TemplateId }) {
   return (
     <div className="cp-export cp-noprint">
       <div className="cp-export__btns">
-        <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void pdf()} disabled={!!busy} data-testid="cv-download-pdf">
-          {busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
-        </button>
-        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv(cv)} disabled={!!busy} data-testid="cv-download-csv">Download CSV</button>
+        {!linkOnly && (
+          <>
+            <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void pdf()} disabled={!!busy} data-testid="cv-download-pdf">
+              {busy === 'pdf' ? 'Preparing PDF…' : 'Download PDF'}
+            </button>
+            <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv(cv)} disabled={!!busy} data-testid="cv-download-csv">Download CSV</button>
+          </>
+        )}
         <button className={`aa-btn aa-btn--sm${panel ? ' is-on' : ''}`} onClick={() => setPanel((p) => !p)} aria-expanded={panel} data-testid="cv-public-link">
           {published ? 'Public link · on' : 'Public link'}
         </button>

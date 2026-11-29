@@ -1,14 +1,14 @@
 // Resume studio screens built on masterCV: the status bar, the Career Dashboard
 // (CV upload + optical laser scan, Live Skill & ATS Analyzer, toolkit) and
 // My Profile & Sync.
-import { useEffect, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cvErrorText } from '../../profile/ProfileContext';
-import { ROLES, atsTone } from './ats';
+import { atsTone } from './ats';
 import { PERSONAS, READY_GATE, SCAN_STAGES, useMasterCv } from './MasterCv';
 
-export type StudioSection = 'dashboard' | 'cv' | 'editor' | 'role' | 'expert' | 'experts' | 'mock' | 'sync';
+export type StudioSection = 'dashboard' | 'builder' | 'cv' | 'editor' | 'role' | 'expert' | 'experts' | 'mock' | 'sync';
 
-const P = {
+export const P = {
   upload: 'M12 16V4|M7 9l5-5 5 5|M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3',
   file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z|M14 2v6h6',
   check: 'M20 6 9 17l-5-5',
@@ -21,7 +21,7 @@ const P = {
   mic: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z|M5 11a7 7 0 0 0 14 0M12 18v4',
   sync: 'M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5|M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5',
 };
-const I = ({ d, size = 16 }: { d: string; size?: number }) => (
+export const I = ({ d, size = 16 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d.split('|').map((p, i) => <path key={i} d={p} />)}</svg>
 );
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
@@ -48,7 +48,7 @@ export function StudioStatus({ go }: { go: (s: StudioSection) => void }) {
 type ScanState = { kind: 'file' | 'sample'; label: string; stage: number; pct: number; done: boolean; error: string; note: string };
 const STAGE_MS = 650;
 
-function useScanRunner() {
+export function useScanRunner() {
   const { uploadCv, loadSample } = useMasterCv();
   const [scan, setScan] = useState<ScanState | null>(null);
   const timers = useRef<number[]>([]);
@@ -68,7 +68,8 @@ function useScanRunner() {
       .catch((e) => setScan((s) => (s ? { ...s, error: cvErrorText(e) } : s)));
   };
   const scanFile = (file: File) => run('file', file.name, async () => {
-    const filled = await uploadCv(file);
+    const { filled, lowConfidence } = await uploadCv(file);
+    if (lowConfidence) return 'File saved, but we couldn’t read the text inside it (it may be a scanned or image PDF). Paste your CV text into the box, or upload a Word / text version.';
     return filled.length ? `Saved to your profile, filled ${filled.join(', ')} from your CV.` : 'Saved to your profile. Jobs and applications now use this CV.';
   });
   const scanSample = (id: string) => {
@@ -83,7 +84,7 @@ function useScanRunner() {
   return { scan, setScan, scanFile, scanSample };
 }
 
-function ScanPanel({ scan, onClose }: { scan: ScanState; onClose: () => void }) {
+export function ScanPanel({ scan, onClose }: { scan: ScanState; onClose: () => void }) {
   return (
     <div className={`st-scan${scan.done ? ' is-done' : ''}${scan.error ? ' is-error' : ''}`} data-testid="cv-scan" role="status" aria-live="polite">
       <div className="st-scan__doc" aria-hidden="true">
@@ -114,52 +115,8 @@ function ScanPanel({ scan, onClose }: { scan: ScanState; onClose: () => void }) 
   );
 }
 
-function UploadCard() {
-  const { meta } = useMasterCv();
-  const { scan, setScan, scanFile, scanSample } = useScanRunner();
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
-  const busy = !!scan && !scan.done && !scan.error;
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault(); setOver(false);
-    const f = e.dataTransfer.files?.[0];
-    if (f && !busy) scanFile(f);
-  };
-  return (
-    <section className="aa-card st-card st-upload" data-testid="cv-upload-card">
-      <div className="st-card__head">
-        <div><h3>Your CV</h3><p>Upload once, we read it, score it and sync your profile, jobs and every tool here.</p></div>
-        {meta.hasUploadedCV && <span className="st-pill st-pill--ok"><I d={P.check} size={12} /> {meta.fileName}</span>}
-      </div>
-      {scan ? <ScanPanel scan={scan} onClose={() => setScan(null)} /> : (
-        <div
-          className={`st-drop${over ? ' is-over' : ''}`}
-          onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={onDrop}
-          onClick={() => input.current?.click()} role="button" tabIndex={0}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.current?.click(); } }}
-          data-testid="cv-drop"
-        >
-          <span className="st-drop__ic"><I d={P.upload} size={22} /></span>
-          <strong>{meta.hasUploadedCV ? 'Drop a new CV to replace it' : 'Drag & drop your CV here'}</strong>
-          <span>or <u>browse files</u> · PDF, DOC, DOCX or TXT · up to 5 MB</span>
-        </div>
-      )}
-      <input ref={input} type="file" accept=".pdf,.doc,.docx,.txt" hidden data-testid="cv-file-input"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) scanFile(f); e.target.value = ''; }} />
-      <div className="st-demo">
-        <span>Or try a demo persona:</span>
-        {PERSONAS.map((p) => (
-          <button key={p.id} className="st-demo__btn" onClick={() => scanSample(p.id)} disabled={busy} data-testid={`demo-${p.id}`}>
-            <I d={P.spark} size={13} /> {p.label}
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /* ================= Live Skill & ATS Analyzer ================= */
-function ScoreRing({ score, size = 112 }: { score: number; size?: number }) {
+export function ScoreRing({ score, size = 112 }: { score: number; size?: number }) {
   const r = size / 2 - 9;
   const c = 2 * Math.PI * r;
   return (
@@ -203,121 +160,7 @@ export function SkillEditor({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function AtsAnalyzer() {
-  const { cv, ats, meta, setRole, setCv } = useMasterCv();
-  const addKeyword = (k: string) => setCv((c) => (c.skills.some((s) => s.toLowerCase() === k.toLowerCase()) ? c : { ...c, skills: [...c.skills, k] }));
-  return (
-    <section className="aa-card st-card st-analyzer" data-testid="ats-analyzer">
-      <div className="st-card__head">
-        <div><h3>Live Skill &amp; ATS Analyzer</h3><p>Every skill you add or remove re-scores your CV instantly.</p></div>
-        <label className="st-role">
-          <span>Target role</span>
-          <select value={meta.roleId ?? ''} onChange={(e) => setRole(e.target.value || null)} data-testid="ats-role">
-            <option value="">Auto · {ats.role.label}</option>
-            {ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="st-analyzer__grid">
-        <div className="st-analyzer__score">
-          <ScoreRing score={ats.score} />
-          <ul className="st-parts">
-            {ats.parts.map((p) => (
-              <li key={p.id}>
-                <div className="st-parts__row"><span>{p.label}</span><b>{p.got}/{p.max}</b></div>
-                <div className="st-parts__bar"><span style={{ width: `${(p.got / p.max) * 100}%` }} /></div>
-                <small>{p.tip}</small>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="st-analyzer__kw">
-          <div className="st-kw">
-            <h4>Matched keywords <span>{ats.matched.length}/{ats.role.keywords.length}</span></h4>
-            <div className="st-chips">
-              {ats.matched.length ? ats.matched.map((k) => <span key={k} className="st-kw-chip is-hit"><I d={P.check} size={11} /> {k}</span>) : <span className="st-muted">None yet</span>}
-            </div>
-          </div>
-          <div className="st-kw">
-            <h4>Missing (tap to add) <span>{ats.missing.length}</span></h4>
-            <div className="st-chips" data-testid="ats-missing">
-              {ats.missing.length ? ats.missing.map((k) => <button key={k} className="st-kw-chip is-miss" onClick={() => addKeyword(k)}><I d={P.plus} size={11} /> {k}</button>) : <span className="st-muted">All covered, nice.</span>}
-            </div>
-            <p className="st-muted st-kw__note">Only add skills you really have, recruiters will ask about them.</p>
-          </div>
-          <div className="st-kw">
-            <h4>Your skills <span>{cv.skills.length}</span></h4>
-            <SkillEditor compact />
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* ================= readiness + sync summary ================= */
-function ReadinessCard({ go }: { go: (s: StudioSection) => void }) {
-  const { cv, meta, readiness, ready, saveToProfile } = useMasterCv();
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState('');
-  const save = async () => { setSaving(true); setErr(''); try { await saveToProfile(); } catch (e) { setErr(cvErrorText(e)); } finally { setSaving(false); } };
-  const tone = ready ? 'good' : readiness >= 50 ? 'warn' : 'crit';
-  return (
-    <section className="aa-card st-card st-ready" data-testid="readiness-card">
-      <div className="st-card__head"><div><h3>Job readiness</h3><p>Applying needs {READY_GATE}% and a CV file.</p></div><span className={`st-badge st-badge--${tone}`}><b>{readiness}%</b></span></div>
-      <div className="st-gate">
-        <div className={`st-gate__bar st-gate__bar--${tone}`}><span style={{ width: `${readiness}%` }} /><i style={{ left: `${READY_GATE}%` }} title={`${READY_GATE}% gate`} /></div>
-        <div className="st-gate__legend"><span>0%</span><span style={{ left: `${READY_GATE}%` }}>{READY_GATE}% gate</span><span>100%</span></div>
-      </div>
-      <ul className="st-facts">
-        <li><span>Name</span><b>{cv.name || '-'}</b></li>
-        <li><span>Headline</span><b>{cv.title || '-'}</b></li>
-        <li><span>CV file</span><b>{meta.hasUploadedCV ? meta.fileName : 'Not uploaded'}</b></li>
-        <li><span>Last synced</span><b>{when(meta.lastSyncedAt)}</b></li>
-      </ul>
-      {meta.dirty ? (
-        <div className="st-unsaved">
-          <span>{meta.source === 'sample' ? 'Sample CV in use, your profile is unchanged.' : 'You have changes that Jobs and recruiters don’t see yet.'}</span>
-          <button className="aa-btn aa-btn--sm aa-btn--primary" onClick={() => void save()} disabled={saving} data-testid="dash-save">{saving ? 'Saving…' : 'Save & sync'}</button>
-        </div>
-      ) : <p className="st-synced"><I d={P.check} size={13} /> In sync with your profile and Jobs</p>}
-      {err && <p className="aa-msg">{err}</p>}
-      <button className="aa-btn aa-btn--sm st-ready__link" onClick={() => go('sync')}>Open My Profile &amp; Sync</button>
-    </section>
-  );
-}
-
-/* ================= DASHBOARD ================= */
-export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
-  const tools: { id: StudioSection; icon: string; title: string; desc: string }[] = [
-    { id: 'cv', icon: P.cv, title: '3D Template Stage', desc: 'Glide 10 templates pre-filled with your real CV' },
-    { id: 'editor', icon: P.wand, title: 'Live AI CV Editor', desc: 'Edit every section live, export PDF / CSV / link' },
-    { id: 'role', icon: P.wand, title: 'AI CV Builder', desc: 'Answer 3 questions, AI writes your CV' },
-    { id: 'expert', icon: P.expert, title: 'Expert CV Review', desc: '30-minute session with a specialist' },
-    { id: 'mock', icon: P.mic, title: 'Mock Interview', desc: '1:1 practice with instant feedback' },
-    { id: 'sync', icon: P.sync, title: 'My Profile & Sync', desc: 'Edit details and sync everywhere' },
-  ];
-  return (
-    <div className="st-dash">
-      <div className="st-dash__top">
-        <UploadCard />
-        <ReadinessCard go={go} />
-      </div>
-      <AtsAnalyzer />
-      <section className="aa-card st-card">
-        <div className="st-card__head"><div><h3>Career toolkit</h3><p>Everything uses the same CV, changes show up everywhere instantly.</p></div></div>
-        <div className="st-tools">
-          {tools.map((t) => (
-            <button key={t.id} className="st-tool" onClick={() => go(t.id)}>
-              <span className="st-tool__ic"><I d={t.icon} size={18} /></span>
-              <strong>{t.title}</strong><span>{t.desc}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
+export { StudioDashboard } from './JdMatcher';
 
 /* ================= MY PROFILE & SYNC ================= */
 function Row({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -367,7 +210,7 @@ export function ProfileSyncPage({ go }: { go: (s: StudioSection) => void }) {
         <section className="aa-card st-card">
           <div className="st-card__head">
             <div><h3>Experience &amp; education</h3><p>{cv.experience.length} role{cv.experience.length === 1 ? '' : 's'} · {cv.education.length} qualification{cv.education.length === 1 ? '' : 's'}</p></div>
-            <button className="aa-btn aa-btn--sm" onClick={() => go('editor')}>Edit in CV Editor</button>
+            <button className="aa-btn aa-btn--sm" onClick={() => go('editor')}>Edit in New CV</button>
           </div>
           <ul className="st-facts">
             {cv.experience.map((e, i) => <li key={`e${i}`}><span>{[e.start, e.end].filter(Boolean).join(' – ') || 'Role'}</span><b>{e.title}{e.company ? ` · ${e.company}` : ''}</b></li>)}

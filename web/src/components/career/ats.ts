@@ -10,7 +10,13 @@
 //   CV file          5  a CV file uploaded and attached to the profile
 import type { CvData } from './CvPaper';
 
-export interface RoleProfile { id: string; label: string; match: RegExp; keywords: string[] }
+export interface RoleProfile {
+  id: string; label: string; match: RegExp;
+  /** Required terms (full weight). */
+  keywords: string[];
+  /** Nice-to-have terms (half weight); e.g. from a job description's "Preferred" lines. */
+  preferred?: string[];
+}
 
 /**
  * A professional domain every CV falls into, not just developers — the keyword
@@ -63,7 +69,10 @@ export function detectRole(cv: Pick<CvData, 'title' | 'summary' | 'skills'>): Ro
   return GENERIC_ROLE;
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]/g, '');
+// Unicode-aware: letters (\p{L}) + combining marks (\p{M}, e.g. Hindi matras) + digits, in ANY
+// language, so "gestión", "ग्राहक संतुष्टि" or "Управление" match the same as "Angular".
+const NON_WORD = /[^\p{L}\p{M}\p{N}+#]/gu;
+const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(NON_WORD, '');
 /** Same-meaning spellings: "NodeJS" = "Node.js", "Customer support" ≈ "Customer Service"… */
 const ALIASES: Record<string, string[]> = {
   nodejs: ['node'], reactjs: ['react'], restapis: ['rest', 'restapi', 'restfulapis', 'apis'],
@@ -72,7 +81,7 @@ const ALIASES: Record<string, string[]> = {
   springboot: ['spring'], crm: ['salesforce', 'zendesk', 'freshdesk', 'hubspot'],
 };
 /** Lower-case words separated by single spaces, padded — for whole-word phrase search. */
-const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim()} `;
+const words = (s: string) => ` ${s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}+#]+/gu, ' ').trim()} `;
 function keywordFound(keyword: string, skills: Set<string>, text: string): boolean {
   const k = norm(keyword);
   if ([k, ...(ALIASES[k] ?? [])].some((f) => skills.has(f))) return true;
@@ -92,11 +101,17 @@ export function atsScore(cv: CvData, opts: { hasUploadedCV: boolean; role?: Role
   const role = opts.role ?? detectRole(cv);
   const skillSet = new Set(cv.skills.map(norm).filter(Boolean));
   const text = words([cv.title, cv.summary, ...cv.experience.flatMap((e) => [e.title, e.description ?? ''])].join(' '));
-  const matched = role.keywords.filter((k) => keywordFound(k, skillSet, text));
-  const missing = role.keywords.filter((k) => !matched.includes(k));
+  const preferred = (role.preferred ?? []).filter((k) => !role.keywords.includes(k));
+  const all = [...role.keywords, ...preferred];
+  const matched = all.filter((k) => keywordFound(k, skillSet, text));
+  const missing = all.filter((k) => !matched.includes(k));
 
-  // Full marks at ~85% coverage — every extra matched keyword visibly moves the score.
-  const keywordPts = Math.round(35 * Math.min(1, matched.length / Math.max(1, Math.round(role.keywords.length * 0.85))));
+  // Required terms count 1, nice-to-haves 0.5. Full marks at ~85% of the weighted total,
+  // so every extra matched keyword visibly moves the score.
+  const weight = (k: string) => (role.keywords.includes(k) ? 1 : 0.5);
+  const total = all.reduce((a, k) => a + weight(k), 0);
+  const got = matched.reduce((a, k) => a + weight(k), 0);
+  const keywordPts = total ? Math.round(35 * Math.min(1, got / Math.max(1, total * 0.85))) : 0;
   const skillPts = Math.round(15 * Math.min(1, skillSet.size / 8));
   const sumLen = cv.summary.trim().length;
   const summaryPts = sumLen >= 150 ? 15 : sumLen >= 80 ? 10 : sumLen >= 30 ? 5 : 0;
@@ -118,3 +133,85 @@ export function atsScore(cv: CvData, opts: { hasUploadedCV: boolean; role?: Role
 }
 
 export const atsTone = (score: number) => (score >= 70 ? 'good' : score >= 50 ? 'warn' : 'crit');
+
+/* ================= job description → target role ================= */
+const KNOWN = [...new Set(ROLES.flatMap((r) => r.keywords))];
+// Precomputed once: [term, padded words, normalized].
+let KNOWN_W: [string, string, string][] | null = null;
+const knownW = () => (KNOWN_W ??= KNOWN.map((k) => [k, words(k), norm(k)]));
+// Section headers in several languages (en, es, fr, de, nl, hi, ru). JS `\b` only knows
+// ASCII, so headers end with a lookahead for ":" / space / end instead.
+const END = String.raw`(?=\s*[:：]|\s|$)`;
+const REQ_WORDS = String.raw`must[- ]?haves?|requirements?|required|key skills|skills|qualifications|what you(?:'ll)? (?:need|bring)|you have|requisitos|exigences|profil recherché|compétences|anforderungen|vereisten|आवश्यकताएँ|आवश्यकताएं|योग्यता|требования`;
+const PREF_WORDS = String.raw`nice[- ]to[- ]haves?|preferred|bonus|good to have|deseable|un plus|souhaité|wünschenswert|pluspunten|वांछनीय|желательно`;
+const HEADER = new RegExp(String.raw`(?:^|[\n.;।]\s*|[-•*]\s*)(?:must[- ]?have\s+|key\s+|core\s+)?(${REQ_WORDS}|${PREF_WORDS})${END}\s*[:：]?`, 'giu');
+const HEADER_ONLY = new RegExp(String.raw`^(?:${REQ_WORDS}|${PREF_WORDS})$`, 'iu');
+const IS_PREF = new RegExp(String.raw`^(?:${PREF_WORDS})$`, 'iu');
+const PREF_INLINE = /(nice to have|preferred|is a plus|a plus|bonus|good to have|deseable|un plus|wünschenswert)/iu;
+// Leading filler before the actual skill: "deep expertise in X", "experience with X", "owning X"…
+const FILLER = new RegExp(String.raw`^(?:and|or|y|o|et|ou|und|oder|en|of|और|या|и|или|deep|strong|solid|proven|good|excellent|advanced|basic|hands[- ]on|working|proficien(?:cy|t)|expertise|knowledge|experience|understanding|familiarity|ability|skills?|track record|with|in|of|on|using|including|such as|scalable|automated|modern|enterprise|robust|shared|end[- ]to[- ]end|owning|building|optimi[sz]ing|leading|managing|designing|developing|writing|maintaining|experiencia|conocimientos?|dominio|manejo|con|de|en|expérience|maîtrise|avec|erfahrung|kenntnisse|mit|ervaring|met|में|का|की|के|опыт|знание|с)\s+`, 'iu');
+const clean = (t: string) => {
+  let s = t.replace(/^(?:[\s\-•*·▪◦]+|\d+[.)]\s+)+/u, '').replace(/[.;:!?।|]+$/u, '').trim();
+  for (let i = 0; i < 8 && FILLER.test(s); i++) s = s.replace(FILLER, '').trim();
+  return s.replace(/\s+(?:architecture|pipelines?|best practices|frameworks?)$/iu, '').trim();
+};
+const splitTerms = (seg: string) => seg
+  .replace(/\(([^)]*)\)/gu, ', $1')
+  .split(/,|;|[.।](?=\s|$)|\n|\s\/\s|\s+(?:and|or|y|o|et|ou|und|oder|en|और|या|и|или)\s+/iu)
+  .map(clean)
+  .filter((t) => t.length >= 2 && t.split(/\s+/u).length <= 3 && /\p{L}/u.test(t) && !/^\d+\+?\s*(?:years?|yrs|años|ans|jahre|jaar|साल|лет|года?)\b/iu.test(t) && !HEADER_ONLY.test(t));
+
+/**
+ * Build a target role from any job description (any language): the job's listed
+ * skills, the terms in its requirement sections, and known ATS terms anywhere in
+ * it. "Preferred / nice to have" items become half-weight `preferred` terms.
+ */
+export function roleFromJobDescription(jd: string, opts: { label?: string; skills?: string[]; requirements?: string[] } = {}): RoleProfile {
+  const text = words(jd);
+  const required: string[] = [];
+  const preferred: string[] = [];
+  const seen = new Set<string>();
+  const seenWords: string[] = [];
+  const push = (list: string[], term: string) => {
+    const t = term.trim();
+    // A phrase that wraps known ATS terms ("AWS CI/CD") becomes those terms.
+    const tw = words(t); const tn = norm(t);
+    const inner = knownW().filter(([, w, n]) => n !== tn && tw.includes(w));
+    const rest = inner.reduce((acc, [, w]) => acc.replace(w, ' '), tw).trim();
+    if (inner.length && !rest) { inner.forEach(([k]) => push(list, k)); return; }
+    const k = norm(t);
+    if (!k || k.length < 2 || seen.has(k)) return;
+    // "Storybook component libraries" when "Storybook" is already listed adds nothing.
+    if (seenWords.some((w) => tw.includes(w))) return;
+    seen.add(k); seenWords.push(tw); list.push(t);
+  };
+  for (const s of opts.skills ?? []) push(required, s);
+  for (const r of opts.requirements ?? []) splitTerms(r).forEach((t) => push(required, t));
+
+  // Split the text at section headers: "Requirements:", "Requisitos:", "आवश्यकताएँ:", "Nice to have:"…
+  const parts: { kind: 'intro' | 'req' | 'pref'; body: string }[] = [];
+  let last = 0; let kind: 'intro' | 'req' | 'pref' = 'intro';
+  for (const m of jd.matchAll(HEADER)) {
+    parts.push({ kind, body: jd.slice(last, m.index) });
+    kind = IS_PREF.test(m[1].trim()) ? 'pref' : 'req';
+    last = (m.index ?? 0) + m[0].length;
+  }
+  parts.push({ kind, body: jd.slice(last) });
+  for (const part of parts) {
+    for (const line of part.body.split(/\r?\n/u)) {
+      const bullet = /^\s*(?:[-•*·▪◦]|\d+[.)])\s/u.test(line);
+      if (part.kind === 'intro' && !bullet) continue; // intro prose: only bullets and known terms count
+      const list = part.kind === 'pref' || PREF_INLINE.test(line) ? preferred : required;
+      for (const t of splitTerms(line.replace(PREF_INLINE, ''))) push(list, t);
+    }
+  }
+  // Known ATS vocabulary anywhere in the text (with proper casing).
+  // Skip a known term already covered by a longer one ("Testing" when "Unit Testing" is listed).
+  const have = [...required, ...preferred].map(words);
+  for (const [k, w] of knownW()) if (text.includes(w) && !have.some((h) => h.includes(w))) { push(required, k); have.push(w); }
+  return {
+    id: 'jd', label: opts.label || 'This job', match: /$^/u,
+    keywords: required.slice(0, 18),
+    preferred: preferred.slice(0, 8),
+  };
+}

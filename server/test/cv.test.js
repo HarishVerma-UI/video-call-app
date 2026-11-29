@@ -240,6 +240,23 @@ test('parseCv: reads a LaTeX/CID-font PDF the naive scanner turns to garbage', a
   assert.ok(!looksGarbled(p.summary) && /Java/i.test(p.summary));
 });
 
+test('parseCv: if pdf.js is unavailable, a LaTeX PDF reads as "couldn\'t read it", never as font garbage', async () => {
+  // Simulate pdf.js missing/failing: only the naive scanner runs, which yields CIDInit/LMSans garbage.
+  const p = await parseCv(JAVA_CV_PDF, 'application/pdf', { pdfExtract: async () => { throw new Error('pdf.js not installed'); } });
+  assert.equal(p.lowConfidence, true);
+  for (const v of [p.name, p.headline, p.summary, p.location, ...p.skills]) {
+    assert.ok(!/CIDInit|LMSans|LMRoman|FontAwesome|TeX users/i.test(v), `garbage leaked: ${v}`);
+  }
+  assert.equal(p.summary, '');
+});
+
+test('looksGarbled: real text in any script passes; font dumps fail', () => {
+  assert.equal(looksGarbled('राम कुमार\nग्राहक सेवा कार्यकारी\nसारांश: ग्राहक संतुष्टि और शिकायत समाधान में 3 वर्ष का अनुभव।'), false);
+  assert.equal(looksGarbled('Иван Петров\nБухгалтер\nОпыт: 1С, бухгалтерский учет, налоговая отчетность, Excel.'), false);
+  assert.equal(looksGarbled('José García · Desarrollador Frontend Senior\u00a0· Madrid · gestión de equipos, diseño de sistemas'), false);
+  assert.equal(looksGarbled('ýJ÷÷>÷<÷,÷Q³5û>gûûû û-÷øÚ÷-÷ ÙûûDeøÈ§È÷\\È È÷wÞÙ÷WÙÔÖ ýJ÷ vøPw÷"äÜÖÖTäEäØ÷0éøP@-üP"÷_øÊä2$x2øluÈù#w÷âá©áø8÷'), true);
+});
+
 test('parseCv: AI fallback supplies text when extraction is empty/garbled', async () => {
   let sawFallback = false;
   const aiExtract = async () => { sawFallback = true; return RESUME; };

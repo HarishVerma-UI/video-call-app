@@ -63,7 +63,7 @@ export interface Persona { id: string; label: string; roleId: string; cv: CvData
 // the constant itself is never mutated, so the demo stays static.
 export const PERSONAS: Persona[] = [
   {
-    id: 'tech', label: 'Tech — Senior Front-End / AI Lead', roleId: 'frontend',
+    id: 'tech', label: 'Tech: Senior Front-End / AI Lead', roleId: 'frontend',
     cv: {
       name: 'Harish Kumar Verma', title: 'Senior UI / Front-End Developer · Angular & AI Technical Lead',
       email: 'harish.verma@example.com', phone: '+91 90000 00001', location: 'Bengaluru, Karnataka, India',
@@ -85,7 +85,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: 'healthcare', label: 'Healthcare — Clinical Operations Lead', roleId: 'health',
+    id: 'healthcare', label: 'Healthcare: Clinical Operations Lead', roleId: 'health',
     cv: {
       name: 'Dr. Priya Nair, MBBS, MHA', title: 'Clinical Operations & Hospital Quality Lead (NABH / HIPAA)',
       email: 'priya.nair@example.com', phone: '+91 90000 00002', location: 'Mumbai, Maharashtra, India',
@@ -105,7 +105,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: 'civil', label: 'Civil — Structural Project Engineer', roleId: 'civil',
+    id: 'civil', label: 'Civil: Structural Project Engineer', roleId: 'civil',
     cv: {
       name: 'Vikramaditya Joshi, PE', title: 'Senior Civil & Structural Project Engineer (High-Rise & Metro EPC)',
       email: 'vikram.joshi@example.com', phone: '+91 90000 00003', location: 'Pune / Dubai (UAE)',
@@ -125,7 +125,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: 'callcenter', label: 'Call Center / BPO — CX Team Lead', roleId: 'support',
+    id: 'callcenter', label: 'Call Center / BPO: CX Team Lead', roleId: 'support',
     cv: {
       name: 'Sneha Kulkarni', title: 'Customer Experience (CX) & Omnichannel BPO Team Leader',
       email: 'sneha.kulkarni@example.com', phone: '+91 90000 00004', location: 'Hyderabad, Telangana, India',
@@ -145,7 +145,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: 'hr', label: 'HR — HRBP & Talent Acquisition', roleId: 'hr',
+    id: 'hr', label: 'HR: HRBP & Talent Acquisition', roleId: 'hr',
     cv: {
       name: 'Ananya Deshmukh', title: 'Senior HR Business Partner (HRBP) & Tech Talent Acquisition Lead',
       email: 'ananya.hr@example.com', phone: '+91 90000 00005', location: 'Bengaluru / Delhi NCR, India',
@@ -165,7 +165,7 @@ export const PERSONAS: Persona[] = [
     },
   },
   {
-    id: 'finance', label: 'Finance — Controller & FP&A', roleId: 'accountant',
+    id: 'finance', label: 'Finance: Controller & FP&A', roleId: 'accountant',
     cv: {
       name: 'Rohan Malhotra, CA', title: 'Finance Controller & Strategic FP&A Manager (Big-4 Alumnus)',
       email: 'rohan.ca@example.com', phone: '+91 90000 00006', location: 'Mumbai / Dubai DIFC',
@@ -202,9 +202,11 @@ interface MasterCtx {
   setRole: (roleId: string | null) => void;
   loadSample: (id: string) => void;
   /** Upload → parse → attach to profile → re-sync. Saved to the profile right away. */
-  uploadCv: (file: File) => Promise<string[]>;
+  /** `lowConfidence`: the file was saved but little text could be read from it (scanned / unusual PDF). */
+  uploadCv: (file: File) => Promise<{ filled: string[]; lowConfidence: boolean }>;
   /** Save masterCV to the profile (Jobs, applications, recruiters see it). */
-  saveToProfile: () => Promise<void>;
+  /** Pass a CV to save that instead (and make it the master CV), e.g. from New CV. */
+  saveToProfile: (cv?: CvData) => Promise<void>;
   /** Drop unsaved changes and reload from the profile. */
   pullFromProfile: () => Promise<void>;
 }
@@ -260,7 +262,7 @@ export function MasterCvProvider({ children }: { children: ReactNode }) {
   }, []);
   const uploadCv = useCallback(async (file: File) => {
     const base = latest.current?.cv;
-    const { profile: p, filled } = await uploadToProfile(file);
+    const { profile: p, filled, lowConfidence } = await uploadToProfile(file);
     // The profile now holds the CV (empty fields filled from it); masterCV follows it.
     // If there were unsaved edits, they win over the profile for the fields they set.
     const fromProfile = cvFromProfile(p, fallback);
@@ -269,17 +271,17 @@ export function MasterCvProvider({ children }: { children: ReactNode }) {
       cv: wasDirty && base ? { ...fromProfile, ...Object.fromEntries(Object.entries(base).filter(([, v]) => (Array.isArray(v) ? v.length : String(v).trim()))) } as CvData : fromProfile,
       meta: { ...metaFromProfile(p, s?.meta.roleId ?? null), source: 'upload', dirty: wasDirty },
     }));
-    return filled;
+    return { filled, lowConfidence };
   }, [uploadToProfile, fallback]);
-  const saveToProfile = useCallback(async () => {
+  const saveToProfile = useCallback(async (override?: CvData) => {
     const s = latest.current;
     if (!s) return;
-    const c = s.cv;
+    const c = override ?? s.cv;
     const p = await save({
       headline: c.title, bio: c.summary, location: c.location, mobile: c.phone,
       skills: c.skills, experience: c.experience.filter((e) => e.title || e.company), education: c.education.filter((e) => e.degree || e.school),
     });
-    setState((cur) => ({ cv: cur?.cv ?? c, meta: { ...metaFromProfile(p, cur?.meta.roleId ?? null), source: 'profile', lastSyncedAt: new Date().toISOString() } }));
+    setState((cur) => ({ cv: override ?? cur?.cv ?? c, meta: { ...metaFromProfile(p, cur?.meta.roleId ?? null), source: 'profile', lastSyncedAt: new Date().toISOString() } }));
   }, [save]);
   const pullFromProfile = useCallback(async () => {
     const p = await refresh();

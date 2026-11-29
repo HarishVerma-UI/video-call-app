@@ -6,54 +6,21 @@ import {
   useCallback, useEffect, useMemo, useRef, useState,
   type FormEvent, type ReactNode,
 } from 'react';
-import type { CvChatMessage, Education, Experience } from '@vca/shared';
+import type { CvChatMessage } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
-import { cvErrorText, useProfile } from '../../profile/ProfileContext';
+import { Aperture } from '../Aperture';
+import { cvErrorText } from '../../profile/ProfileContext';
 import { useMoney } from '../../i18n';
 import { CvExportBar } from './CvExport';
 import { ProfileSyncPage, StudioDashboard, StudioStatus, type StudioSection } from './CareerDashboard';
 import { EMPTY_CV, MasterCvProvider, PERSONAS, useMasterCv } from './MasterCv';
 import { CV_LABELS, CvPaper, initials, type CvData, type TemplateId } from './CvPaper';
-import { TemplateGallery, type GalleryTemplate } from './TemplateGallery';
+import { TemplateFilters, TemplateGallery, type GalleryTemplate, type TemplateFilter } from './TemplateGallery';
+import { ResumeBuilder } from './builder/ResumeBuilder';
 import '../../admin.css';
 import './career.css';
 
 /* ================= model ================= */
-/** The CV file on the member's profile — the same one recruiters and the Jobs page see. */
-function MyCvCard() {
-  const { meta, uploadCv } = useMasterCv();
-  const { profile } = useProfile();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const onFile = async (file?: File) => {
-    if (!file) return;
-    setBusy(true); setMsg(null);
-    try {
-      const filled = await uploadCv(file);
-      setMsg({ ok: true, text: filled.length ? `CV uploaded, filled ${filled.join(', ')} from it.` : 'CV uploaded and attached to your profile.' });
-    } catch (e) { setMsg({ ok: false, text: cvErrorText(e) }); }
-    finally { setBusy(false); if (input.current) input.current.value = ''; }
-  };
-  return (
-    <div className="aa-card cp-card cp-mycv cp-noprint" data-testid="my-cv">
-      <span className={`cp-mycv__icon${meta.hasUploadedCV ? ' is-on' : ''}`}><Ic d={ICON.cv} size={18} /></span>
-      <div className="cp-mycv__info">
-        <strong>{meta.hasUploadedCV ? 'Your uploaded CV' : 'No CV uploaded yet'}</strong>
-        <span>
-          {meta.hasUploadedCV
-            ? (profile?.cvUrl ? <a href={profile.cvUrl} target="_blank" rel="noopener noreferrer" data-testid="my-cv-link">{meta.fileName || 'Download CV'}</a> : meta.fileName || 'CV attached')
-            : 'Upload it once, we fill your profile and this builder from it, and use it for job applications.'}
-        </span>
-        {msg && <span className={msg.ok ? 'cp-mycv__ok' : 'cp-mycv__err'} role="status">{msg.text}</span>}
-      </div>
-      <input ref={input} type="file" accept=".pdf,.doc,.docx,.txt" hidden onChange={(e) => void onFile(e.target.files?.[0])} data-testid="my-cv-file" />
-      <button className="aa-btn aa-btn--primary" onClick={() => input.current?.click()} disabled={busy}>
-        <Ic d={ICON.cv} size={15} /> {busy ? 'Reading CV…' : meta.hasUploadedCV ? 'Replace & auto-fill' : 'Upload CV & auto-fill'}
-      </button>
-    </div>
-  );
-}
 
 const TEMPLATES: GalleryTemplate[] = [
   { id: 'modern-tech', name: 'Modern Tech Clean', desc: 'Two columns, dark rail, pill skills', category: 'Tech' },
@@ -115,7 +82,8 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   return <label className={`aa-field${wide ? ' aa-field--wide' : ''}`}><span>{label}</span>{children}</label>;
 }
 /** Shared top toolbar for both CV build views (sync, sample, copy, export). */
-function CvToolbar({ tpl }: { tpl: TemplateId }) {
+/** `middle`: extra controls between the left and right groups (e.g. template filters). */
+function CvToolbar({ tpl, middle }: { tpl: TemplateId; middle?: ReactNode }) {
   const { cv, meta, pullFromProfile, loadSample } = useMasterCv();
   const [msg, setMsg] = useState('');
   const [syncing, setSyncing] = useState(false);
@@ -131,14 +99,15 @@ function CvToolbar({ tpl }: { tpl: TemplateId }) {
   return (
     <>
       <div className="cp-toolbar aa-toolbar cp-noprint">
-        <button className="aa-btn" onClick={syncFromProfile} disabled={syncing}><Ic d={ICON.sync} size={15} /> {syncing ? 'Syncing…' : 'Sync from my profile'}</button>
-        <select className="aa-btn cp-sample-select" value="" aria-label="Load a sample persona"
-          onChange={(e) => { const p = PERSONAS.find((x) => x.id === e.target.value); if (!p) return; if (meta.dirty && !confirm('Replace your unsaved changes with a sample CV?')) return; loadSample(p.id); setMsg(`Sample loaded: ${p.label}. It isn’t saved to your profile.`); }}>
-          <option value="">Load sample…</option>
-          {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
+        <button className="aa-btn cp-iconbtn" onClick={syncFromProfile} disabled={syncing} aria-label="Sync from my profile" title="Sync from my profile"><Ic d={ICON.sync} size={15} />{syncing && <span>Syncing…</span>}</button>
+        <DemoMenu onPick={(p) => {
+          if (meta.dirty && !confirm('Replace your unsaved changes with this demo CV?')) return;
+          loadSample(p.id);
+          setMsg(`Demo loaded: ${p.label}. It's an editable copy; your profile isn't changed.`);
+        }} />
+        {middle}
         <span className="aa-spacer" />
-        <button className="aa-btn" onClick={copy}><Ic d={ICON.copy} size={15} /> Copy text</button>
+        <button className="aa-btn cp-iconbtn" onClick={copy} aria-label="Copy CV text" title="Copy CV text"><Ic d={ICON.copy} size={15} /></button>
         <CvExportBar cv={cv} tpl={tpl} />
       </div>
       {msg && <p className="aa-msg aa-msg--ok cp-noprint" role="status">{msg}</p>}
@@ -146,150 +115,56 @@ function CvToolbar({ tpl }: { tpl: TemplateId }) {
   );
 }
 
-/** 3D Template Stage — browse every template pre-filled with the member's real CV. */
-function TemplateStagePage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: Section) => void }) {
-  const { cv, ats, meta, loadSample } = useMasterCv();
-  const t = CV_LABELS;
-  const active = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[0];
-  const num = TEMPLATES.findIndex((x) => x.id === active.id) + 1;
-  const useDemo = (id: string) => {
-    if (meta.dirty && !confirm('Replace your unsaved changes with this demo CV?')) return;
-    loadSample(id);
-    go('editor');
-  };
+/** "Start from a demo CV": recruiter-grade demo personas in one compact dropdown. */
+function DemoMenu({ onPick }: { onPick: (p: (typeof PERSONAS)[number]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
   return (
-    <div className="cp-workspace">
-      <CvToolbar tpl={tpl} />
-      <div className="aa-card cp-card cp-noprint">
-        <div className="cp-card__head">
-          <div><h3>Start from a recruiter-grade demo</h3><span className="cp-card__eyebrow">Loads an editable copy you can customise — your profile isn’t changed</span></div>
+    <div className="cp-demo" ref={ref}>
+      <button className="aa-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" title="Start from a recruiter-grade demo CV" data-testid="demo-menu">
+        <Ic d={ICON.spark} size={15} /> Demo CV <Ic d="M6 9l6 6 6-6" size={14} />
+      </button>
+      {open && (
+        <div className="cp-demo__menu" role="menu">
+          <p className="cp-demo__hint">Recruiter-grade demos. Loads an editable copy, your profile isn't changed.</p>
+          {PERSONAS.map((p) => {
+            const [industry, role] = p.label.split(': ');
+            return (
+              <button key={p.id} role="menuitem" className="cp-demo__item" onClick={() => { setOpen(false); onPick(p); }}>
+                <span className="cp-demo__ind">{industry}</span><span className="cp-demo__role">{role ?? p.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="cp-demo-chips">
-          {PERSONAS.map((p) => (
-            <button key={p.id} className="cp-demo-chip" onClick={() => useDemo(p.id)}>{p.label}</button>
-          ))}
-        </div>
-      </div>
-      <div className="aa-card cp-card cp-noprint">
-        <div className="cp-card__head">
-          <div><h3>Choose a template</h3><span className="cp-card__eyebrow">Your real CV, previewed live in every layout — glide and pick · ATS {ats.score}/100</span></div>
-          <span className="cp-active-template">{active.name}</span>
-        </div>
-        <TemplateGallery templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={t} />
-        <div className="cp-stage-cta cp-noprint">
-          <div className="cp-stage-cta__meta">
-            <span className="cp-stage-cta__num">#{String(num).padStart(2, '0')} / {TEMPLATES.length}</span>
-            <div><b>{active.name}</b><span>{active.desc}</span></div>
-          </div>
-          <button className="aa-btn aa-btn--primary" onClick={() => go('editor')}>Use this template &amp; edit live <Ic d={ICON.next} size={15} /></button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }
 
-/** Live CV Editor — all CV section inputs on their own page with an instant preview. */
-function CvEditorPage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: Section) => void }) {
-  const { cv, setCv, ats } = useMasterCv();
-  const previewRef = useRef<HTMLDivElement>(null);
-  const [previewScale, setPreviewScale] = useState(1);
-  const t = CV_LABELS;
-  const set = <K extends keyof CvData>(k: K, v: CvData[K]) => setCv((c) => ({ ...c, [k]: v }));
-
-  useEffect(() => {
-    const updateScale = () => {
-      const width = previewRef.current?.clientWidth;
-      if (width) setPreviewScale(Math.min(1, Math.max(0.42, (width - 36) / 794)));
-    };
-    updateScale();
-    window.addEventListener('resize', updateScale);
-    return () => window.removeEventListener('resize', updateScale);
-  }, []);
-
-  const setExp = (i: number, k: keyof Experience, v: string) => setCv((c) => ({ ...c, experience: c.experience.map((e, j) => j === i ? { ...e, [k]: v } : e) }));
-  const addExp = () => setCv((c) => ({ ...c, experience: [...c.experience, { title: '', company: '', start: '', end: '', description: '' }] }));
-  const delExp = (i: number) => setCv((c) => ({ ...c, experience: c.experience.filter((_, j) => j !== i) }));
-  const setEdu = (i: number, k: keyof Education, v: string) => setCv((c) => ({ ...c, education: c.education.map((e, j) => j === i ? { ...e, [k]: v } : e) }));
-  const addEdu = () => setCv((c) => ({ ...c, education: [...c.education, { degree: '', school: '', year: '' }] }));
-  const delEdu = (i: number) => setCv((c) => ({ ...c, education: c.education.filter((_, j) => j !== i) }));
-  const active = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[0];
-
+/** 3D Template Stage — browse every template pre-filled with the member's real CV. */
+function TemplateStagePage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: StudioSection) => void }) {
+  const { cv } = useMasterCv();
+  const [cat, setCat] = useState<TemplateFilter>('All');
   return (
-    <div className="cp-workspace">
-      <CvToolbar tpl={tpl} />
-      <MyCvCard />
-      <div className="cp-grid">
-        <div className="cp-stack cp-noprint">
-          <div className="aa-card aa-form cp-card">
-            <div className="aa-card__head"><h3>Active template</h3><button className="aa-btn aa-btn--sm" onClick={() => go('cv')}><Ic d={ICON.layers} size={14} /> Browse stage</button></div>
-            <div className="cp-details-grid">
-              <Field label="Template" wide>
-                <select value={tpl} onChange={(e) => setTpl(e.target.value as TemplateId)}>
-                  {TEMPLATES.map((x, i) => <option key={x.id} value={x.id}>#{i + 1} — {x.name} ({x.category})</option>)}
-                </select>
-              </Field>
-            </div>
-          </div>
-
-          <div className="aa-card aa-form cp-card">
-            <div className="aa-card__head"><h3>Details</h3></div>
-            <div className="aa-form__grid cp-details-grid">
-              <Field label="Full name"><input value={cv.name} onChange={(e) => set('name', e.target.value)} /></Field>
-              <Field label="Professional title"><input value={cv.title} onChange={(e) => set('title', e.target.value)} /></Field>
-              <Field label="Email"><input type="email" value={cv.email} onChange={(e) => set('email', e.target.value)} /></Field>
-              <Field label="Phone"><input value={cv.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
-              <Field label="Location"><input value={cv.location} onChange={(e) => set('location', e.target.value)} /></Field>
-            </div>
-            <Field label="Summary" wide><textarea rows={3} value={cv.summary} onChange={(e) => set('summary', e.target.value)} /></Field>
-            <Field label="Skills (comma separated)" wide><input value={cv.skills.join(', ')} onChange={(e) => set('skills', e.target.value.split(',').map((s) => s.trim()).filter(Boolean))} /></Field>
-          </div>
-
-          <div className="aa-card aa-form cp-card">
-            <div className="aa-card__head"><h3>Experience</h3><button className="aa-btn aa-btn--sm" onClick={addExp}><Ic d={ICON.plus} size={14} /> Add</button></div>
-            {cv.experience.length === 0 && <p className="cp-empty-note">No experience yet, add a role or sync from your profile.</p>}
-            {cv.experience.map((e, i) => (
-              <div key={i} className="cp-entry">
-                <div className="cp-entry__head"><span>Role {i + 1}</span><button className="aa-btn aa-btn--sm aa-btn--danger" onClick={() => delExp(i)}><Ic d={ICON.trash} size={13} /> Remove</button></div>
-                <div className="aa-form__grid cp-details-grid">
-                  <Field label="Role"><input value={e.title} onChange={(ev) => setExp(i, 'title', ev.target.value)} /></Field>
-                  <Field label="Company"><input value={e.company} onChange={(ev) => setExp(i, 'company', ev.target.value)} /></Field>
-                  <Field label="Start"><input value={e.start ?? ''} onChange={(ev) => setExp(i, 'start', ev.target.value)} /></Field>
-                  <Field label="End"><input value={e.end ?? ''} onChange={(ev) => setExp(i, 'end', ev.target.value)} /></Field>
-                </div>
-                <Field label="Highlights (one per line)" wide><textarea rows={3} value={e.description ?? ''} onChange={(ev) => setExp(i, 'description', ev.target.value)} /></Field>
-              </div>
-            ))}
-          </div>
-
-          <div className="aa-card aa-form cp-card">
-            <div className="aa-card__head"><h3>Education</h3><button className="aa-btn aa-btn--sm" onClick={addEdu}><Ic d={ICON.plus} size={14} /> Add</button></div>
-            {cv.education.length === 0 && <p className="cp-empty-note">Add a qualification or sync it from your profile.</p>}
-            {cv.education.map((e, i) => (
-              <div key={i} className="cp-entry">
-                <div className="cp-entry__head"><span>Education {i + 1}</span><button className="aa-btn aa-btn--sm aa-btn--danger" onClick={() => delEdu(i)}><Ic d={ICON.trash} size={13} /> Remove</button></div>
-                <div className="aa-form__grid cp-details-grid">
-                  <Field label="Degree"><input value={e.degree} onChange={(ev) => setEdu(i, 'degree', ev.target.value)} /></Field>
-                  <Field label="Year"><input value={e.year} onChange={(ev) => setEdu(i, 'year', ev.target.value)} /></Field>
-                  <Field label="University / Institution" wide><input value={e.school} onChange={(ev) => setEdu(i, 'school', ev.target.value)} /></Field>
-                </div>
-              </div>
-            ))}
-          </div>
+    <div className="cp-workspace cp-stage-page">
+      <CvToolbar tpl={tpl} middle={(
+        <div className="cp-tplbar" data-testid="template-filters">
+          <span className="tg__title">Choose a template</span>
+          <TemplateFilters value={cat} onChange={setCat} total={TEMPLATES.length} />
         </div>
-
-        <div className="cp-stack cp-preview-column">
-          <div className="cp-preview-heading cp-noprint">
-            <div><h3>Live preview</h3><p>Your changes update the CV instantly. ATS score <b data-testid="gen-ats">{ats.score}</b>.</p></div>
-            <span>{active.name}</span>
-          </div>
-          <div className="cp-preview-wrap" ref={previewRef}>
-            <div className="cp-preview-sized" style={{ width: 794 * previewScale, height: 1123 * previewScale }}>
-              <div className="cp-preview-scale" style={{ transform: `scale(${previewScale})` }}>
-                <CvPaper cv={cv} tpl={tpl} t={t} />
-              </div>
-            </div>
-          </div>
-        </div>
+      )} />
+      <div className="aa-card cp-card cp-noprint cp-stage-card">
+        <TemplateGallery
+          templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={CV_LABELS} cat={cat} onCat={setCat}
+          cta={<button className="aa-btn aa-btn--primary" onClick={() => go('editor')} data-testid="stage-use">Use this template &amp; edit <Ic d={ICON.next} size={15} /></button>}
+        />
       </div>
     </div>
   );
@@ -301,7 +176,7 @@ const CHAT_KEY = 'huddle.cvChat.v3'; // v3: the CV itself lives in masterCV
 /** The conversation only — the CV it builds is masterCV, shared with every other screen. */
 type ChatState = { messages: CvChatMessage[]; progress: number; suggestions: string[] };
 
-function AiCvChatPage({ go }: { go: (s: Section) => void }) {
+function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
   const { cv, setCv, saveToProfile: saveMaster, ats } = useMasterCv();
   const { api, user } = useAuth();
   const [configured, setConfigured] = useState<boolean | null>(null);
@@ -315,6 +190,25 @@ function AiCvChatPage({ go }: { go: (s: Section) => void }) {
   const [note, setNote] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  // Corner chat box: 'open' (docked), 'max' (large), 'min' (just the header). Remembered per tab.
+  const [view, setViewState] = useState<'open' | 'max' | 'min'>(() => {
+    try { const v = sessionStorage.getItem('huddle.cvBot.view'); return v === 'max' || v === 'min' ? v : 'open'; } catch { return 'open'; }
+  });
+  const [unread, setUnread] = useState(0);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const setView = (v: 'open' | 'max' | 'min') => {
+    setViewState(v);
+    if (v !== 'min') setUnread(0);
+    try { sessionStorage.setItem('huddle.cvBot.view', v); } catch { /* ignore */ }
+  };
+  useEffect(() => {
+    if (view !== 'max') return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setView('open'); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
   const [scale, setScale] = useState(0.6);
 
   useEffect(() => { api.cvChatStatus().then((r) => setConfigured(r.configured)).catch(() => setConfigured(false)); }, [api]);
@@ -335,10 +229,14 @@ function AiCvChatPage({ go }: { go: (s: Section) => void }) {
   }, [user?.name, cv.title, cv.experience.length]);
   useEffect(() => { if (!state && user) setState(fresh()); }, [state, user, fresh]);
   useEffect(() => { try { if (state) sessionStorage.setItem(CHAT_KEY, JSON.stringify(state)); } catch { /* ignore */ } }, [state]);
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [state?.messages.length, busy]);
+  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [state?.messages.length, busy, view]);
   useEffect(() => {
     const fit = () => { const w = previewRef.current?.clientWidth; if (w) setScale(Math.min(1, Math.max(0.36, (w - 24) / 794))); };
-    fit(); window.addEventListener('resize', fit); return () => window.removeEventListener('resize', fit);
+    fit();
+    // Re-fit when the preview's width changes (window resize, chat box docked / minimised).
+    const ro = new ResizeObserver(fit);
+    if (previewRef.current) ro.observe(previewRef.current);
+    return () => ro.disconnect();
   }, []);
 
   const send = async (text: string) => {
@@ -352,6 +250,7 @@ function AiCvChatPage({ go }: { go: (s: Section) => void }) {
       const r = await api.cvChat({ messages, cv });
       setCv(() => ({ ...EMPTY_CV, ...r.cv }), 'ai'); // straight into masterCV — every screen updates
       setState({ messages: [...messages, { role: 'assistant', text: r.reply }], progress: r.progress, suggestions: r.suggestions });
+      if (viewRef.current === 'min') setUnread((n) => n + 1); // reply arrived while minimised
     } catch (e) {
       setErr(cvErrorText(e));
       setState((s) => (s ? { ...s, messages: messages.slice(0, -1) } : s)); // let them resend
@@ -375,63 +274,83 @@ function AiCvChatPage({ go }: { go: (s: Section) => void }) {
   }
   if (!state) return <div className="aa-card"><p className="cp-help">Loading…</p></div>;
 
+  const minimised = view === 'min';
   return (
-    <div className="cp-grid cp-chat-grid">
-      <div className="aa-card cp-chat" data-testid="cv-chat">
-        <div className="cp-chat__head">
-          <div><strong>AI CV Builder</strong><span>Answer a few questions, your CV writes itself on the right.</span></div>
-          <button className="aa-btn aa-btn--sm" onClick={restart} disabled={busy}><Ic d={ICON.sync} size={14} /> Start over</button>
-        </div>
-        <div className="cp-chat__list" ref={listRef} aria-live="polite">
-          {state.messages.map((m, i) => (
-            <div key={i} className={`cp-msg cp-msg--${m.role}`} data-testid={`chat-${m.role}`}>{m.text}</div>
-          ))}
-          {busy && (
-            <div className="cp-msg cp-msg--assistant cp-msg--typing" aria-label="Writing">
-              <span /><span /><span />{slow && <em>Polishing your CV, this can take up to a minute…</em>}
-            </div>
-          )}
-        </div>
-        {err && <p className="aa-msg cp-chat__err" role="alert">{err} <button className="aa-btn aa-btn--sm" onClick={() => void send(input)}>Retry</button></p>}
-        {!busy && state.suggestions.length > 0 && (
-          <div className="cp-chat__chips">{state.suggestions.map((s) => <button key={s} className="cp-chip" onClick={() => void send(s)}>{s}</button>)}</div>
-        )}
-        <form className="cp-chat__input" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
-          <textarea
-            value={input} rows={2} maxLength={2000} disabled={busy} data-testid="chat-input"
-            placeholder="Type your answer… (Enter to send, Shift+Enter for a new line)"
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
-          />
-          <button className="aa-btn aa-btn--primary" type="submit" disabled={busy || !input.trim()} data-testid="chat-send"><Ic d={ICON.next} size={15} /> Send</button>
-        </form>
-        <p className="cp-chat__fine">AI suggestions: check every detail before you use your CV. It won’t invent jobs, dates or numbers.</p>
-      </div>
-
-      <div className="cp-stack">
-        <div className="aa-card cp-chat-cv">
-          <div className="cp-chat-cv__head">
-            <div><strong>Your CV</strong><span>{state.progress}% complete · ATS <b data-testid="chat-ats">{ats.score}</b> · same CV as the Generator</span></div>
-            <div className="cp-chat-cv__actions">
-              <button className="aa-btn aa-btn--sm" onClick={() => void saveToProfile()} disabled={busy} data-testid="chat-save-profile"><Ic d={ICON.check} size={14} /> Save to my profile</button>
-              <button className="aa-btn aa-btn--sm" onClick={openInGenerator} disabled={busy} data-testid="chat-open-generator" title="Change template or edit by hand"><Ic d={ICON.cv} size={14} /> Edit</button>
-              <CvExportBar cv={cv} tpl="modern-tech" />
-            </div>
+    <div className={`cp-role cp-role--${view}`}>
+      <div className="aa-card cp-chat-cv">
+        <div className="cp-chat-cv__head">
+          <div><strong>Your CV</strong><span>{state.progress}% complete · ATS <b data-testid="chat-ats">{ats.score}</b> · builds live as you chat</span></div>
+          <div className="cp-chat-cv__actions">
+            <button className="aa-btn aa-btn--sm" onClick={() => void saveToProfile()} disabled={busy} data-testid="chat-save-profile"><Ic d={ICON.check} size={14} /> Save to my profile</button>
+            <button className="aa-btn aa-btn--sm" onClick={openInGenerator} disabled={busy} data-testid="chat-open-generator" title="Change template or edit by hand in New CV"><Ic d={ICON.cv} size={14} /> Edit</button>
+            <CvExportBar cv={cv} tpl="modern-tech" />
           </div>
-          <div className="cp-chat-cv__bar"><span style={{ width: `${state.progress}%` }} /></div>
-          {placeholders.length > 0 && (
-            <p className="aa-msg cp-chat-cv__todo" data-testid="chat-placeholders">
-              Replace {placeholders.length} placeholder{placeholders.length > 1 ? 's' : ''} like <b>{placeholders[0]}</b> with your real numbers before you download or share, tell the AI or edit them in the CV Generator.
-            </p>
-          )}
-          {note && <p className="aa-msg aa-msg--ok">{note}</p>}
-          <div className="cp-chat-cv__paper" ref={previewRef} data-testid="chat-preview">
-            <div style={{ width: 794, transform: `scale(${scale})`, transformOrigin: 'top left', height: 1123 * scale }}>
+        </div>
+        <div className="cp-chat-cv__bar"><span style={{ width: `${state.progress}%` }} /></div>
+        {placeholders.length > 0 && (
+          <p className="aa-msg cp-chat-cv__todo" data-testid="chat-placeholders">
+            Replace {placeholders.length} placeholder{placeholders.length > 1 ? 's' : ''} like <b>{placeholders[0]}</b> with your real numbers before you download or share, tell the AI or edit them in New CV.
+          </p>
+        )}
+        {note && <p className="aa-msg aa-msg--ok">{note}</p>}
+        <div className="cp-chat-cv__paper" ref={previewRef} data-testid="chat-preview">
+          <div style={{ width: 794 * scale, height: 1123 * scale, margin: '0 auto' }}>
+            <div style={{ width: 794, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
               <CvPaper cv={cv} tpl="modern-tech" t={CV_LABELS} />
             </div>
           </div>
         </div>
       </div>
+
+      {/* The Co-Pilot lives in a corner chat box: minimise, restore or maximise it. */}
+      <section className={`cp-bot cp-bot--${view}`} data-testid="cv-chat" aria-label="Huddle AI CV Co-Pilot chat">
+        <header className="cp-bot__head" onClick={minimised ? () => setView('open') : undefined}>
+          <span className="cp-bot__avatar"><Aperture open={0.42} className="mark" /></span>
+          <div className="cp-bot__who">
+            <strong>Huddle AI CV Co-Pilot</strong>
+            <span>{busy ? 'Writing your CV…' : minimised ? `${state.progress}% complete · tap to chat` : 'Online · your CV builds as you answer'}</span>
+          </div>
+          {minimised && unread > 0 && <span className="cp-bot__badge" aria-label={`${unread} new message${unread > 1 ? 's' : ''}`} data-testid="chat-unread">{unread}</span>}
+          <div className="cp-bot__btns" onClick={(e) => e.stopPropagation()}>
+            {!minimised && <button className="cp-bot__btn" onClick={restart} disabled={busy} aria-label="Start over" title="Start over"><Ic d={ICON.sync} size={15} /></button>}
+            {minimised
+              ? <button className="cp-bot__btn" onClick={() => setView('open')} aria-label="Restore chat" title="Restore" data-testid="chat-restore"><Ic d="M18 15l-6-6-6 6" size={16} /></button>
+              : <button className="cp-bot__btn" onClick={() => setView('min')} aria-label="Minimise chat" title="Minimise" data-testid="chat-minimise"><Ic d="M5 12h14" size={16} /></button>}
+            {view === 'max'
+              ? <button className="cp-bot__btn" onClick={() => setView('open')} aria-label="Restore chat size" title="Restore size" data-testid="chat-unmaximise"><Ic d="M9 4v5H4|M15 4v5h5|M9 20v-5H4|M15 20v-5h5" size={15} /></button>
+              : <button className="cp-bot__btn" onClick={() => setView('max')} aria-label="Maximise chat" title="Maximise" data-testid="chat-maximise"><Ic d="M4 9V4h5|M20 9V4h-5|M4 15v5h5|M20 15v5h-5" size={15} /></button>}
+          </div>
+        </header>
+        {!minimised && (
+          <div className="cp-bot__body">
+            <div className="cp-bot__progress" aria-label={`${state.progress}% complete`}><span style={{ width: `${state.progress}%` }} /></div>
+            <div className="cp-chat__list" ref={listRef} aria-live="polite">
+              {state.messages.map((m, i) => (
+                <div key={i} className={`cp-msg cp-msg--${m.role}`} data-testid={`chat-${m.role}`}>{m.text}</div>
+              ))}
+              {busy && (
+                <div className="cp-msg cp-msg--assistant cp-msg--typing" aria-label="Writing">
+                  <span /><span /><span />{slow && <em>Polishing your CV, this can take up to a minute…</em>}
+                </div>
+              )}
+            </div>
+            {err && <p className="aa-msg cp-chat__err" role="alert">{err} <button className="aa-btn aa-btn--sm" onClick={() => void send(input)}>Retry</button></p>}
+            {!busy && state.suggestions.length > 0 && (
+              <div className="cp-chat__chips">{state.suggestions.map((s) => <button key={s} className="cp-chip" onClick={() => void send(s)}>{s}</button>)}</div>
+            )}
+            <form className="cp-chat__input" onSubmit={(e) => { e.preventDefault(); void send(input); }}>
+              <textarea
+                value={input} rows={2} maxLength={2000} disabled={busy} data-testid="chat-input" aria-label="Your answer"
+                placeholder="Type your answer… (Enter to send, Shift+Enter for a new line)"
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
+              />
+              <button className="aa-btn aa-btn--primary" type="submit" disabled={busy || !input.trim()} data-testid="chat-send" aria-label="Send"><Ic d={ICON.next} size={15} /></button>
+            </form>
+            <p className="cp-chat__fine">AI suggestions: check every detail before you use your CV. It won’t invent jobs, dates or numbers.</p>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
@@ -837,11 +756,12 @@ function MockInterviewPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = StudioSection;
+// 'editor' (the old Live CV Editor) is now an alias: it opens the master CV in New CV.
+type Section = Exclude<StudioSection, 'editor'>;
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
+  { id: 'builder', label: 'New CV', icon: ICON.plus, group: 'Build' },
   { id: 'cv', label: '3D Template Stage', icon: ICON.layers, group: 'Build' },
-  { id: 'editor', label: 'Live AI CV Editor', icon: ICON.edit, group: 'Build' },
   { id: 'role', label: 'AI CV Builder', icon: ICON.wand, group: 'Build' },
   { id: 'expert', label: 'Expert CV Review', icon: ICON.expert, group: 'Prepare' },
   { id: 'mock', label: 'Mock Interview', icon: ICON.mic, group: 'Prepare' },
@@ -850,8 +770,8 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
 ];
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Career Dashboard', 'Upload, score and sync your CV, every tool uses the same copy'],
+  builder: ['New CV', 'Resume builder: sections, designs, checks, versions, cover letters and an applications tracker'],
   cv: ['3D Template Stage', 'Glide through every template pre-filled with your real CV'],
-  editor: ['Live AI CV Editor', 'Edit every CV section with an instant live preview'],
   role: ['AI CV Builder', 'Chat with AI, your CV builds itself as you answer'],
   expert: ['Expert CV Review', 'Co-build or refine your CV in a focused 30-minute session'],
   mock: ['Mock Interview', 'Practise a 1:1 mock interview with a specialist and get feedback'],
@@ -862,6 +782,7 @@ function sectionFromPath(): Section {
   const seg = location.pathname.split('/').filter(Boolean);
   const s = seg[1] as Section;
   if (SECTIONS.some((x) => x.id === s)) return s;
+  if ((s as string) === 'editor') { history.replaceState(null, '', '/career/builder?from=master'); return 'builder'; } // old Live CV Editor links
   if (seg.length > 1) history.replaceState(null, '', '/career'); // unknown or removed page (e.g. /career/jd)
   return 'dashboard';
 }
@@ -881,6 +802,9 @@ function CareerStudio({ exit }: { exit: () => void }) {
   const [expertNotice, setExpertNotice] = useState('');
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
+  // Desktop: the menu auto-hides to an icon rail (expands on hover) unless pinned.
+  const [pinned, setPinned] = useState(() => { try { return localStorage.getItem('huddle.resumeMenuPinned') === '1'; } catch { return false; } });
+  const togglePin = () => setPinned((p) => { try { localStorage.setItem('huddle.resumeMenuPinned', p ? '0' : '1'); } catch { /* ignore */ } return !p; });
   // The selected template is shared between the Template Stage and the Editor.
   const [tpl, setTpl] = useState<TemplateId>('modern-tech');
 
@@ -889,7 +813,15 @@ function CareerStudio({ exit }: { exit: () => void }) {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
-  const go = useCallback((s: Section) => {
+  const tplRef = useRef(tpl);
+  tplRef.current = tpl;
+  const go = useCallback((s: StudioSection) => {
+    // The master CV is edited in New CV: open (or refresh) its "Master CV" document there.
+    if (s === 'editor') {
+      history.pushState(null, '', `/career/builder?from=master&tpl=${tplRef.current}`);
+      setSection('builder'); setMenuOpen(false); window.scrollTo(0, 0);
+      return;
+    }
     const path = s === 'dashboard' ? '/career' : `/career/${s}`;
     if (location.pathname !== path) history.pushState(null, '', path);
     setSection(s); setMenuOpen(false); window.scrollTo(0, 0);
@@ -917,8 +849,8 @@ function CareerStudio({ exit }: { exit: () => void }) {
 
   const body = (() => {
     switch (section) {
+      case 'builder': return <ResumeBuilder goStudio={go} />;
       case 'cv': return <TemplateStagePage tpl={tpl} setTpl={setTpl} go={go} />;
-      case 'editor': return <CvEditorPage tpl={tpl} setTpl={setTpl} go={go} />;
       case 'role': return <AiCvChatPage go={go} />;
       case 'expert': return <ExpertReviewPage
         mode={expertMode}
@@ -950,26 +882,29 @@ function CareerStudio({ exit }: { exit: () => void }) {
 
   return (
     <>
-      <div className="admin-app cp-app">
+      <div className={`admin-app cp-app${pinned ? '' : ' cp-rail'}`} data-testid="resume-shell">
         <div className="aa-shell">
           <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Career sections">
             <div className="aa-brand">
               <span className="aa-brand__mark"><Ic d={ICON.cv} size={20} /></span>
-              <div><div className="aa-brand__name">Resume</div><div className="aa-brand__sub">Huddle</div></div>
+              <div className="cp-brand__text"><div className="aa-brand__name">Resume</div><div className="aa-brand__sub">Huddle</div></div>
+              <button className={`cp-pin${pinned ? ' is-on' : ''}`} onClick={togglePin} aria-pressed={pinned} aria-label={pinned ? 'Unpin menu (auto-hide)' : 'Pin menu open'} title={pinned ? 'Unpin: auto-hide the menu' : 'Pin the menu open'} data-testid="menu-pin">
+                <Ic d={pinned ? 'M12 17v5|M9 3h6l-1 7 4 4H6l4-4z' : 'M3 3l18 18|M12 17v5|M9 3h6l-1 7 4 4H6l4-4z'} size={16} />
+              </button>
             </div>
             <nav className="aa-nav">
               {grouped.map((g) => (
                 <div key={g.group}>
                   <div className="aa-nav__label">{g.group}</div>
                   {g.items.map((s) => (
-                    <button key={s.id} className={`aa-nav__item${section === s.id ? ' is-on' : ''}`} onClick={() => go(s.id)} aria-current={section === s.id ? 'true' : undefined}>
+                    <button key={s.id} title={s.label} className={`aa-nav__item${section === s.id ? ' is-on' : ''}`} onClick={() => go(s.id)} aria-current={section === s.id ? 'true' : undefined}>
                       <Ic d={s.icon} size={18} /><span>{s.label}</span>
                     </button>
                   ))}
                 </div>
               ))}
             </nav>
-            <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to Huddle</button>
+            <button className="aa-exit" onClick={exit} title="Back to Huddle"><Ic d={ICON.back} size={16} /><span>Back to Huddle</span></button>
             <div className="aa-side__foot">
               <span className="aa-avatar">{initials(user?.name || 'U')}</span>
               <div className="aa-side__who"><strong>{user?.name}</strong><span>Member</span></div>
