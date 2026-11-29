@@ -688,3 +688,22 @@
 .cp-stage-cta__num { flex-shrink: 0; font-weight: 700; font-size: 12px; color: var(--aa-accent); font-variant-numeric: tabular-nums; }
 .cp-stage-cta__meta b { font-size: 14px; font-weight: 700; }
 .cp-stage-cta__meta span { display: block; color: var(--aa-muted); font-size: 12px; }
+
+/* ===== Recruiter-grade CV content (skill matrix, per-role stack, links) ===== */
+.cv-paper .cv-contact__links { display: block; margin-top: 2px; color: #4f46e5; font-size: 10px; overflow-wrap: anywhere; }
+.cv-paper .cv-stack { font-size: 10.5px; margin-top: 3px; color: #475569; }
+.cv-paper .cv-stack b { color: #334155; font-weight: 700; }
+.cv-paper .cv-skillgroups { display: flex; flex-direction: column; gap: 4px; }
+.cv-paper .cv-skillgroup { font-size: 11px; line-height: 1.45; color: #334155; }
+.cv-paper .cv-skillgroup__cat { font-weight: 700; color: #0f172a; }
+/* Dark left rail (modern-tech): make the matrix legible on dark */
+.cv-modern-tech .cv-rail .cv-skillgroup { color: #cbd5e1; font-size: 10px; }
+.cv-modern-tech .cv-rail .cv-skillgroup__cat { color: #c7d2fe; }
+.cv-modern-tech .cv-rail .cv-contact__links { color: #a5b4fc; }
+/* Dark banner/rail variants keep the links readable */
+.cv-split .cv-contact__links, .cv-modern-geo .cv-head .cv-contact__links { color: #c7d2fe; }
+
+/* ===== Recruiter-grade demo chips (template stage) ===== */
+.cp-demo-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
+.cp-demo-chip { cursor: pointer; border: 1.5px solid var(--aa-border); background: var(--aa-surface); color: var(--aa-text); border-radius: 10px; padding: 7px 12px; font-size: 12px; font-weight: 600; transition: border-color .15s, background .15s, color .15s; }
+.cp-demo-chip:hover { border-color: var(--aa-accent); background: var(--aa-accent-soft); color: var(--aa-accent); }

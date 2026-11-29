@@ -148,13 +148,28 @@ function CvToolbar({ tpl }: { tpl: TemplateId }) {
 
 /** 3D Template Stage — browse every template pre-filled with the member's real CV. */
 function TemplateStagePage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: Section) => void }) {
-  const { cv, ats } = useMasterCv();
+  const { cv, ats, meta, loadSample } = useMasterCv();
   const t = CV_LABELS;
   const active = TEMPLATES.find((x) => x.id === tpl) ?? TEMPLATES[0];
   const num = TEMPLATES.findIndex((x) => x.id === active.id) + 1;
+  const useDemo = (id: string) => {
+    if (meta.dirty && !confirm('Replace your unsaved changes with this demo CV?')) return;
+    loadSample(id);
+    go('editor');
+  };
   return (
     <div className="cp-workspace">
       <CvToolbar tpl={tpl} />
+      <div className="aa-card cp-card cp-noprint">
+        <div className="cp-card__head">
+          <div><h3>Start from a recruiter-grade demo</h3><span className="cp-card__eyebrow">Loads an editable copy you can customise — your profile isn’t changed</span></div>
+        </div>
+        <div className="cp-demo-chips">
+          {PERSONAS.map((p) => (
+            <button key={p.id} className="cp-demo-chip" onClick={() => useDemo(p.id)}>{p.label}</button>
+          ))}
+        </div>
+      </div>
       <div className="aa-card cp-card cp-noprint">
         <div className="cp-card__head">
           <div><h3>Choose a template</h3><span className="cp-card__eyebrow">Your real CV, previewed live in every layout — glide and pick · ATS {ats.score}/100</span></div>

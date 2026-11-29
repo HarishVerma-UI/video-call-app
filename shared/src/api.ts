@@ -90,6 +90,8 @@ export interface Experience {
   start: string;
   end: string;
   description: string;
+  /** Optional per-role tech/tools line, e.g. "Angular 18, Module Federation, Agentic AI". */
+  stack?: string;
 }
 export interface Education {
   school: string;

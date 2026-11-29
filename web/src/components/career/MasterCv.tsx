@@ -58,43 +58,130 @@ const metaFromProfile = (p: Profile, roleId: string | null): MasterMeta => ({
 /* ---------- demo personas ----------
  * Realistic starting points (ATS ≈ 50–65) so members can see the analyzer raise the score. */
 export interface Persona { id: string; label: string; roleId: string; cv: CvData }
+// Recruiter-grade demo CVs across industries. Loading one drops an EDITABLE COPY
+// into the working CV (marked as a sample, never saved to the member's profile) —
+// the constant itself is never mutated, so the demo stays static.
 export const PERSONAS: Persona[] = [
   {
-    id: 'fullstack', label: 'Full-Stack Developer', roleId: 'fullstack',
+    id: 'tech', label: 'Tech — Senior Front-End / AI Lead', roleId: 'frontend',
     cv: {
-      name: 'Aarav Mehta', title: 'Full-Stack Developer', email: 'aarav.mehta@example.com', phone: '+91 98450 11223', location: 'Bengaluru, India',
-      summary: 'Full-stack developer with 5 years of experience building React and Node.js web apps.',
-      skills: ['JavaScript', 'React', 'Node.js', 'Express', 'MongoDB'],
-      experience: [
-        { title: 'Senior Software Engineer', company: 'CartNest', start: '2022', end: 'Present', description: '• Built the React + Node.js checkout used by 200K+ monthly shoppers\n• Cut API response time by 45% with query tuning and Redis caching\n• Led a team of 4 engineers delivering 12 releases on schedule' },
-        { title: 'Software Engineer', company: 'Finly', start: '2019', end: '2022', description: '• Shipped 30+ REST endpoints for a lending platform\n• Raised test coverage from 40% to 85% with Jest' },
+      name: 'Harish Kumar Verma', title: 'Senior UI / Front-End Developer · Angular & AI Technical Lead',
+      email: 'harish.verma@example.com', phone: '+91 90000 00001', location: 'Bengaluru, Karnataka, India',
+      links: 'linkedin.com/in/your-handle • github.com/your-handle • Notice: Immediate / 15 Days',
+      summary: 'Results-driven UI / Front-End Architect with 10+ years designing scalable web applications, Micro Frontend architectures (Module Federation, Nx Monorepo), and LLM / Agentic AI workflows in product-based environments.',
+      skillGroups: [
+        { category: 'Languages & Frameworks', items: 'JavaScript (ES6+), TypeScript, Angular (2–18+), Angular Material & CDK, RxJS, NgRx, Node.js, Tailwind CSS' },
+        { category: 'Architecture', items: 'Micro Frontend Architecture, Module Federation, Nx Monorepo, Reusable Component Libraries, Shared UI Services' },
+        { category: 'AI & Emerging Tech', items: 'LLMs, Agentic AI, Vector Databases, Prompt Engineering, AI-Assisted Development' },
+        { category: 'Cloud, DB & DevOps', items: 'AWS, Docker, Webpack, Jenkins (CI/CD), MongoDB, PostgreSQL, REST & Java APIs' },
       ],
-      education: [{ degree: 'B.Tech Computer Science', school: 'VIT Vellore', year: '2019' }],
+      skills: ['Angular 18+', 'TypeScript', 'Micro Frontends', 'RxJS / NgRx', 'Node.js', 'Agentic AI / LLMs', 'AWS', 'Docker'],
+      experience: [
+        { title: 'Senior UI / Front-End Lead', company: 'Eurofins (Product-Based)', start: 'Jun 2025 – Present • Bengaluru', end: '', stack: 'Angular 18, Module Federation, TypeScript, Agentic AI, Vector DB', description: '• Architected scalable enterprise web applications using Micro Frontend paradigms, decoupling deployments across 4 product squads.\n• Spearheaded integration of LLM & Agentic AI capabilities with Vector Databases, cutting manual workflow triage time by 40%.\n• Mentored 8+ front-end engineers and drove UI architectural standards and automated unit test gates.' },
+        { title: 'UI Developer & Component Lead', company: 'DevOn Software (Exact Benelux)', start: 'May 2021 – Jun 2025 • Bengaluru', end: '', stack: 'Angular 13+, Nx Monorepo, Angular Material & CDK, RxJS, Node.js', description: '• Engineered shared Angular Material & CDK component libraries across 5 enterprise products, boosting feature velocity by 28%.\n• Improved page load performance by 44% via lazy-loaded module federation and strict RxJS state management.' },
+        { title: 'Full Stack / Front-End Developer', company: 'Snapcheck.com (FinTech)', start: 'Jul 2019 – May 2021 • Bengaluru', end: '', stack: 'Angular, Node.js, Express, JWT, MongoDB, Java REST APIs', description: '• Architected secure B2B digital e-check payment portals, custom query builders, and JSON-to-Excel reporting engines.' },
+      ],
+      education: [{ degree: 'Master of Computer Applications (MCA) & BCA', school: 'Swami Vivekanand Subharti University', year: '2016 – 2021' }],
     },
   },
   {
-    id: 'java', label: 'Java Backend Developer', roleId: 'java',
+    id: 'healthcare', label: 'Healthcare — Clinical Operations Lead', roleId: 'health',
     cv: {
-      name: 'Sneha Kulkarni', title: 'Java Backend Developer', email: 'sneha.k@example.com', phone: '+91 99220 44556', location: 'Pune, India',
-      summary: 'Backend engineer with 6 years in Java and Spring Boot building payment services.',
-      skills: ['Java', 'Spring Boot', 'SQL', 'Hibernate'],
-      experience: [
-        { title: 'Senior Backend Engineer', company: 'PayStream', start: '2021', end: 'Present', description: '• Designed Spring Boot microservices handling 5M+ payments/day at 99.95% uptime\n• Reduced settlement batch time from 3 hours to 40 minutes' },
-        { title: 'Java Developer', company: 'Infotech Solutions', start: '2018', end: '2021', description: '• Worked on backend services for the order platform\n• Fixed production bugs and wrote unit tests' },
+      name: 'Dr. Priya Nair, MBBS, MHA', title: 'Clinical Operations & Hospital Quality Lead (NABH / HIPAA)',
+      email: 'priya.nair@example.com', phone: '+91 90000 00002', location: 'Mumbai, Maharashtra, India',
+      links: 'linkedin.com/in/your-handle • Reg #MC-00000 • Available: Immediate',
+      summary: 'Patient-first Clinical Operations & NABH Quality Specialist with 6+ years streamlining OPD/IPD workflows, EHR/HMIS compliance, and multi-specialty hospital teams across 300+ bed facilities.',
+      skillGroups: [
+        { category: 'Clinical Governance', items: 'NABH 5th Edition Accreditation, JCI Standards, Clinical Audits, Mortality & Morbidity Reviews' },
+        { category: 'Hospital Operations', items: 'OPD / IPD Turnaround Optimization, Emergency ICU Triage, Bed Occupancy & OT Scheduling' },
+        { category: 'HealthTech & Compliance', items: 'HL7 / FHIR EHR Systems, HIPAA Data Privacy, Incident Reporting & Root Cause Analysis' },
       ],
-      education: [{ degree: 'B.E. Information Technology', school: 'Pune University', year: '2018' }],
+      skills: ['Clinical Operations', 'NABH Accreditation', 'EHR / HMIS', 'Patient Safety', 'ICU Triage', 'HIPAA Audits'],
+      experience: [
+        { title: 'Senior Clinical Operations Manager', company: 'Apollo Multispecialty Care', start: '2022 – Present • Mumbai', end: '', stack: 'HMIS Enterprise EHR, NABH Quality Dashboard, ICU Triage Protocol', description: '• Reduced emergency triage & OPD wait times by 34% across 450+ daily patient visits via digital queue routing.\n• Led 100% NABH & ISO clinical audit compliance with zero critical non-conformities across 14 departments.' },
+        { title: 'Resident Medical Officer', company: 'Fortis Healthcare', start: '2020 – 2022 • Mumbai', end: '', stack: 'Electronic Health Records, Inpatient Care Pathways, Pharmacy QA', description: '• Coordinated multidisciplinary care plans for 40+ inpatient beds and trained 60+ nursing staff on digital EHR rollout.' },
+      ],
+      education: [{ degree: 'MBBS + Master in Hospital Administration (MHA)', school: 'Tata Institute of Social Sciences (TISS), Mumbai', year: '2020' }],
     },
   },
   {
-    id: 'support', label: 'Call Center / Customer Support', roleId: 'support',
+    id: 'civil', label: 'Civil — Structural Project Engineer', roleId: 'civil',
     cv: {
-      name: 'Priya Sharma', title: 'Customer Support Specialist', email: 'priya.s@example.com', phone: '+91 90040 77889', location: 'Noida, India',
-      summary: 'Customer support specialist with 3 years in international voice and chat processes. Known for calm escalation handling, 94% CSAT and fluent English, Hindi and Punjabi.',
-      skills: ['Customer Service', 'Hindi', 'English', 'Patience'],
-      experience: [
-        { title: 'Senior Customer Support Executive', company: 'Teleperformance', start: '2022', end: 'Present', description: '• Handled 80+ calls/day for a US telecom client with 94% CSAT\n• Resolved 78% of issues on first contact\n• Trained 6 new joiners on CRM and call quality' },
+      name: 'Vikramaditya Joshi, PE', title: 'Senior Civil & Structural Project Engineer (High-Rise & Metro EPC)',
+      email: 'vikram.joshi@example.com', phone: '+91 90000 00003', location: 'Pune / Dubai (UAE)',
+      links: 'linkedin.com/in/your-handle • PMP #0000000 • Available: 15 Days',
+      summary: 'Chartered Civil & Structural Engineer with 7+ years delivering 30+ storey commercial towers, elevated metro viaducts, and Revit BIM / Primavera P6 execution on schedule and under budget.',
+      skillGroups: [
+        { category: 'Structural & BIM Tools', items: 'AutoCAD Civil 3D, Autodesk Revit BIM, STAAD.Pro, ETABS, SAFE' },
+        { category: 'Project Controls', items: 'Primavera P6, MS Project, BOQ & Rate Analysis, Subcontractor Billing & Claims' },
+        { category: 'Codes & QA/QC', items: 'IS 456, IS 1893, Eurocode 2, ACI 318, Concrete Mix Design, OSHA Safety' },
       ],
-      education: [{ degree: 'B.Com', school: 'Delhi University', year: '2021' }],
+      skills: ['AutoCAD Civil 3D', 'Revit BIM', 'STAAD.Pro', 'Primavera P6', 'BOQ & Estimation', 'QA/QC & IS Codes'],
+      experience: [
+        { title: 'Senior Site & Structural Engineer', company: 'L&T Infrastructure & Realty', start: '2022 – Present • Pune', end: '', stack: 'Primavera P6, Revit BIM, M60 High-Strength Concrete, Post-Tensioning', description: '• Supervised structural execution of a 32-storey commercial tower (₹420 Cr) 3 weeks ahead of Primavera baseline.\n• Resolved 110+ MEP-structural clashes via Revit BIM coordination, saving ₹1.8 Cr in steel & concrete rework.' },
+        { title: 'Civil Execution Engineer', company: 'Shapoorji Pallonji Engineering', start: '2019 – 2022 • Mumbai', end: '', stack: 'AutoCAD, STAAD.Pro, Piling QA/QC, Client RA Billing', description: '• Managed concrete cube testing, secant piling QA/QC, and vendor billing for a 140+ site workforce.' },
+      ],
+      education: [{ degree: 'B.E. in Civil Engineering (First Class with Distinction)', school: 'COEP Technological University, Pune', year: '2019' }],
+    },
+  },
+  {
+    id: 'callcenter', label: 'Call Center / BPO — CX Team Lead', roleId: 'support',
+    cv: {
+      name: 'Sneha Kulkarni', title: 'Customer Experience (CX) & Omnichannel BPO Team Leader',
+      email: 'sneha.kulkarni@example.com', phone: '+91 90000 00004', location: 'Hyderabad, Telangana, India',
+      links: 'linkedin.com/in/your-handle • US/UK Shift Ready • Notice: Immediate',
+      summary: 'High-empathy Customer Support & BPO Operations Lead with 5+ years managing 35+ voice/chat/email specialists, lifting CSAT to 96.2%, and reducing Average Handle Time (AHT) by 28%.',
+      skillGroups: [
+        { category: 'CRM & Ticketing', items: 'Zendesk Enterprise, Salesforce Service Cloud, Freshdesk, Intercom, Genesys Cloud' },
+        { category: 'CX KPIs & Operations', items: 'CSAT (96%+), NPS (+64), AHT Reduction, First Call Resolution (FCR 89%), SLA Adherence' },
+        { category: 'Quality & Workforce', items: 'Call Calibration, Shrinkage & Roster Forecasting, De-escalation Coaching, Six Sigma' },
+      ],
+      skills: ['Zendesk & Salesforce', 'CSAT & NPS Growth', 'AHT Optimization', 'Escalation Handling', 'QA Calibration', 'WFM Rostering'],
+      experience: [
+        { title: 'Customer Support Team Lead', company: 'GlobalServe CX Solutions', start: '2022 – Present • Hyderabad', end: '', stack: 'Salesforce Service Cloud, Genesys Voice, PowerBI QA Dashboards', description: '• Led a 32-agent omnichannel support pod (US/UK FinTech accounts), lifting CSAT from 84% to 96.2% in 2 quarters.\n• Reduced Average Handle Time (AHT) by 28% and raised First Call Resolution (FCR) to 89% via guided macros.' },
+        { title: 'Senior Customer Experience Associate', company: 'Concentrix International', start: '2020 – 2022 • Hyderabad', end: '', stack: 'Zendesk, Stripe Billing Support, Retention Playbooks', description: '• Resolved 65+ daily Tier-2 billing & account retention escalations with 98.4% QA audit accuracy.' },
+      ],
+      education: [{ degree: 'B.Com in Business & Corporate Communication', school: 'Osmania University, Hyderabad', year: '2020' }],
+    },
+  },
+  {
+    id: 'hr', label: 'HR — HRBP & Talent Acquisition', roleId: 'hr',
+    cv: {
+      name: 'Ananya Deshmukh', title: 'Senior HR Business Partner (HRBP) & Tech Talent Acquisition Lead',
+      email: 'ananya.hr@example.com', phone: '+91 90000 00005', location: 'Bengaluru / Delhi NCR, India',
+      links: 'linkedin.com/in/your-handle • SHRM-CP • Notice: 15 Days',
+      summary: 'Strategic HRBP & Talent Acquisition Lead with 6+ years scaling product & engineering organizations from 40 to 320+ employees while cutting agency spend by 65% and attrition to 9%.',
+      skillGroups: [
+        { category: 'Talent Acquisition', items: 'Full-Cycle Tech & Leadership Hiring, Boolean Sourcing, Employer Branding, Offer Negotiation' },
+        { category: 'HRBP & People Ops', items: 'Quarterly OKRs, 360° Appraisals, Retention Programs, Employee Relations, Org Design' },
+        { category: 'HRIS & Compliance', items: 'Darwinbox, Keka, Greenhouse ATS, Payroll & ESOP Admin, POSH & Labor Law Compliance' },
+      ],
+      skills: ['Full-Cycle Recruiting', 'HRBP & Retention', 'Greenhouse / Keka', 'Compensation & ESOPs', 'POSH Compliance', 'OKRs & Performance'],
+      experience: [
+        { title: 'Lead HR Business Partner & TA', company: 'ScaleUp Labs India (Series-B SaaS)', start: '2022 – Present • Bengaluru', end: '', stack: 'Greenhouse ATS, Darwinbox HRIS, LinkedIn Recruiter, ESOP Bench', description: '• Closed 115+ engineering, product, and GTM hires with a 92% offer-to-join ratio and 21-day average time-to-hire.\n• Redesigned onboarding & manager OKR check-ins, reducing voluntary annual attrition from 22% to 9.1%.' },
+        { title: 'Talent Acquisition Specialist', company: 'CloudScale Technologies', start: '2019 – 2022 • Pune', end: '', stack: 'Keka HRMS, Campus & Lateral Drives, Compensation Benchmarking', description: '• Executed pan-India lateral & campus hiring drives while slashing external staffing agency fees by ₹34L/year.' },
+      ],
+      education: [{ degree: 'MBA in Human Resource Management (HR)', school: 'Symbiosis Centre for Management (SCMHRD), Pune', year: '2019' }],
+    },
+  },
+  {
+    id: 'finance', label: 'Finance — Controller & FP&A', roleId: 'accountant',
+    cv: {
+      name: 'Rohan Malhotra, CA', title: 'Finance Controller & Strategic FP&A Manager (Big-4 Alumnus)',
+      email: 'rohan.ca@example.com', phone: '+91 90000 00006', location: 'Mumbai / Dubai DIFC',
+      links: 'linkedin.com/in/your-handle • ICAI #000000 • Notice: 30 Days',
+      summary: 'Chartered Accountant (CA) & Strategic FP&A Manager with 6+ years owning ₹140 Cr P&L budgets, SaaS unit economics, IFRS/Ind-AS reporting, GST/TDS compliance, and Series-A/B due diligence.',
+      skillGroups: [
+        { category: 'FP&A & Strategy', items: '3-Statement Financial Modeling, SaaS ARR/Cohort Analytics, Burn & Runway Forecasting, Board MIS' },
+        { category: 'Accounting & Tax', items: 'IFRS, Ind-AS, US GAAP, GST, Direct Tax / TDS, Transfer Pricing, Statutory Audit' },
+        { category: 'ERP & BI Stack', items: 'SAP S/4HANA, Oracle NetSuite, Zoho Books, PowerBI, Advanced Excel & SQL' },
+      ],
+      skills: ['Financial Modeling', 'FP&A & Budgeting', 'IFRS / Ind-AS', 'GST & Direct Tax', 'SAP / NetSuite', 'Audit & Due Diligence'],
+      experience: [
+        { title: 'Finance Controller & FP&A Manager', company: 'PayBridge FinTech Pvt. Ltd.', start: '2022 – Present • Mumbai', end: '', stack: 'Oracle NetSuite, PowerBI, SQL, RazorpayX Treasury', description: '• Owned ₹140 Cr annual P&L forecast & cashflow treasury, expanding gross margins by 640 bps via vendor renegotiation.\n• Led end-to-end financial & tax due diligence for a $12M Series-A round with zero audit qualifications.' },
+        { title: 'Senior Audit & Tax Associate', company: 'Deloitte Haskins & Sells LLP', start: '2019 – 2022 • Mumbai', end: '', stack: 'SAP ERP, Ind-AS / IFRS Standards, GST Reconciliation', description: '• Executed statutory audits, internal financial controls (IFC), and transfer pricing reviews for 15+ enterprise clients.' },
+      ],
+      education: [{ degree: 'Chartered Accountant (CA) — All-India Rank', school: 'Institute of Chartered Accountants of India (ICAI)', year: '2019' }],
     },
   },
 ];
