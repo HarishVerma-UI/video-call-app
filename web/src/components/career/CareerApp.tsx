@@ -14,6 +14,7 @@ import { CvExportBar } from './CvExport';
 import { ProfileSyncPage, StudioDashboard, StudioStatus, type StudioSection } from './CareerDashboard';
 import { EMPTY_CV, MasterCvProvider, PERSONAS, useMasterCv } from './MasterCv';
 import { CV_LABELS, CvPaper, initials, type CvData, type TemplateId } from './CvPaper';
+import { TemplateGallery, type GalleryTemplate } from './TemplateGallery';
 import '../../admin.css';
 import './career.css';
 
@@ -54,17 +55,17 @@ function MyCvCard() {
   );
 }
 
-const TEMPLATES: { id: TemplateId; name: string; desc: string; colors: string[] }[] = [
-  { id: 'modern-tech', name: 'Modern Tech Clean', desc: 'Two columns, dark rail, pill skills', colors: ['#0b132b', '#4f46e5', '#fff'] },
-  { id: 'executive-classic', name: 'Executive Classic', desc: 'Serif, centered header, formal', colors: ['#f8fafc', '#1e293b', '#cbd5e1'] },
-  { id: 'minimalist-creative', name: 'Minimalist Creative', desc: 'Whitespace, oversized name', colors: ['#fff', '#6366f1', '#e2e8f0'] },
-  { id: 'startup-compact', name: 'Startup & Compact', desc: 'Dense one-page, two columns', colors: ['#eff6ff', '#2563eb', '#fff'] },
-  { id: 'ats-pro', name: 'ATS & Ivy League', desc: 'ATS-safe, clean hierarchy', colors: ['#fff', '#111827', '#d1d5db'] },
-  { id: 'split-banner', name: 'Split Banner Pro', desc: 'Full-width header, two-column body', colors: ['#1e1b4b', '#4f46e5', '#fff'] },
-  { id: 'timeline-eng', name: 'Timeline Engineer', desc: 'Career timeline, monospace accents', colors: ['#fff', '#0f766e', '#ccfbf1'] },
-  { id: 'nordic-right', name: 'Nordic Right Rail', desc: 'Soft sidebar, crisp grid', colors: ['#fff', '#0284c7', '#f1f5f9'] },
-  { id: 'bold-editorial', name: 'Bold Editorial', desc: 'Left accent bar, split header', colors: ['#fff', '#e11d48', '#ffe4e6'] },
-  { id: 'modern-geometric', name: 'Modern Geometric', desc: 'Tinted header and initials badge', colors: ['#eef2ff', '#4f46e5', '#fff'] },
+const TEMPLATES: GalleryTemplate[] = [
+  { id: 'modern-tech', name: 'Modern Tech Clean', desc: 'Two columns, dark rail, pill skills', category: 'Tech' },
+  { id: 'executive-classic', name: 'Executive Classic', desc: 'Serif, centered header, formal', category: 'Executive' },
+  { id: 'minimalist-creative', name: 'Minimalist Creative', desc: 'Whitespace, oversized name', category: 'Minimal' },
+  { id: 'startup-compact', name: 'Startup & Compact', desc: 'Dense one-page, two columns', category: 'Tech' },
+  { id: 'ats-pro', name: 'ATS & Ivy League', desc: 'ATS-safe, clean hierarchy', category: 'Minimal' },
+  { id: 'split-banner', name: 'Split Banner Pro', desc: 'Full-width header, two-column body', category: 'Executive' },
+  { id: 'timeline-eng', name: 'Timeline Engineer', desc: 'Career timeline, monospace accents', category: 'Tech' },
+  { id: 'nordic-right', name: 'Nordic Right Rail', desc: 'Soft sidebar, crisp grid', category: 'Minimal' },
+  { id: 'bold-editorial', name: 'Bold Editorial', desc: 'Left accent bar, split header', category: 'Executive' },
+  { id: 'modern-geometric', name: 'Modern Geometric', desc: 'Tinted header and initials badge', category: 'Tech' },
 ];
 
 /* ================= helpers ================= */
@@ -163,27 +164,17 @@ function CvGeneratorPage() {
       </div>
       <MyCvCard />
       {msg && <p className="aa-msg aa-msg--ok cp-noprint" role="status">{msg}</p>}
+
+      <div className="aa-card cp-card cp-noprint">
+        <div className="cp-card__head">
+          <div><h3>Choose a template</h3><span className="cp-card__eyebrow">Your real CV, previewed live in every layout — glide and pick</span></div>
+          <span className="cp-active-template">{activeTemplate.name}</span>
+        </div>
+        <TemplateGallery templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={t} />
+      </div>
+
       <div className="cp-grid">
         <div className="cp-stack cp-noprint">
-          <div className="aa-card cp-card">
-            <div className="cp-card__head">
-              <div><h3>Top 10 Templates</h3><span className="cp-card__eyebrow">Choose a layout</span></div>
-              <span className="cp-active-template">{activeTemplate.name}</span>
-            </div>
-            <div className="cp-templates">
-              {TEMPLATES.map((x, i) => (
-                <button key={x.id} className={`cp-tpl${tpl === x.id ? ' is-on' : ''}`} onClick={() => setTpl(x.id)} aria-pressed={tpl === x.id}>
-                  <span className={`cp-thumb cp-thumb--${x.id}`} aria-hidden="true">
-                    <i /><i /><i /><i /><i />
-                    <b>#{i + 1}</b>
-                  </span>
-                  <span className="cp-tpl__name">{x.name}</span>
-                  <span className="cp-tpl__desc">{x.desc}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="aa-card aa-form cp-card">
             <div className="aa-card__head"><h3>Details</h3></div>
             <div className="aa-form__grid cp-details-grid">
