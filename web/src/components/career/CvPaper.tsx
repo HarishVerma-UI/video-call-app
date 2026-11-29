@@ -3,9 +3,14 @@
 import type { ReactNode } from 'react';
 import type { Education, Experience } from '@vca/shared';
 
+export interface SkillGroup { category: string; items: string }
 export interface CvData {
   name: string; title: string; email: string; phone: string; location: string;
   summary: string; skills: string[]; experience: Experience[]; education: Education[];
+  /** Extra recruiter header line: "linkedin.com/… • github.com/… • Notice: Immediate". */
+  links?: string;
+  /** Categorized skill matrix; when present, templates show it instead of the flat pills. */
+  skillGroups?: SkillGroup[];
 }
 
 export type TemplateId =
@@ -35,8 +40,18 @@ function ExpList({ cv }: { cv: CvData }) {
       <div className="cv-role">{e.title}</div>
       <div className="cv-meta">{e.company}{(e.start || e.end) ? ` · ${[e.start, e.end].filter(Boolean).join(' – ')}` : ''}</div>
       {e.description && <div className="cv-desc">{e.description}</div>}
+      {e.stack && <div className="cv-stack"><b>Stack / Tools:</b> {e.stack}</div>}
     </div>
   ))}</>;
+}
+/** Categorized skill matrix (recruiter-grade) when the CV has skillGroups; else the flat pills. */
+function Skills({ cv }: { cv: CvData }) {
+  if (cv.skillGroups?.length) {
+    return <div className="cv-skillgroups">{cv.skillGroups.map((g, i) => (
+      <div className="cv-skillgroup" key={i}><span className="cv-skillgroup__cat">{g.category}:</span> <span className="cv-skillgroup__items">{g.items}</span></div>
+    ))}</div>;
+  }
+  return <div className="cv-skills">{cv.skills.map((s, i) => <span className="cv-pill" key={i}>{s}</span>)}</div>;
 }
 function EduList({ cv }: { cv: CvData }) {
   return <>{cv.education.map((e, i) => (
@@ -45,14 +60,14 @@ function EduList({ cv }: { cv: CvData }) {
 }
 
 export function CvPaper({ cv, tpl, t }: { cv: CvData; tpl: TemplateId; t: typeof CV_LABELS }) {
-  const skills = <div className="cv-skills">{cv.skills.map((s, i) => <span className="cv-pill" key={i}>{s}</span>)}</div>;
+  const skills = <Skills cv={cv} />;
   const section = (label: string, content: ReactNode, className = '') => (
     <section className={`cv-sec ${className}`}><div className="cv-sec-title">{label}</div>{content}</section>
   );
   const header = (className = '') => (
     <header className={`cv-head ${className}`}>
       <div><h1>{cv.name || 'Your name'}</h1><div className="cv-title">{cv.title}</div></div>
-      <div className="cv-contact"><Contact cv={cv} /></div>
+      <div className="cv-contact"><Contact cv={cv} />{cv.links && <span className="cv-contact__links">{cv.links}</span>}</div>
     </header>
   );
   const summary = section(t.summary, <div className="cv-desc">{cv.summary}</div>);
