@@ -119,10 +119,12 @@ test.describe('AI CV Builder', () => {
     await studioNav(page, 'AI CV Builder');
     await expect(page.getByTestId('chat-user')).toHaveCount(2);
 
-    // Step 10: Edit opens the Generator with the same CV
+    // Step 10: Edit opens the same CV in New CV (as the "Master CV" document)
     await page.getByTestId('chat-open-generator').click();
-    await expect(page).toHaveURL(/\/career\/cv$/);
-    await expect(page.getByLabel('Full name')).toHaveValue('AI Member');
+    await expect(page).toHaveURL(/\/career\/builder\/\w+$/);
+    await page.getByRole('button', { name: /Personal details/ }).click();
+    await expect(page.getByTestId('rb-name')).toHaveValue('AI Member');
+    await expect(page.getByTestId('rb-preview')).toContainText('Teleperformance');
     await studioNav(page, 'AI CV Builder');
 
     // Step 11: Save to my profile → server profile updated, studio in sync
@@ -140,6 +142,46 @@ test.describe('AI CV Builder', () => {
     await expect(page.getByTestId('chat-assistant')).toHaveCount(1);
     await expect(page.getByTestId('chat-assistant').first()).toContainText('Customer Support Executive');
     await expect(page.getByTestId('chat-preview')).toContainText('Teleperformance');
+  });
+});
+
+test.describe('AI CV Builder: corner chat box', () => {
+  test('minimise → unread badge → restore → maximise → Esc restores; remembered on reload', async ({ page, request }) => {
+    await signUpAndSignIn(page, request, 'Bot Box');
+    await mockAi(page, [{ delayMs: 800, reply: 'Nice! Where did you work last?', progress: 30, suggestions: ['Fresher'], cv: CV_AFTER_ROLE }]);
+    await openStudio(page, '/career/role');
+    const bot = page.getByTestId('cv-chat');
+    await expect(bot).toHaveClass(/cp-bot--open/);
+    await expect(bot).toContainText('Huddle AI CV Co-Pilot');
+
+    // send, then minimise while the AI is writing → a badge shows the new reply
+    await bot.locator('.cp-chip').first().click();
+    await page.getByTestId('chat-minimise').click();
+    await expect(bot).toHaveClass(/cp-bot--min/);
+    await expect(page.getByTestId('chat-input')).toHaveCount(0);
+    await expect(page.getByTestId('chat-unread')).toHaveText('1');
+
+    // clicking the header restores it; the reply is there, badge gone
+    await bot.locator('.cp-bot__head').click();
+    await expect(bot).toHaveClass(/cp-bot--open/);
+    await expect(page.getByTestId('chat-assistant').last()).toContainText('Where did you work last?');
+    await expect(page.getByTestId('chat-unread')).toHaveCount(0);
+
+    // maximise, Esc goes back to the docked size
+    await page.getByTestId('chat-maximise').click();
+    await expect(bot).toHaveClass(/cp-bot--max/);
+    await page.keyboard.press('Escape');
+    await expect(bot).toHaveClass(/cp-bot--open/);
+
+    // the CV preview stays usable next to the chat box
+    await expect(page.getByTestId('chat-preview').locator('.cv-title')).toHaveText('Customer Support Executive');
+
+    // minimised state survives a reload
+    await page.getByTestId('chat-minimise').click();
+    await page.reload();
+    await expect(page.getByTestId('cv-chat')).toHaveClass(/cp-bot--min/);
+    await page.getByTestId('chat-restore').click();
+    await expect(page.getByTestId('chat-user')).toHaveCount(1);
   });
 });
 

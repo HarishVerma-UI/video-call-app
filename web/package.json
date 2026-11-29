@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
   },
   "dependencies": {
     "@vca/shared": "*",
+    "fflate": "0.8.3",
     "html-to-image": "1.11.13",
     "i18next": "25.10.10",
     "jspdf": "4.2.1",

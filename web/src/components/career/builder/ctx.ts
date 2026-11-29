@@ -1,0 +1,27 @@
+import { createContext, useContext } from 'react';
+import type { Application, Doc, Store } from './model';
+
+export type View =
+  | { v: 'library' } | { v: 'trash' } | { v: 'apps' }
+  | { v: 'doc'; id: string; tab?: string };
+
+export interface BuilderCtx {
+  store: Store;
+  setStore: (fn: (s: Store) => Store) => void;
+  /** Patch one document (stamps updatedAt). */
+  updateDoc: (id: string, fn: (d: Doc) => Doc) => void;
+  addDoc: (d: Doc, open?: boolean | string) => void;
+  updateApp: (id: string, fn: (a: Application) => Application) => void;
+  savedAt: Date | null;
+  saveError: boolean;
+  nav: (v: View) => void;
+  toast: (text: string, undo?: () => void) => void;
+  /** Go to a studio page outside the builder (dashboard, editor…). */
+  goStudio: (s: 'dashboard' | 'role' | 'sync') => void;
+}
+export const Ctx = createContext<BuilderCtx | null>(null);
+export function useBuilder(): BuilderCtx {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useBuilder must be used inside <ResumeBuilder>');
+  return v;
+}

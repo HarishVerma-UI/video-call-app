@@ -56,6 +56,9 @@ async function openStudio(page, path = '/career') {
 /** Click a Resume studio sidebar item by its label. */
 async function studioNav(page, label) {
   await page.locator('.aa-nav__item', { hasText: label }).click();
+  // The menu auto-hides on desktop and expands under the mouse; move away so it collapses.
+  const vp = page.viewportSize();
+  if (vp) await page.mouse.move(Math.round(vp.width * 0.6), Math.round(vp.height * 0.6));
 }
 
 /** Live ATS score from the status bar. */
