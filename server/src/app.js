@@ -19,6 +19,9 @@ import { createCvChat } from './cvChat.js';
 import { createCvAiExtract } from './cvAi.js';
 import { createPdfExtractor } from './cvWorkerPool.js';
 import { createPublicCv } from './publicCv.js';
+import { createCareer } from './career.js';
+import { createApplicationAlerts } from './applicationAlerts.js';
+import { createMailer } from './mailer.js';
 import { createLogStore } from './logStore.js';
 import { attachSignaling } from './signaling.js';
 
@@ -106,7 +109,11 @@ export function createApp(
     await social.profiles.upsert(user.id, { ...profile, name: user.name });
     log(`social auto-profile created for ${user.id}`);
   };
+  const mailer = createMailer({ log });
+  // Late-bound notify: signaling is created further down, alerts only fire at request time.
+  const alertApplicant = createApplicationAlerts({ social, users: store, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, log });
   const auth = createAuth({
+    mailer,
     store,
     allowedOrigins: config.allowedOrigins,
     oauth: config.oauth,
@@ -127,7 +134,7 @@ export function createApp(
   });
   setAuditStore(social.audit);
   const media = createMedia(config.s3 ?? {}, log);
-  const admin = createAdmin({ store, requireUser: auth.requireUser, log, getStats, onRegister, social, media });
+  const admin = createAdmin({ store, requireUser: auth.requireUser, log, getStats, onRegister, social, media, alertApplicant });
   let signaling;
   // Late-bound: signaling is created below, but social only calls notify at request time.
   const notify = (userId, payload) => signaling?.notifyUser(userId, payload) ?? 0;
@@ -136,7 +143,8 @@ export function createApp(
   const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, notify, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
   const cvChat = createCvChat({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, settings: social.settings ?? createMemorySettingsStore(), log, generate: cvChatGenerate });
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
-  const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media });
+  const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
+  const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant });
 
   const cors = (req) => {
     const origin = req.headers.origin;
@@ -177,10 +185,11 @@ export function createApp(
     }
     if (await auth.handle(req, res, path)) return;
     if (await cvChat.handle(req, res, path)) return; // before admin: owns /api/admin/ai/*
+    if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
     if (await admin.handle(req, res, path, url)) return;
     if (await recruiterApi.handle(req, res, path)) return;
     if (await media.handleLocal(req, res, url)) return;
-    if (await publicCv.handle(req, res, path)) return;
+    if (await publicCv.handle(req, res, path, url)) return;
     if (await socialApi.handle(req, res, path, url)) return;
 
     // Server logs (admin only): GET /api/logs?since=&level=&q=&limit=
@@ -311,6 +320,7 @@ export function createApp(
 
   return {
     server,
+    social, // the data stores (tests seed legacy records through them)
     listen: (port = config.port, host = config.host) =>
       new Promise((resolve) => server.listen(port, host, () => resolve(server.address()))),
     close: () =>

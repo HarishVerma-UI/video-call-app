@@ -6,7 +6,7 @@ import { names, roomTitle, shortWhen } from '../format';
 import type { LocalMedia } from '../hooks/useLocalMedia';
 import { useShutter } from '../theme';
 import { Aperture } from './Aperture';
-import { CamIcon, CamOffIcon, ChatIcon, LinkIcon, MicIcon, MicOffIcon, PlusIcon, SparkIcon, VideoIcon } from './Icons';
+import { CamIcon, CamOffIcon, ChatIcon, LinkIcon, MicIcon, MicOffIcon, VideoIcon } from './Icons';
 import { Avatar, RoomBadge } from './RoomBadge';
 
 interface Props {
@@ -29,6 +29,13 @@ const PROBLEM_TEXT: Record<string, string> = {
 export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat }: Props) {
   const { api } = useAuth();
   const [code, setCode] = useState('');
+  // Waiting on the browser's camera prompt for more than 3 s → tell people to click Allow.
+  const [slowMedia, setSlowMedia] = useState(false);
+  useEffect(() => {
+    if (media.ready) { setSlowMedia(false); return; }
+    const t = setTimeout(() => setSlowMedia(true), 3000);
+    return () => clearTimeout(t);
+  }, [media.ready]);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [roomPeople, setRoomPeople] = useState<string[] | null>(null);
   const [full, setFull] = useState(false);
@@ -111,9 +118,7 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
         </header>
         <div className="pane__body">
           <div className="meet-actions">
-            <button className="btn btn--primary btn--wide" onClick={() => onJoin(generateRoomId())} disabled={!media.ready} data-testid="meet-now">
-              <VideoIcon width={18} height={18} /> Start a meeting now
-            </button>
+            <p className="meet-actions__label">Join with a code</p>
             <form className="code-form" onSubmit={submitCode}>
               <input
                 value={code}
@@ -242,7 +247,7 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
                   <i />
                 </span>
               </button>
-              <span className="preview-card__hint">{!media.ready ? 'Starting your camera…' : media.videoOn ? 'Looking good.' : 'People will see your initials.'}</span>
+              <span className="preview-card__hint">{!media.ready ? (slowMedia ? 'Allow camera and microphone when your browser asks (look near the address bar).' : 'Starting your camera…') : media.videoOn ? 'Looking good.' : 'People will see your initials.'}</span>
             </div>
           </div>
 
@@ -276,10 +281,10 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
             ) : (
               <>
                 <button className="btn btn--primary btn--big" onClick={() => onJoin(generateRoomId())} disabled={!media.ready} data-testid="start-now">
-                  <PlusIcon width={18} height={18} /> New meeting
+                  <VideoIcon width={18} height={18} /> Start meeting
                 </button>
-                <button className="btn btn--secondary btn--big" onClick={() => setRoom(generateRoomId())} title="Make a room code to share before you join">
-                  <SparkIcon width={18} height={18} /> Get a code to share
+                <button className="link-btn" onClick={() => setRoom(generateRoomId())} title="Make a room code to share before you join">
+                  or get a link to share first
                 </button>
               </>
             )}

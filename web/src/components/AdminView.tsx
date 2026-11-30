@@ -1,4 +1,5 @@
 import { ApiError, ROLE_LABEL, JOB_CATEGORIES, type ActiveRoom, type Ad, type AdminStats, type AdminUser, type ApplicationStatus, type AuthUser, type Job, type JobApplication, type JobInput, type RecruiterSummary, type UserRole } from '@vca/shared';
+import { STATUS_OPTIONS } from '../applicationStatus';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { BriefcaseIcon, CloseIcon, PencilIcon, PlusIcon, ShieldIcon, TrashIcon, VideoIcon, PeopleIcon, UserIcon } from './Icons';
@@ -639,9 +640,7 @@ function ApplicantsModal({ job, onClose }: { job: Job; onClose: () => void }) {
                   {a.note && <em>“{a.note}”</em>}
                 </div>
                 <select className="admin__select" value={a.status} onChange={(e) => void setStatus(a, e.target.value as ApplicationStatus)} aria-label="Application status">
-                  <option value="applied">Applied</option>
-                  <option value="shortlisted">Shortlisted</option>
-                  <option value="rejected">Rejected</option>
+{STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
               </div>
             ))}

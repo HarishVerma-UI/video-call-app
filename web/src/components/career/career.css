@@ -434,7 +434,7 @@
 .pcv__brand span { color: #64748b; font-weight: 500; }
 .pcv__btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .pcv__btn { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; }
-.pcv__btn--primary { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+.pcv__btn--primary { background: #1e6bff; border-color: #1e6bff; color: #fff; }
 .pcv__btn:disabled { opacity: .6; cursor: default; }
 .pcv__paper { width: 100%; max-width: 794px; overflow: hidden; }
 .pcv__paper .cv-paper { transform-origin: top left; }
@@ -450,14 +450,9 @@
 .cp-chat-cv__todo { background: color-mix(in srgb, #f59e0b 14%, transparent); color: #92400e; }
 
 /* ================= Resume studio visual system (masterCV) ================= */
-/* Light: #F8F9FB canvas, white cards, 1px #E5E7EB borders, 16px corners, indigo accent. */
-.admin-app.cp-app { --aa-sidebar-w: 240px; --aa-r: 16px; --aa-r-sm: 10px; --st-accent: #4F46E5; --st-accent-2: #5B46E8; }
-:root:not([data-theme="dark"]) .admin-app.cp-app { --aa-bg: #F8F9FB; --aa-border: #E5E7EB; --aa-accent: #4F46E5; --aa-accent-soft: #EEF2FF; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .admin-app.cp-app { --aa-bg: #0c0d10; --aa-border: rgba(255, 255, 255, 0.10); --aa-accent: #8b84f0; --aa-accent-soft: rgba(139, 132, 240, .16); --st-accent: #8b84f0; --st-accent-2: #a79ff5; }
-}
-:root[data-theme="dark"] .admin-app.cp-app { --st-accent: #8b84f0; --st-accent-2: #a79ff5; }
-.cp-app .aa-card { box-shadow: none; }
+/* Uses the shared aa- brand tokens (admin.css): #F8FAFC canvas, white 16px cards, blue accent. */
+.admin-app.cp-app { --aa-sidebar-w: 240px; --aa-r: 16px; --aa-r-sm: 10px; --st-accent: var(--aa-accent); --st-accent-2: var(--aa-accent-2); }
+.cp-app .aa-card { box-shadow: var(--aa-shadow); }
 .cp-app .aa-topbar { flex-wrap: wrap; }
 .cp-topbar__titles { flex: 1; min-width: 0; }
 .cp-mycv__ok { color: var(--aa-good) !important; }
@@ -507,7 +502,7 @@
 .st-scan.is-done { border-color: color-mix(in srgb, var(--aa-good) 40%, var(--aa-border)); }
 .st-scan__doc { position: relative; overflow: hidden; height: 146px; padding: 14px 12px; border-radius: 8px; background: #fff; border: 1px solid #E5E7EB; display: grid; align-content: start; gap: 8px; box-shadow: 0 6px 18px rgba(79, 70, 229, .12); }
 .st-scan__doc i { display: block; height: 6px; border-radius: 3px; background: #E5E7EB; }
-.st-scan__doc i:nth-child(1) { width: 60%; height: 9px; background: #C7D2FE; }
+.st-scan__doc i:nth-child(1) { width: 60%; height: 9px; background: #bfd6ff; }
 .st-scan__doc i:nth-child(2) { width: 40%; }
 .st-scan__doc i:nth-child(3), .st-scan__doc i:nth-child(5) { width: 90%; }
 .st-scan__doc i:nth-child(4) { width: 75%; }
@@ -522,7 +517,7 @@
 .st-scan__pct { font-size: 20px; font-weight: 700; color: var(--st-accent); font-variant-numeric: tabular-nums; }
 .st-scan__file { font-size: 12px; color: var(--aa-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-scan__bar { height: 6px; border-radius: 3px; background: var(--aa-surface-3); overflow: hidden; }
-.st-scan__bar span { display: block; height: 100%; background: linear-gradient(90deg, #4F46E5, #7C6CF2); transition: width .45s ease; }
+.st-scan__bar span { display: block; height: 100%; background: linear-gradient(90deg, #1e6bff, #00d4a8); transition: width .45s ease; }
 .is-error .st-scan__bar span { background: var(--aa-crit); }
 .is-done .st-scan__bar span { background: var(--aa-good); }
 .st-scan__steps { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--aa-muted); }
@@ -898,3 +893,42 @@
 @media (max-width: 1200px) { .cd-results__top { grid-template-columns: 1fr 1fr; } .cd-gate { grid-column: 1 / -1; } .cd-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .cd-inputs, .cd-kw, .cd-results__top { grid-template-columns: 1fr; } .cd-text { min-height: 200px; } }
 @media (max-width: 560px) { .cd-parts { grid-template-columns: 1fr; } .cd-tools { grid-template-columns: 1fr 1fr; } .cd-select { max-width: 52%; } .cd-go { flex: 1; justify-content: center; } }
+/* Job match: before there's a CV */
+.cd-start { padding: 22px; display: grid; gap: 12px; }
+.cd-start h3 { margin: 0; font-size: 17px; }
+.cd-start p { margin: 0; color: var(--aa-text-2); font-size: 13.5px; }
+.cd-start__steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+.cd-start .cd-tool { border-color: var(--aa-border); background: var(--aa-surface-2); }
+.cd-tool--select { cursor: pointer; }
+.cd-tool--select select { grid-column: 2; margin-top: 4px; font: inherit; font-size: 12px; border: 1px solid var(--aa-border); border-radius: 6px; padding: 3px 6px; background: var(--aa-surface); color: var(--aa-text); }
+/* Expert help: coming soon */
+.cp-help-page { display: grid; gap: 14px; }
+.cp-help-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.cp-soon { padding: 18px 20px; display: grid; gap: 12px; align-content: start; }
+.cp-soon__head { display: flex; align-items: center; gap: 10px; }
+.cp-soon__head h3 { margin: 0; font-size: 16px; flex: 1; }
+.cp-soon__ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--aa-accent-soft); color: var(--aa-accent); }
+.cp-soon__badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--aa-warn-soft); color: var(--aa-warn); }
+.cp-soon ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 13.5px; color: var(--aa-text-2); }
+.cp-soon .aa-btn--primary { justify-self: start; }
+.cp-soon__done { margin: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--aa-good); }
+.cp-soon--now h3 { margin: 0; font-size: 15px; }
+.cp-soon__now { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-nav-soon { font-style: normal; font-size: 10px; font-weight: 700; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--aa-warn-soft); color: var(--aa-warn); vertical-align: middle; }
+
+/* public link panel: handle + contact switch */
+.cp-export__field { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--aa-text-2); }
+.cp-export__handle { display: flex; align-items: center; border: 1px solid var(--aa-border); border-radius: var(--aa-r-sm); background: var(--aa-surface); overflow: hidden; }
+.cp-export__handle em { font-style: normal; font-weight: 500; color: var(--aa-muted); padding: 7px 0 7px 10px; white-space: nowrap; font-size: 12.5px; }
+.cp-export__handle input { flex: 1; min-width: 60px; border: 0; outline: none; font: inherit; font-size: 13px; padding: 7px 10px 7px 1px; background: transparent; color: var(--aa-text); }
+.cp-export__handle:focus-within { outline: 2px solid var(--aa-accent); outline-offset: -1px; }
+.cp-ok { color: var(--aa-good); }
+.cp-export__contact { font-size: 13px; }
+/* Job match: Upload file / Paste text toggle */
+.cd-card__head > .cd-mode { display: inline-flex; flex: 0 0 auto; min-width: auto; padding: 3px; gap: 2px; border-radius: 10px; background: var(--aa-surface-2); border: 1px solid var(--aa-border); }
+.cd-mode button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--aa-text-2); font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+.cd-mode button.is-on { background: var(--aa-surface); color: var(--aa-accent); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.cd-mode button:focus-visible { outline: 2px solid var(--aa-accent); outline-offset: 1px; }
+.cd-text--readonly { opacity: .75; cursor: not-allowed; resize: none; }
+.cd-linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--aa-accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
+@media (max-width: 640px) { .cd-card__head { flex-wrap: wrap; } .cd-card__head > .cd-mode { flex: 1 0 100%; order: 3; } .cd-mode button { flex: 1; justify-content: center; } }

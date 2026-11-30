@@ -23,7 +23,7 @@
  * Specificity: :where(.hl) adds 0; "button:is(button)" = (0,0,2) beats the app's
  * global "button" (0,0,1) but loses to any utility class (0,1,0). */
 .hl {
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-size: 16px;
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
@@ -81,19 +81,20 @@
   display: none !important;
 }
 
-/* Brand mark: the same aperture logo + wordmark as the sign-in page (.auth__brandmark). */
+/* Brand: the same X mark + wordmark as the sign-in page and the app. Headings use the display face. */
+.hl :is(h1, h2, h3) { font-family: var(--display); letter-spacing: -0.03em; }
 .hl .hl-brandmark {
   display: inline-flex;
   align-items: center;
   gap: 9px;
   font-family: var(--display);
-  font-size: 19px;
-  font-weight: 750;
+  font-size: 22px;
+  font-weight: 800;
   line-height: 1;
 }
 .hl .hl-brandmark .mark {
   width: 30px;
-  height: 30px;
+  height: 28px;
 }
 .hl .hl-brandmark--small {
   font-size: 16px;
@@ -101,5 +102,5 @@
 }
 .hl .hl-brandmark--small .mark {
   width: 24px;
-  height: 24px;
+  height: 22px;
 }

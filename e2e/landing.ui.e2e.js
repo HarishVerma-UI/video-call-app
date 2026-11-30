@@ -7,7 +7,7 @@ const { test, expect } = require('@playwright/test');
 test.use({ launchOptions: { slowMo: 0 } });
 
 const PAGES = [
-  { path: '/', title: /Upload your CV once/, h1: 'Upload once. Get matched. Talk face to face.' },
+  { path: '/', title: /Upload your CV once/, h1: 'More than a job board. Where careers feel human.' },
   { path: '/for-job-seekers', title: /For job seekers/, h1: /Upload once\. Build a stronger CV/ },
   { path: '/for-recruiters', title: /For recruiters/, h1: /Complete, ATS-scored candidates/ },
   { path: '/public-cv-link', title: /one permanent link/, h1: 'One link for your CV. Share it anywhere.' },
@@ -118,7 +118,7 @@ test.describe('Public website: in the browser', () => {
   });
 
   test('the Get started form hands its details to registration (recruiter and job seeker)', async ({ page }) => {
-    for (const [role, expected] of [['Recruiter', 'Talent Partner'], ['Job seeker', 'Career Explorer']]) {
+    for (const [role, expected] of [['Recruiter', 'I’m hiring'], ['Job seeker', 'I’m looking for a job']]) {
       await page.goto('/#get-started');
       const form = page.locator('#get-started form');
       await form.locator('#signup-name').fill(`Starter ${role}`);
@@ -138,11 +138,11 @@ test.describe('Public website: in the browser', () => {
     await page.goto('/');
     await page.locator('header').getByRole('link', { name: 'Get started' }).click();
     await expect(page).toHaveURL(/\/register$/);
-    await expect(page.getByLabel('Career Explorer')).toBeChecked();
+    await expect(page.getByLabel('I’m looking for a job')).toBeChecked();
     await page.goto('/for-recruiters');
     await page.getByRole('link', { name: 'Start hiring' }).first().click();
     await expect(page).toHaveURL(/\/register\?role=recruiter$/);
-    await expect(page.getByLabel('Talent Partner')).toBeChecked();
+    await expect(page.getByLabel('I’m hiring')).toBeChecked();
   });
 
   test('no "beta" wording or long dashes anywhere on the website, and the old /beta link redirects to registration', async ({ page, request }) => {
@@ -170,7 +170,7 @@ test.describe('Public website: in the browser', () => {
 
   test('signed-in members get the app at "/", still see marketing pages, and sign out to /login', async ({ page, request }) => {
     const creds = { name: 'Landing Member', email: `landing-${Date.now()}@example.com`, password: 'test-pass-1234' };
-    const body = await (await request.post('/api/auth/register', { data: creds })).json();
+    const body = await (await request.post('/api/auth/register', { data: { consent: true, ...creds } })).json();
     await page.goto('/login');
     await page.evaluate((s) => localStorage.setItem('huddle:session', JSON.stringify(s)), { token: body.token, user: body.user, expiresAt: body.expiresAt });
     // Step 1: "/" is the member feed, not the website

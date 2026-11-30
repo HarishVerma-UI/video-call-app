@@ -1,9 +1,10 @@
 // New CV (Resume Builder): data model, storage, conversions, checks, imports and exports.
 //
 // A member keeps a library of documents (resumes and cover letters) plus a job
-// applications tracker. Everything is saved automatically in this browser, per
-// member (localStorage). "Use as my master CV" copies a resume into the studio's
-// masterCV, which is what the profile, Jobs and the public CV link use.
+// applications tracker. Everything is saved to this browser at once and synced to
+// the member's account (GET/PUT /api/career/workspace), so it follows them across
+// devices. "Save to my profile" makes a resume the master CV that the profile, Jobs
+// and recruiters use; a resume can also be published at /cv/<handle>.
 import type { CvData, TemplateId } from '../CvPaper';
 
 /* ================= types ================= */
@@ -233,17 +234,37 @@ export const letterBody = (d: LetterDoc): LetterBody => {
 
 /* ================= storage ================= */
 export const storeKey = (userId: string) => `huddle.resumeBuilder.v1.${userId}`;
+/** Sync bookkeeping per device: the server revision this copy is based on, unsynced edits, first sync done. */
+export interface SyncMeta { rev: number; pending: boolean; synced: boolean }
+const metaKey = (userId: string) => `huddle.resumeBuilder.meta.v1.${userId}`;
+export function loadMeta(userId: string): SyncMeta {
+  try { return { rev: 0, pending: false, synced: false, ...JSON.parse(localStorage.getItem(metaKey(userId)) ?? '{}') }; } catch { return { rev: 0, pending: false, synced: false }; }
+}
+export function saveMeta(userId: string, m: SyncMeta) { try { localStorage.setItem(metaKey(userId), JSON.stringify(m)); } catch { /* ignore */ } }
+
+/** Clean up any stored shape (this browser's copy or the server's) into a current Store. */
+export function normalizeStore(s: Partial<Store> | null | undefined): Store {
+  const cutoff = Date.now() - TRASH_DAYS * 864e5;
+  const docs = (s?.docs ?? []).filter((d) => !d.deletedAt || Date.parse(d.deletedAt) > cutoff).map(normalizeDoc);
+  return { docs, apps: (s?.apps ?? []).map((a) => ({ ...newApplication(), ...a })) };
+}
 export function loadStore(userId: string): Store {
   try {
     const raw = localStorage.getItem(storeKey(userId));
-    const s = raw ? (JSON.parse(raw) as Partial<Store>) : null;
-    const cutoff = Date.now() - TRASH_DAYS * 864e5;
-    const docs = (s?.docs ?? []).filter((d) => !d.deletedAt || Date.parse(d.deletedAt) > cutoff).map(normalizeDoc);
-    return { docs, apps: (s?.apps ?? []).map((a) => ({ ...newApplication(), ...a })) };
+    return normalizeStore(raw ? (JSON.parse(raw) as Partial<Store>) : null);
   } catch { return { docs: [], apps: [] }; }
 }
 export function saveStore(userId: string, s: Store): boolean {
   try { localStorage.setItem(storeKey(userId), JSON.stringify(s)); return true; } catch { return false; }
+}
+/** Two copies of the workspace → one: per document / application, the newest edit wins. */
+export function mergeStores(a: Store, b: Store): Store {
+  const pick = <T extends { id: string; updatedAt: string }>(x: T[], y: T[]) => {
+    const m = new Map<string, T>();
+    for (const d of [...x, ...y]) { const cur = m.get(d.id); if (!cur || String(d.updatedAt) > String(cur.updatedAt)) m.set(d.id, d); }
+    return [...m.values()].sort((p, q) => String(q.updatedAt).localeCompare(String(p.updatedAt)));
+  };
+  return { docs: pick(a.docs, b.docs), apps: pick(a.apps, b.apps) };
 }
 function normalizeDoc(d: Doc): Doc {
   if (d.kind === 'letter') return { ...newLetter(), ...d };

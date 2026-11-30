@@ -12,7 +12,7 @@ after(async () => {
   await t.app.close();
 });
 
-const reg = (body) => api(t.base, 'POST', '/api/auth/register', body);
+const reg = (body) => api(t.base, 'POST', '/api/auth/register', { consent: true, ...body });
 const login = (body) => api(t.base, 'POST', '/api/auth/login', body);
 
 // ---- JWT ------------------------------------------------------------------
@@ -137,4 +137,15 @@ test('bad requests get clear errors, not crashes', async () => {
   });
   assert.equal(big.status, 413);
   assert.equal((await api(t.base, 'GET', '/api/nothing')).status, 404);
+});
+
+test('register: needs consent (18+, Terms and Privacy) and records when it was given', async () => {
+  const email = `consent-${Date.now()}@example.com`;
+  const no = await api(t.base, 'POST', '/api/auth/register', { name: 'No Consent', email, password: 'correct-horse-1' });
+  assert.equal(no.status, 400);
+  assert.match(no.body.fields.consent, /18 or older/);
+  const yes = await api(t.base, 'POST', '/api/auth/register', { name: 'Consent', email, password: 'correct-horse-1', consent: true });
+  assert.equal(yes.status, 201);
+  const stored = await t.store.findById(yes.body.user.id);
+  assert.ok(stored.consentAt instanceof Date || typeof stored.consentAt === 'string');
 });

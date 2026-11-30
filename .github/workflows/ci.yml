@@ -1,5 +1,6 @@
-# On every push and pull request: server tests, web typecheck, and a real
-# production Docker build (the same image deploy/setup.sh builds on the server).
+# On every push and pull request: server tests, web typecheck + unit tests, the
+# Playwright end-to-end suites against a real server, and a production Docker
+# build (the same image deploy/setup.sh builds on the server).
 name: CI
 
 on:
@@ -34,6 +35,27 @@ jobs:
       - run: npm run typecheck -w @vca/web
       - run: npm test -w @vca/web   # ATS engine unit tests (multi-language)
       - run: npm exec -w @vca/web -- vite build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Install server, shared and web (the mobile app builds with Expo)
+        run: |
+          node -e "const p=require('./package.json');p.workspaces=['shared','server','web'];require('fs').writeFileSync('package.json',JSON.stringify(p,null,2))"
+          rm -f package-lock.json
+          npm install --no-audit --no-fund
+      - run: npm exec -w @vca/web -- vite build
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright (every API and UI suite, in-memory server)
+        run: npx playwright test --config e2e/playwright.config.js --reporter=line
+        env: { CI: 'true' }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-results, path: test-results, retention-days: 7 }
 
   docker:
     runs-on: ubuntu-latest

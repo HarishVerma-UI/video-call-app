@@ -6,12 +6,13 @@
 //   PATCH  /api/admin/users/:id     → update { name?, email?, role?, password? }
 //   DELETE /api/admin/users/:id     → remove
 
+import { purgeUserData } from '../career.js';
 import { HttpError, readJson, sendJson } from '../http.js';
 import { DuplicateEmailError, publicUser } from '../db/userStore.js';
 import { directoryProfile, publicApplication, publicJob, publicPost, publicProfile } from '../db/socialStore.js';
 import { hashPassword } from './password.js';
 import { isSuperAdmin, isValidRole, normalizeRole } from './roles.js';
-import { APPLICATION_STATUSES, JOB_CATS, jobPatchFrom } from '../jobsValidate.js';
+import { APPLICATION_STATUSES, JOB_CATS, emptyStatusCounts, jobPatchFrom } from '../jobsValidate.js';
 import { recordAudit, actorOf } from '../audit.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -164,19 +165,8 @@ export function createAdmin(opts) {
     if (id === admin.id) throw new HttpError(400, 'You can’t delete your own account while signed in.', { code: 'self-delete' });
     const target = await opts.store.findById(id);
     if (!target) throw new HttpError(404, 'User not found.');
-    await opts.store.remove(id);
-    // Cascade: remove social data for the deleted user
-    if (opts.social) {
-      const { profiles, connections, posts, dms, jobs } = opts.social;
-      await Promise.all([
-        profiles?.remove?.(id),
-        connections?.removeByUser?.(id),
-        posts?.removeByAuthor?.(id),
-        dms?.removeByUser?.(id),
-        jobs?.removeApplicationsByUser?.(id),
-      ].filter(Boolean));
-      opts.log?.(`admin  cascaded social data deletion for ${id}`);
-    }
+    // Everything the user owns: profile, files, posts, messages, applications, public CV, New CV documents…
+    await purgeUserData(id, { users: opts.store, social: opts.social, media: opts.media, log: (m) => opts.log?.(`admin  ${m}`) });
     opts.log?.(`admin  deleted ${target.email || target.id}`);
     recordAudit({ ...actorOf(admin), action: 'deleted a user', category: 'admin', target: target.name || target.email || id });
     sendJson(res, 200, { ok: true, id });
@@ -343,12 +333,14 @@ export function createAdmin(opts) {
   }
 
   async function setApplicationStatus(req, res, id) {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     if (!opts.social?.jobs) throw new HttpError(503, 'Jobs are not available.');
     const { status } = await readJson(req);
     if (!APPLICATION_STATUSES.includes(status)) throw new HttpError(400, 'Invalid status.');
+    const before = await opts.social.jobs.applicationById?.(id);
     const app = await opts.social.jobs.setApplicationStatus(id, status);
     if (!app) throw new HttpError(404, 'Application not found.');
+    if (before && before.status !== status) await opts.alertApplicant?.(app, await opts.social.jobs.byId(app.jobId), status, admin);
     opts.log?.(`admin  set application ${id} → ${status}`);
     sendJson(res, 200, { application: publicApplication(app) });
   }
@@ -387,7 +379,7 @@ export function createAdmin(opts) {
     const extra = typeof opts.getStats === 'function' ? opts.getStats() : { activeCalls: { rooms: 0, participants: 0 }, activeRooms: [], uptimeSec: 0 };
 
     // Platform (jobs & applications) metrics for the super-admin console.
-    const platform = { jobsTotal: 0, jobsActive: 0, jobsByCategory: Object.fromEntries(JOB_CATS.map((c) => [c, 0])), applicationsTotal: 0, applicationsByStatus: { applied: 0, shortlisted: 0, rejected: 0 } };
+    const platform = { jobsTotal: 0, jobsActive: 0, jobsByCategory: Object.fromEntries(JOB_CATS.map((c) => [c, 0])), applicationsTotal: 0, applicationsByStatus: emptyStatusCounts() };
     const jobsStore = opts.social?.jobs;
     if (jobsStore) {
       const jobs = await jobsStore.list({ activeOnly: false });
@@ -546,7 +538,7 @@ export function createAdmin(opts) {
     await requireAdmin(req);
     const store = opts.social?.jobs;
     const { page, limit, search, status } = pageParams(url);
-    const st = ['applied', 'shortlisted', 'rejected'].includes(status) ? status : undefined;
+    const st = APPLICATION_STATUSES.includes(status) ? status : undefined;
     if (!store?.applicationsAll) { sendJson(res, 200, { applications: [], total: 0, page, limit }); return; }
     const { items, total } = await store.applicationsAll({ page, limit, search, status: st });
     const jobIds = [...new Set(items.map((a) => a.jobId))];

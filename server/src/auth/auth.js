@@ -163,11 +163,13 @@ export function createAuth(opts) {
     const body = await readJson(req);
     const { name, email, password, errors } = validateRegistration(body);
     const recruiterApplication = recruiterApplicationFrom(body, errors);
+    // DPDP Act 2023: an explicit "I'm 18+ and agree to the Terms and Privacy Policy".
+    if (body.consent !== true) errors.consent = 'Please confirm you are 18 or older and agree to the Terms and Privacy Policy.';
     if (Object.keys(errors).length) throw new HttpError(400, 'Please fix the highlighted fields.', { fields: errors });
 
     let user;
     try {
-      user = await opts.store.create({ name, email, passwordHash: await hashPassword(password), recruiterApplication });
+      user = await opts.store.create({ name, email, passwordHash: await hashPassword(password), recruiterApplication, consentAt: new Date() });
     } catch (err) {
       if (err instanceof DuplicateEmailError)
         throw new HttpError(409, 'An account with this email already exists.', { fields: { email: 'Already registered. Try signing in.' } });

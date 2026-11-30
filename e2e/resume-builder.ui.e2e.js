@@ -24,7 +24,7 @@ test.describe('New CV: resume builder', () => {
     await openStudio(page, '/career');
 
     // Step 1: the "New CV" menu opens the empty library
-    await studioNav(page, 'New CV');
+    await studioNav(page, 'My CVs');
     await expect(page).toHaveURL(/\/career\/builder$/);
     await expect(page.getByTestId('rb-library')).toContainText('Create your first resume');
 
@@ -150,13 +150,17 @@ test.describe('New CV: resume builder', () => {
     expect(prof.headline).toBe('Senior Product Designer');
     expect(prof.experience[0].company).toBe('Acme Corp');
 
-    // Step 16b: publish the public link at /<mobile number>, then turn it off
+    // Step 16b: publish at /cv/<handle> (suggested from the name), then turn it off
     await page.getByTestId('rb-public').getByTestId('cv-public-link').click();
     await expect(page.getByTestId('rb-public').getByTestId('cv-download-pdf')).toHaveCount(0); // link only
+    const handle = `asha-rao-${Date.now().toString(36)}`;
+    await page.getByTestId('cv-handle').fill(handle);
     await page.getByTestId('cv-publish').click();
-    await expect(page.getByTestId('cv-public-url')).toHaveText(/\/919000012345$/);
-    const pub = await request.get('/api/public/cv/919000012345');
-    expect((await pub.json()).cv.name).toBe('Asha Rao');
+    await expect(page.getByTestId('cv-public-url')).toHaveText(new RegExp(`/cv/${handle}$`));
+    const pub = await (await request.get(`/api/public/cv/${handle}`)).json();
+    expect(pub.cv.name).toBe('Asha Rao');
+    expect(pub.resume.design.template).toBeTruthy(); // the My CVs design travels with it
+    expect(pub.cv.phone).toBe(''); // hidden by default
     await page.getByTestId('cv-unpublish').click();
     await expect(page.getByTestId('cv-public-url')).toHaveCount(0);
 
@@ -190,7 +194,7 @@ test.describe('New CV: resume builder', () => {
     await expect(page.locator('.rb-editor__name')).toHaveValue('Master CV');
     await expect(page.getByTestId('rb-preview').locator('.rb-name')).toHaveText(/Editor Link/);
     // "Use this template & edit in New CV" from the Template Stage reuses the same document
-    await studioNav(page, '3D Template Stage');
+    await studioNav(page, 'Templates');
     await page.getByRole('button', { name: /Use this template/ }).click();
     await expect(page).toHaveURL(/\/career\/builder\/\w+$/);
     await page.getByRole('button', { name: 'Documents' }).click();

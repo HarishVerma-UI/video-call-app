@@ -121,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await accept(r);
     },
     register: async (name, email, password, beforeEnter) => {
-      const r = await api.register({ name, email, password });
+      const r = await api.register({ name, email, password, consent: true }); // the screen shows the 18+ / Terms notice by the button
       await beforeEnter?.();
       await accept(r);
     },

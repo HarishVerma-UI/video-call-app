@@ -14,7 +14,7 @@ import { cvErrorText } from '../../profile/ProfileContext';
 import { atsScore, atsTone, roleFromJobDescription, type RoleProfile } from './ats';
 import { I, P, ScanPanel, ScoreRing, useScanRunner, type StudioSection } from './CareerDashboard';
 import type { CvData } from './CvPaper';
-import { PERSONAS, READY_GATE, useMasterCv } from './MasterCv';
+import { READY_GATE, useMasterCv } from './MasterCv';
 
 const STORE = 'huddle.dash.jd.v1';
 type Target = { label: string; jobId?: string; source: 'auto' | 'job' | 'custom' };
@@ -47,7 +47,7 @@ export function cvAsText(cv: CvData): string {
 }
 
 /** A live job as job-description text for the matcher. */
-function jobText(j: Job): string {
+export function jobText(j: Job): string {
   return [
     `${j.title}${j.company ? ` at ${j.company}` : ''}`,
     j.description.trim(),
@@ -75,9 +75,9 @@ function cvYears(cv: CvData): number {
 }
 const YEARS_RE = /(\d{1,2})\s*\+?\s*(?:years?|yrs|años|ans|jahre|jaar|साल|वर्ष|лет|года?)/iu;
 
-export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
+export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) => void; aiOn?: boolean }) {
   const { api } = useAuth();
-  const { cv, meta, setCv, loadSample, readiness, ready, saveToProfile } = useMasterCv();
+  const { cv, meta, setCv, readiness, ready, saveToProfile } = useMasterCv();
   const saved = useMemo<Saved | null>(() => { try { return JSON.parse(sessionStorage.getItem(STORE) ?? 'null'); } catch { return null; } }, []);
 
   /* ---- right: jobs + job description ---- */
@@ -104,31 +104,31 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
     setTarget({ label: j.title, jobId: j.id, source });
     setRole(roleFromJobDescription(text, { label: j.title, skills: j.skills, requirements: j.requirements }));
   };
-  // First visit (or still "auto"): target the best-fitting live job; with no jobs, the CV's own field.
-  const autoKey = `${cv.title}|${cv.skills.length}|${jobs?.length ?? -1}`;
-  useEffect(() => {
-    if (target.source !== 'auto' || !jobs) return;
-    if (ranked[0]) pickJob(ranked[0], 'auto');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoKey]);
+  // A CV with nothing to score yet: guide the member to add one instead of showing scores.
+  const cvEmpty = !meta.hasUploadedCV && !cv.title.trim() && !cv.summary.trim() && cv.skills.length === 0 && cv.experience.length === 0;
 
   /* ---- left: CV text (editable) ---- */
-  const [text, setText] = useState(() => cvAsText(cv));
-  const [textEdited, setTextEdited] = useState(false);
+  // Upload a file, or paste the CV as text: one input at a time.
+  const [mode, setModeState] = useState<'file' | 'text'>(() => { try { return sessionStorage.getItem('huddle.dash.cvMode') === 'text' ? 'text' : 'file'; } catch { return 'file'; } });
+  // Paste text starts with an empty box (the member pastes a fresh CV); Upload file shows what we read.
+  const [text, setText] = useState(() => (mode === 'text' ? '' : cvAsText(cv)));
+  const [textEdited, setTextEdited] = useState(mode === 'text');
   useEffect(() => { if (!textEdited) setText(cvAsText(cv)); }, [cv, textEdited]);
-  const wordsCount = useMemo(() => (text.match(/\S+/gu) ?? []).length, [text]);
+
   const { scan, setScan, scanFile } = useScanRunner();
   const fileInput = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const scanning = !!scan && !scan.done && !scan.error;
-  const onDrop = (e: DragEvent) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && !scanning) { setTextEdited(false); scanFile(f); } };
-  const pickDemo = (id: string) => {
-    const p = PERSONAS.find((x) => x.id === id);
-    if (!p) return;
-    if (meta.dirty && meta.source !== 'sample' && !confirm('Replace your unsaved changes with this demo CV?')) return;
-    loadSample(id); setTextEdited(false); setMsg({ ok: true, text: `Demo loaded: ${p.label}. Your profile isn't changed.` });
-    if (target.source === 'auto' || target.source === 'job') setTarget((t) => ({ ...t, source: 'auto' }));
+  const onDrop = (e: DragEvent) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f && !scanning) uploadFile(f); };
+  const setMode = (m: 'file' | 'text') => {
+    setModeState(m); try { sessionStorage.setItem('huddle.dash.cvMode', m); } catch { /* ignore */ }
+    if (m === 'text') { setText(''); setTextEdited(true); } else setTextEdited(false); // file mode re-shows the CV
   };
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const pasteText = () => { if (mode !== 'text') setMode('text'); setTimeout(() => textRef.current?.focus(), 30); };
+  // Count what the box shows (in Upload file mode an empty CV shows nothing).
+  const wordsCount = useMemo(() => (mode === 'file' && cvEmpty ? 0 : (text.match(/\S+/gu) ?? []).length), [text, mode, cvEmpty]);
+  const uploadFile = (f: File) => { setTextEdited(false); setMode('file'); scanFile(f); };
 
   /** Re-read edited CV text into masterCV via the server parser (any format it understands). */
   const applyText = async () => {
@@ -147,16 +147,16 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
     setAnalysing(true); setMsg(null);
     const minTime = new Promise((r) => setTimeout(r, 450)); // let the scan beam read as "working"
     try {
-      if (textEdited) await applyText();
+      if (textEdited && text.trim()) await applyText();
       setRole(jd.trim() ? roleFromJobDescription(jd, { label: target.label || 'Pasted job description' }) : null);
       await minTime;
     } catch (e) { setMsg({ ok: false, text: cvErrorText(e) }); }
     finally { setAnalysing(false); }
   };
   const reset = () => {
-    setTextEdited(false); setText(cvAsText(cv)); setQ(''); setMsg(null);
-    setTarget({ label: '', source: 'auto' });
-    if (ranked[0]) pickJob(ranked[0], 'auto'); else { setJd(''); setRole(null); }
+    if (mode === 'text') { setText(''); setTextEdited(true); } else { setTextEdited(false); setText(cvAsText(cv)); }
+    setQ(''); setMsg(null);
+    setTarget({ label: '', source: 'auto' }); setJd(''); setRole(null);
   };
   const clearJd = () => { setJd(''); setRole(null); setTarget({ label: '', source: 'custom' }); };
 
@@ -186,13 +186,13 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
         <section className="aa-card cd-card" data-testid="cv-card">
           <div className="cd-card__head">
             <span className="cd-step cd-step--cv"><I d={P.file} size={16} /></span>
-            <div><h3>1. Your CV</h3><p>Upload a file, try a demo, or edit the text directly</p></div>
-            <select className="cd-select" value="" onChange={(e) => pickDemo(e.target.value)} aria-label="Load a demo CV" data-testid="cd-demo">
-              <option value="">Try a demo CV…</option>
-              {PERSONAS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-            </select>
+            <div><h3>1. Your CV</h3><p>{mode === 'file' ? 'Upload your CV file, we read it for you' : 'Paste or type your CV, then Analyze'}</p></div>
+            <div className="cd-mode" role="radiogroup" aria-label="How to add your CV">
+              <button type="button" role="radio" aria-checked={mode === 'file'} className={mode === 'file' ? 'is-on' : ''} onClick={() => setMode('file')} data-testid="cv-mode-file"><I d={P.upload} size={13} /> Upload file</button>
+              <button type="button" role="radio" aria-checked={mode === 'text'} className={mode === 'text' ? 'is-on' : ''} onClick={() => setMode('text')} data-testid="cv-mode-text"><I d={P.file} size={13} /> Paste text</button>
+            </div>
           </div>
-          {scan ? <ScanPanel scan={scan} onClose={() => setScan(null)} /> : (
+          {mode === 'file' && (scan ? <ScanPanel scan={scan} onClose={() => setScan(null)} /> : (
             <div className={`cd-drop${over ? ' is-over' : ''}`} role="button" tabIndex={0} data-testid="cv-drop"
               onClick={() => fileInput.current?.click()}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.current?.click(); } }}
@@ -204,14 +204,20 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
               </span>
               <span className="cd-browse">Browse</span>
             </div>
-          )}
+          ))}
           <input ref={fileInput} type="file" accept=".pdf,.doc,.docx,.txt" hidden data-testid="cv-file-input"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) { setTextEdited(false); scanFile(f); } e.target.value = ''; }} />
-          <textarea className="cd-text" value={text} spellCheck={false} aria-label="Your CV as text" data-testid="cv-text"
-            placeholder="Paste or type your CV here: name, headline, SUMMARY, SKILLS, EXPERIENCE, EDUCATION…"
-            onChange={(e) => { setText(e.target.value); setTextEdited(true); }} />
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ''; }} />
+          {mode === 'file' ? (
+            // File mode: show what we read, read-only. Switch to "Paste text" to edit it.
+            <textarea className="cd-text cd-text--readonly" value={cvEmpty ? '' : text} readOnly disabled aria-label="What we read from your CV" data-testid="cv-text"
+              placeholder="Upload your CV and its text appears here." />
+          ) : (
+            <textarea ref={textRef} className="cd-text" value={text} spellCheck={false} aria-label="Your CV as text" data-testid="cv-text"
+              placeholder="Paste your CV here: name, headline, SUMMARY, SKILLS, EXPERIENCE, EDUCATION…"
+              onChange={(e) => { setText(e.target.value); setTextEdited(true); }} />
+          )}
           <div className="cd-card__foot">
-            <span>{textEdited ? <b className="cd-edited">Edited: Analyze re-reads it into your CV</b> : <><I d={P.check} size={12} /> Same CV as your profile tools · {meta.dirty ? 'not saved yet' : 'in sync'}</>}</span>
+            <span>{textEdited && text.trim() ? <b className="cd-edited">Analyze reads this into your CV</b> : mode === 'text' ? <>Paste your CV, then press Analyze</> : !cvEmpty ? <>Read-only here · or <button type="button" className="cd-linkbtn" onClick={pasteText}>paste CV text</button> instead</> : <><I d={P.check} size={12} /> Same CV as your profile tools · {meta.dirty ? 'not saved yet' : 'in sync'}</>}</span>
             <span className="cd-mono">{wordsCount} words</span>
           </div>
         </section>
@@ -220,28 +226,26 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
         <section className="aa-card cd-card" data-testid="jd-card">
           <div className="cd-card__head">
             <span className="cd-step cd-step--jd"><I d="M4 7h16v13H4z|M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" size={16} /></span>
-            <div><h3>2. Target role &amp; job description</h3><p>Pick an open role on Huddle or paste any job description</p></div>
+            <div><h3>2. Target role &amp; job description</h3></div>
             <button className="cd-link" onClick={clearJd} disabled={!jd}>Clear</button>
           </div>
           <div className="cd-search">
             <I d="m21 21-4.3-4.3|M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16z" size={14} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search open roles (e.g. Angular lead, Java backend, HRBP)…" aria-label="Search open roles" data-testid="jd-search" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={jobs && jobs.length === 0 ? 'No open roles yet' : 'Search open roles'} aria-label="Search open roles" data-testid="jd-search" />
           </div>
-          <div className="cd-pills" data-testid="jd-roles">
-            {jobs === null && <span className="cd-muted">Loading open roles…</span>}
-            {jobs && pills.length === 0 && <span className="cd-muted">{q ? 'No open roles match, paste the job description below.' : 'No open roles yet, paste any job description below.'}</span>}
+          {pills.length > 0 && <div className="cd-pills" data-testid="jd-roles">
             {pills.map((j) => (
               <button key={j.id} className={`cd-pill${target.jobId === j.id ? ' is-on' : ''}`} onClick={() => pickJob(j)} title={`${j.title} · ${j.company}`}>
                 {j.title}<small>{j.company}</small>
               </button>
             ))}
-          </div>
+          </div>}
           <textarea className="cd-text" value={jd} aria-label="Job description" data-testid="jd-text"
-            placeholder="Pick a role above, or paste the recruiter's job description here (any language)…"
+            placeholder="Add your job description"
             onChange={(e) => { setJd(e.target.value); if (target.source !== 'custom') setTarget({ label: 'Pasted job description', source: 'custom' }); }} />
           <div className="cd-card__foot">
             <span>Target: <b data-testid="jd-target">{target.label || (jd ? 'Pasted job description' : 'none yet')}</b></span>
-            <span className="cd-mono cd-good">{READY_GATE}% gate to apply</span>
+            <span className="cd-mono cd-good">{READY_GATE}% needed to apply</span>
           </div>
         </section>
       </div>
@@ -256,7 +260,19 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
       </div>
       {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status">{msg.text}</p>}
 
-      {/* RESULTS */}
+      {/* RESULTS (or, before there is a CV, how to start) */}
+      {cvEmpty ? (
+        <section className="aa-card cd-start" data-testid="cv-empty">
+          <h3>Start with your CV</h3>
+          <p>Add your CV and we’ll score it against the job you pick, then show exactly what to fix.</p>
+          <div className="cd-start__steps">
+            <button className="cd-tool" onClick={() => { setMode('file'); fileInput.current?.click(); }} data-testid="start-upload"><span><I d={P.upload} size={16} /></span><strong>Upload your CV</strong><small>PDF, Word or text, any language</small></button>
+            <button className="cd-tool" onClick={pasteText} data-testid="start-paste"><span><I d={P.file} size={16} /></span><strong>Paste CV text</strong><small>Then press Analyze</small></button>
+            <button className="cd-tool" onClick={() => go('builder')}><span><I d={P.cv} size={16} /></span><strong>Build one</strong><small>Step by step in My CVs</small></button>
+            {aiOn && <button className="cd-tool" onClick={() => go('role')}><span><I d={P.wand} size={16} /></span><strong>Let AI write it</strong><small>Answer a few questions</small></button>}
+          </div>
+        </section>
+      ) : (
       <section className="aa-card cd-results" data-testid="ats-analyzer">
         <div className="cd-results__top">
           <div className="cd-verdict">
@@ -276,13 +292,13 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
             ))}
           </ul>
           <div className="cd-gate" data-testid="readiness-card">
-            <div className="cd-gate__head"><span>Apply gate (profile)</span><b className={`cd-mono cd-${ready ? 'good' : 'warn'}`}>{readiness}% / {READY_GATE}%</b></div>
+            <div className="cd-gate__head"><span>Ready to apply</span><b className={`cd-mono cd-${ready ? 'good' : 'warn'}`}>{readiness}% / {READY_GATE}%</b></div>
             <div className="cd-gate__bar"><span className={ready ? 'is-good' : readiness >= 50 ? 'is-warn' : 'is-crit'} style={{ width: `${readiness}%` }} /><i style={{ left: `${READY_GATE}%` }} /></div>
             <small className="cd-gate__legend" style={{ paddingLeft: `calc(${READY_GATE}% - 26px)` }}>{READY_GATE}% gate</small>
             <p className="cd-gate__who">{cv.title || 'Add a headline'}{meta.hasUploadedCV ? '' : ' · upload a CV file to apply'}</p>
             <div className="cd-gate__btns">
               <button className="aa-btn aa-btn--sm aa-btn--primary" onClick={() => void save()} disabled={saving || !meta.dirty} data-testid="dash-save">{saving ? 'Saving…' : meta.dirty ? 'Save & sync to Jobs' : 'Synced ✓'}</button>
-              <button className="aa-btn aa-btn--sm" onClick={() => go('expert')}>Ask an expert</button>
+              <button className="aa-btn aa-btn--sm" onClick={() => go('sync')}>Edit profile</button>
             </div>
           </div>
         </div>
@@ -316,16 +332,16 @@ export function StudioDashboard({ go }: { go: (s: StudioSection) => void }) {
           {role && result.role.keywords.length < 4 && <li className="is-warn"><I d={P.x} size={13} /> Few skills found in this job description: paste the full posting for a better match</li>}
         </ul>
       </section>
+      )}
 
       {/* TOOLKIT */}
       <section className="aa-card cd-tools">
         {([
-          ['builder', P.cv, 'New CV', 'Full resume builder'],
-          ['cv', P.cv, '3D Template Stage', 'Your CV in 10 templates'],
-          ['role', P.wand, 'AI CV Builder', 'Chat, AI writes your CV'],
-          ['expert', P.expert, 'Expert CV Review', '30 minutes with a specialist'],
-          ['mock', P.mic, 'Mock Interview', '1:1 practice'],
-          ['sync', P.sync, 'My Profile & Sync', 'Edit details everywhere'],
+          ['builder', P.cv, 'My CVs', 'Build and tailor CVs'],
+          ['cv', P.cv, 'Templates', 'Your CV in 10 templates'],
+          ...(aiOn ? [['role', P.wand, 'AI CV Builder', 'Chat, AI writes your CV'] as const] : []),
+          ['expert', P.expert, 'Expert help', 'Coming soon · join the waitlist'],
+          ['sync', P.sync, 'Edit profile', 'Your Huddle profile'],
         ] as const).map(([id, ic, title, desc]) => (
           <button key={id} className="cd-tool" onClick={() => go(id)}><span><I d={ic} size={16} /></span><strong>{title}</strong><small>{desc}</small></button>
         ))}

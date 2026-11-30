@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { LocalMedia } from '../hooks/useLocalMedia';
 import { AdminView } from './AdminView';
 import { RecruiterDashboard } from './RecruiterDashboard';
-import { Aperture } from './Aperture';
+import { HuddleLogo } from './Brand';
 import { CallsView } from './CallsView';
 import { ChatView } from './ChatView';
 import { BriefcaseIcon, ChatIcon, LogsIcon, SearchIcon, ShieldIcon, SignOutIcon, SparkIcon, UserIcon, VideoIcon } from './Icons';
@@ -30,8 +30,8 @@ export type Route =
   | { view: 'chat'; room: string }
   | { view: 'jobs'; job?: string }
   | { view: 'calls' }
-  | { view: 'profile'; section?: 'basics' }
-  | { view: 'career'; section?: 'expert' }
+  | { view: 'profile'; section?: 'basics' | 'privacy' }
+  | { view: 'career'; section?: 'expert' | 'builder'; query?: string }
   | { view: 'admin' }
   | { view: 'recruiter' }
   | { view: 'logs' }
@@ -44,7 +44,7 @@ export function parseRoute(path = location.pathname): Route {
   if (seg[0] === 'chat') return { view: 'chat', room: normalizeRoomId(seg[1] ?? '') ?? '' };
   if (seg[0] === 'jobs') return seg[1] ? { view: 'jobs', job: seg[1] } : { view: 'jobs' };
   if (seg[0] === 'calls') return { view: 'calls' };
-  if (seg[0] === 'profile') return seg[1] === 'basics' ? { view: 'profile', section: 'basics' } : { view: 'profile' };
+  if (seg[0] === 'profile') return seg[1] === 'basics' || seg[1] === 'privacy' ? { view: 'profile', section: seg[1] } : { view: 'profile' };
   if (seg[0] === 'career') return { view: 'career' };
   if (seg[0] === 'admin') return { view: 'admin' };
   if (seg[0] === 'recruiter') return { view: 'recruiter' };
@@ -63,7 +63,7 @@ export function routePath(r: Route): string {
   if (r.view === 'messages') return r.user ? `/messages/${encodeURIComponent(r.user)}` : '/messages';
   if (r.view === 'person') return `/u/${encodeURIComponent(r.id)}`;
   if (r.view === 'jobs') return r.job ? `/jobs/${encodeURIComponent(r.job)}` : '/jobs';
-  if (r.view === 'career') return r.section ? `/career/${r.section}` : '/career';
+  if (r.view === 'career') return (r.section ? `/career/${r.section}` : '/career') + (r.query ? `?${r.query}` : '');
   if (r.view === 'profile') return r.section ? `/profile/${r.section}` : '/profile';
   if (r.view === 'not-found') return location.pathname;
   return `/${r.view}`;
@@ -208,8 +208,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
             open('feed');
           }}
         >
-          <Aperture open={0.42} className="mark" />
-          <span>Huddle</span>
+          <HuddleLogo />
           {route.view === 'feed' && <span className="titlebar__home-tag">Home</span>}
         </a>
         <form className="titlebar__search" onSubmit={(e) => e.preventDefault()} role="search">
@@ -229,19 +228,14 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
           )}
         </form>
         <div className="titlebar__end">
-          {route.view === 'feed' && (
-            <>
-              <button className="titlebar__action titlebar__action--quiet" onClick={() => go({ view: 'career' })}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-                <span>{t('top.cvHelp')}</span>
-              </button>
-              <button className="titlebar__action titlebar__action--primary" onClick={startRolePost}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                <span>{t('top.postRole')}</span>
-              </button>
-            </>
+          {route.view === 'feed' && isStaff(user.role) && (
+            // Posting roles is for recruiters; job seekers never see it.
+            <button className="titlebar__action titlebar__action--primary" onClick={startRolePost} aria-label={t('top.postRole')} data-testid="top-post-role">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              <span>{t('top.postRole')}</span>
+            </button>
           )}
-          <NotificationBell onOpenPost={() => go({ view: 'feed' })} onJoinCall={onJoin} />
+          <NotificationBell onOpenPost={() => go({ view: 'feed' })} onJoinCall={onJoin} onOpenApplications={() => go({ view: 'jobs' })} />
           <button className="titlebar__icon" onClick={() => go({ view: 'messages', user: '' })} aria-label={t('top.messages')} title={t('top.messages')} data-testid="top-messages">
             <ChatIcon width={20} height={20} />
           </button>
@@ -345,10 +339,11 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
             onJobChange={(id) => go(id ? { view: 'jobs', job: id } : { view: 'jobs' })}
             openUser={(id) => go({ view: 'person', id })}
             openCvExperts={() => go({ view: 'career', section: 'expert' })}
+            openTailor={(jobId) => go({ view: 'career', section: 'builder', query: `tailor=${encodeURIComponent(jobId)}` })}
             openProfile={() => go({ view: 'profile', section: 'basics' })}
           />
         )}
-        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={() => go({ view: 'career' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={search} onQueryChange={setSearch} />}
+        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={() => go({ view: 'career' })} openExpert={() => go({ view: 'career', section: 'expert' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={search} onQueryChange={setSearch} />}
         {route.view === 'network' && <NetworkView openUser={(id) => go({ view: 'person', id })} openMessages={(id) => go({ view: 'messages', user: id })} />}
         {route.view === 'messages' && <MessagesView key={route.user} initialUser={route.user || undefined} />}
         {route.view === 'person' && (

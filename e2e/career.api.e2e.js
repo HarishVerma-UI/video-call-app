@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 const { freshMember, freshPhone, textCv } = require('./career-helpers');
 
 async function member(request, name) {
-  const res = await request.post('/api/auth/register', { data: freshMember(name) });
+  const res = await request.post('/api/auth/register', { data: { consent: true, ...freshMember(name) } });
   expect(res.status()).toBe(201);
   const body = await res.json();
   return { ...body, auth: { Authorization: `Bearer ${body.token}` } };
@@ -63,21 +63,23 @@ test.describe('Admin AI prompt API', () => {
 });
 
 test.describe('Public CV links', () => {
-  test('publish, read without sign-in, refuse a taken number, unpublish', async ({ request }) => {
+  test('publish at a handle, contact hidden by default, refuse a taken handle, unpublish', async ({ request }) => {
     const a = await member(request, 'Pub A');
     const b = await member(request, 'Pub B');
     const phone = freshPhone();
     const cv = { name: 'Pub A', title: 'Designer', phone: `+91 ${phone}`, skills: ['Figma'], extra: 'dropped' };
 
-    // needs sign-in and a valid number
-    expect((await request.put('/api/career/public-cv', { data: { cv } })).status()).toBe(401);
-    expect((await request.put('/api/career/public-cv', { headers: a.auth, data: { cv: { ...cv, phone: '123' } } })).status()).toBe(400);
+    const handle = `pub-a-${phone}`;
+    // needs sign-in and a usable handle
+    expect((await request.put('/api/career/public-cv', { data: { cv, handle } })).status()).toBe(401);
+    expect((await request.put('/api/career/public-cv', { headers: a.auth, data: { cv, handle: 'ab' } })).status()).toBe(400);
 
     // publish
-    const pub = await request.put('/api/career/public-cv', { headers: a.auth, data: { cv, template: 'bold-editorial' } });
+    const pub = await request.put('/api/career/public-cv', { headers: a.auth, data: { cv, template: 'bold-editorial', handle } });
     expect(pub.status()).toBe(200);
     const { published } = await pub.json();
-    expect(published.slug).toBe(`91${phone}`);
+    expect(published.slug).toBe(handle);
+    expect(published.showContact).toBe(false);
     expect((await (await request.get('/api/career/public-cv', { headers: a.auth })).json()).published.slug).toBe(published.slug);
 
     // anyone can read it; unknown fields are dropped; not indexed by search engines
@@ -86,18 +88,20 @@ test.describe('Public CV links', () => {
     expect(read.headers()['x-robots-tag']).toBe('noindex');
     const body = await read.json();
     expect(body.cv.name).toBe('Pub A');
+    expect(body.cv.phone).toBe(''); // hidden unless the owner shows it
     expect(body.cv.extra).toBeUndefined();
     expect(body.template).toBe('bold-editorial');
 
-    // the same number can't be taken by someone else
-    expect((await request.put('/api/career/public-cv', { headers: b.auth, data: { cv: { ...cv, name: 'Pub B' } } })).status()).toBe(409);
+    // the same handle can't be taken by someone else
+    expect((await request.put('/api/career/public-cv', { headers: b.auth, data: { cv: { ...cv, name: 'Pub B' }, handle } })).status()).toBe(409);
 
     // unpublish
     expect((await request.delete('/api/career/public-cv', { headers: a.auth })).status()).toBe(200);
     expect((await request.get(`/api/public/cv/${published.slug}`)).status()).toBe(404);
   });
 
-  test('the public page URL serves the web app (SPA) for any number', async ({ request }) => {
+  test('the public page URL serves the web app (SPA) for a handle and for an old number link', async ({ request }) => {
+    expect((await request.get('/cv/some-handle')).headers()['content-type']).toContain('text/html');
     const res = await request.get('/9876500000');
     expect(res.status()).toBe(200);
     expect(res.headers()['content-type']).toContain('text/html');

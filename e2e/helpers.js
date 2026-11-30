@@ -15,7 +15,7 @@ function freshUser(name = 'E2E User') {
 /** Register a user via the API and return { token, user, creds }. */
 async function registerUser(request, name) {
   const creds = freshUser(name);
-  const res = await request.post('/api/auth/register', { data: creds });
+  const res = await request.post('/api/auth/register', { data: { consent: true, ...creds } });
   if (res.status() !== 201) {
     const body = await res.json().catch(() => null);
     throw new Error(`register failed (${res.status()}): ${JSON.stringify(body)}`);

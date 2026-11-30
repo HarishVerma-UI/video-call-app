@@ -11,7 +11,9 @@ const list40 = (v, max) => (Array.isArray(v) ? v.slice(0, 40).map((x) => str(x, 
 export const JOB_CATS = ['tech', 'data', 'design', 'product', 'sales', 'marketing', 'hr', 'finance', 'operations', 'support', 'non-tech'];
 export const JOB_TYPES = ['full-time', 'part-time', 'contract', 'internship'];
 export const JOB_EXPS = ['entry', 'mid', 'senior', 'lead'];
-export const APPLICATION_STATUSES = ['applied', 'shortlisted', 'rejected'];
+// The hiring pipeline, in order; 'rejected' = not selected (any stage).
+export const APPLICATION_STATUSES = ['applied', 'shortlisted', 'interview', 'offer', 'hired', 'rejected'];
+export const emptyStatusCounts = () => ({ applied: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0 });
 
 export function jobPatchFrom(body, { partial }) {
   const patch = {};

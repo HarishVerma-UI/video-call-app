@@ -93,23 +93,48 @@ export async function downloadPdf(cv: CvData, tpl: TemplateId) {
 
 /* ---------- toolbar ---------- */
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
-export const publicCvUrl = (slug: string) => `${location.origin}/${slug}`;
+/** /cv/<handle>; older links published by phone number are just /<digits>. */
+export const publicCvUrl = (slug: string) => `${location.origin}${/^\d+$/.test(slug) ? '' : '/cv'}/${slug}`;
+/** "Priya Sharma" → "priya-sharma" (same rule as the server). */
+export const suggestHandle = (name: string) => name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
 /**
  * Download PDF / CSV + "Public link" for any CV on the Resume pages. The link
  * panel and messages open as a popover under the buttons.
+ * `linkOnly`: just the public-link button and panel (My CVs has its own downloads).
+ * `resume`: a My CVs design, published so the public page looks exactly like it.
  */
-/** `linkOnly`: just the public-link button and panel (New CV has its own downloads). */
-export function CvExportBar({ cv, tpl, linkOnly = false }: { cv: CvData; tpl: TemplateId; linkOnly?: boolean }) {
+export function CvExportBar({ cv, tpl, linkOnly = false, resume }: { cv: CvData; tpl: TemplateId; linkOnly?: boolean; resume?: unknown }) {
   const { api } = useAuth();
   const [busy, setBusy] = useState<'' | 'pdf' | 'link'>('');
   const [published, setPublished] = useState<PublishedCv | null>(null);
   const [panel, setPanel] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [handle, setHandleRaw] = useState('');
+  const handleTouched = useRef(false);
+  const setHandle = (h: string) => { handleTouched.current = true; setHandleRaw(h); };
+  const [showContact, setShowContact] = useState(false);
+  const [check, setCheck] = useState<{ handle: string; available: boolean; problem: string } | null>(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
-  useEffect(() => { api.myPublicCv().then((r) => mounted.current && setPublished(r.published)).catch(() => {}); }, [api]);
+  useEffect(() => {
+    api.myPublicCv().then((r) => {
+      if (!mounted.current) return;
+      setPublished(r.published);
+      if (r.published?.handle) { handleTouched.current = true; setHandleRaw(r.published.handle); }
+      setShowContact(!!r.published?.showContact && !!r.published?.handle);
+    }).catch(() => {});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+  // Until the member types their own, suggest a handle from the CV's current name.
+  useEffect(() => { if (!handleTouched.current) setHandleRaw(suggestHandle(cv.name)); }, [cv.name]);
+  // Live "is this handle free?" check while typing.
+  useEffect(() => {
+    if (!panel || !handle) { setCheck(null); return; }
+    const t = setTimeout(() => { api.checkCvHandle(handle).then((r) => mounted.current && setCheck(r)).catch(() => setCheck(null)); }, 350);
+    return () => clearTimeout(t);
+  }, [api, handle, panel]);
 
   const pdf = async () => {
     setBusy('pdf'); setMsg(null);
@@ -119,8 +144,9 @@ export function CvExportBar({ cv, tpl, linkOnly = false }: { cv: CvData; tpl: Te
   const publish = async () => {
     setBusy('link'); setMsg(null);
     try {
-      const r = await api.publishCv({ cv, template: tpl });
+      const r = await api.publishCv({ cv, template: tpl, handle, showContact, ...(resume ? { resume } : {}) });
       setPublished(r.published);
+      if (r.published.handle) setHandle(r.published.handle);
       setMsg({ ok: true, text: published ? 'Public CV updated.' : 'Your CV is live at the link below.' });
     } catch (e) { setMsg({ ok: false, text: errText(e) }); }
     finally { if (mounted.current) setBusy(''); }
@@ -136,8 +162,8 @@ export function CvExportBar({ cv, tpl, linkOnly = false }: { cv: CvData; tpl: Te
     try { await navigator.clipboard.writeText(publicCvUrl(published.slug)); setCopied(true); setTimeout(() => setCopied(false), 1500); }
     catch { setMsg({ ok: false, text: 'Copy failed, select the link and copy it.' }); }
   };
-  const digits = cv.phone.replace(/\D/g, '');
-  const numberChanged = !!published && digits !== published.slug;
+  const handleOk = !!handle && (check ? check.available || check.handle !== handle : true);
+  const preview = `${location.origin}/cv/${handle || 'your-name'}`;
 
   return (
     <div className="cp-export cp-noprint">
@@ -156,37 +182,35 @@ export function CvExportBar({ cv, tpl, linkOnly = false }: { cv: CvData; tpl: Te
       </div>
       {(panel || msg) && (
         <div className="cp-export__pop">
-      {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status">{msg.text}</p>}
-      {panel && (
-        <div className="cp-export__panel" data-testid="cv-public-panel">
-          {published ? (
-            <>
-              <div className="cp-export__url">
-                <a href={publicCvUrl(published.slug)} target="_blank" rel="noreferrer" data-testid="cv-public-url">{publicCvUrl(published.slug)}</a>
-                <button className="aa-btn aa-btn--sm" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
-              </div>
-              <p className="cp-help">
-                Anyone with this link can see the published copy, including your email and phone.
-                {numberChanged ? ' Your phone number changed, updating will move the link to the new number.' : ' Edits here don’t go live until you update.'}
-              </p>
+          {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status">{msg.text}</p>}
+          {panel && (
+            <div className="cp-export__panel" data-testid="cv-public-panel">
+              {published && (
+                <div className="cp-export__url">
+                  <a href={publicCvUrl(published.slug)} target="_blank" rel="noreferrer" data-testid="cv-public-url">{publicCvUrl(published.slug)}</a>
+                  <button className="aa-btn aa-btn--sm" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>
+                </div>
+              )}
+              {published && !published.handle && <p className="cp-help cp-export__warn">This older link uses your phone number. Choose a handle and update to move it to a link without your number.</p>}
+              <label className="cp-export__field">
+                <span>Your link</span>
+                <span className="cp-export__handle"><em>{location.host}/cv/</em><input value={handle} onChange={(e) => setHandle(suggestHandle(e.target.value) || e.target.value.toLowerCase())} maxLength={40} aria-label="Handle for your public CV link" data-testid="cv-handle" /></span>
+                {check && check.handle === handle && <small className={check.available ? 'cp-ok' : 'cp-export__warn'} data-testid="cv-handle-check">{check.available ? 'Available' : check.problem}</small>}
+              </label>
+              <label className="aa-checkline cp-export__contact">
+                <input type="checkbox" checked={showContact} onChange={(e) => setShowContact(e.target.checked)} data-testid="cv-show-contact" />
+                Show my phone number and email on the public page
+              </label>
+              <p className="cp-help">Anyone with <b>{preview}</b> can see this CV, no sign-in needed. {showContact ? 'Your phone and email will be visible.' : 'Your phone and email stay hidden.'} {published ? 'Edits go live when you update.' : ''} You can turn the link off any time.</p>
               <div className="cp-export__btns">
-                <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void publish()} disabled={!!busy} data-testid="cv-publish">{busy === 'link' ? 'Saving…' : 'Update public CV'}</button>
-                <button className="aa-btn aa-btn--sm aa-btn--danger" onClick={() => void unpublish()} disabled={!!busy} data-testid="cv-unpublish">Turn off link</button>
+                <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void publish()} disabled={!!busy || !handleOk || !cv.name.trim()} data-testid="cv-publish">
+                  {busy === 'link' ? 'Saving…' : published ? 'Update public CV' : 'Publish my CV'}
+                </button>
+                {published && <button className="aa-btn aa-btn--sm aa-btn--danger" onClick={() => void unpublish()} disabled={!!busy} data-testid="cv-unpublish">Turn off link</button>}
               </div>
-            </>
-          ) : (
-            <>
-              <p className="cp-help">
-                Share your CV with anyone, no sign-in needed. Your link will be
-                {' '}<strong>{digits.length >= 7 ? publicCvUrl(digits) : `${location.origin}/<your mobile number>`}</strong>.
-                It shows your email and phone. You can turn it off any time.
-              </p>
-              {digits.length < 7 && <p className="cp-help cp-export__warn">Add your mobile number to the CV first, it becomes your link.</p>}
-              <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void publish()} disabled={!!busy || digits.length < 7} data-testid="cv-publish">{busy === 'link' ? 'Publishing…' : 'Publish my CV'}</button>
-            </>
+              {!cv.name.trim() && <p className="cp-help cp-export__warn">Add your name to the CV first.</p>}
+            </div>
           )}
-        </div>
-      )}
         </div>
       )}
     </div>

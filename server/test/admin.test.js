@@ -13,7 +13,7 @@ test('new accounts default to the "member" role', async () => {
 });
 
 test('recruiter applications stay pending until an administrator approves them', async () => {
-  const applicant = await api(t.base, 'POST', '/api/auth/register', {
+  const applicant = await api(t.base, 'POST', '/api/auth/register', { consent: true,
     name: 'Recruiter Applicant',
     email: `applicant-${Date.now()}@example.com`,
     password: 'candidate-123',

@@ -6,11 +6,13 @@ import { AdminApp } from './components/admin/AdminApp';
 import { RecruiterApp } from './components/admin/RecruiterApp';
 import { CareerApp } from './components/career/CareerApp';
 import { PublicCvPage, publicCvSlug } from './components/career/PublicCvPage';
+import { LegalPage, isLegalPath } from './components/LegalPage';
 import { PublicJobPage, publicJobId } from './components/jobs/PublicJobPage';
 import Landing from './components/landing/Landing.jsx';
 import { isLandingPath } from './components/landing/routes.js';
 import { ProfileProvider } from './profile/ProfileContext';
 import { AuthPage } from './components/AuthPage';
+import { BrandMark } from './components/Brand';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { CallRoom } from './components/CallRoom';
 import { Shell, useRoute } from './components/Shell';
@@ -22,6 +24,8 @@ export function App() {
   // Public CV links (<app>/<mobile number>) are open to everyone, signed in or not.
   const cvSlug = publicCvSlug(location.pathname);
   if (cvSlug) return <PublicCvPage slug={cvSlug} />;
+  // Privacy Policy and Terms: for everyone, signed in or not.
+  if (isLegalPath(location.pathname)) return <LegalPage path={location.pathname} />;
   // Password reset is reachable by anyone with the emailed link, signed in or not.
   if (location.pathname.replace(/\/+$/, '') === '/reset-password') return <ResetPasswordPage />;
   // Public website: the home page for visitors (signed-in members at "/" get the app),
@@ -30,8 +34,14 @@ export function App() {
   if (isLandingPath(path) && (path !== '/' || status === 'signed-out')) return <Landing initialPath={path} />;
   if (status === 'checking') {
     return (
-      <div className="splash" aria-busy="true">
-        <span className="spinner" />
+      <div className="splash" role="status" aria-busy="true" aria-label="Loading Huddle">
+        <div className="splash__orb">
+          <i className="splash__ring" />
+          <i className="splash__ring splash__ring--dash" />
+          <BrandMark className="splash__mark" />
+        </div>
+        <span className="splash__word">huddle</span>
+        <span className="splash__bar"><i /></span>
       </div>
     );
   }
@@ -185,7 +195,7 @@ function SignedInApp() {
   ) : route.view === 'recruiter' && isRecruiter(user.role) ? (
     <RecruiterApp exit={() => go({ view: 'feed' })} />
   ) : route.view === 'career' ? (
-    <CareerApp exit={() => go({ view: 'feed' })} />
+    <CareerApp exit={() => go({ view: 'feed' })} openProfile={() => go({ view: 'profile' })} />
   ) : (
     <Shell user={user} media={media} route={route} go={go} notice={notice} onJoin={join} />
   );

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { type ApiClient, type ApiError } from '@vca/shared';
 import {
-  MAX_UNDO, MAX_VERSIONS, MONTH_NAMES, PAGE, loadStore, now, saveStore, uid,
-  type Design, type Store, type Version,
+  MAX_UNDO, MAX_VERSIONS, MONTH_NAMES, PAGE, loadMeta, loadStore, mergeStores, normalizeStore, now, saveMeta, saveStore, uid,
+  type Design, type Store, type SyncMeta, type Version,
 } from './model';
 
 /* ---------- icons ---------- */
@@ -31,31 +32,130 @@ export function F({ label, children, wide, hint }: { label: string; children: Re
   return <label className={`aa-field${wide ? ' aa-field--wide' : ''}`}><span>{label}</span>{children}{hint && <small className="rb-hint">{hint}</small>}</label>;
 }
 
-/* ---------- storage (autosave, per member) ---------- */
-export function useBuilderStore(userId: string) {
-  const [store, setStore] = useState<Store>(() => loadStore(userId));
+/* ---------- storage: this browser at once, then your account ---------- */
+export type SyncState = 'loading' | 'saving' | 'synced' | 'offline' | 'error';
+/**
+ * The workspace (documents, letters, job tracker). Every change is written to this
+ * browser immediately, then synced to the member's account about a second later. If
+ * another device saved in between, the server returns its copy and the two are merged
+ * per document (newest edit wins). Documents that existed only in this browser are
+ * merged into the account the first time this device syncs, so nothing is lost.
+ */
+export function useBuilderStore(userId: string, api: ApiClient | null) {
+  const [store, setStoreRaw] = useState<Store>(() => loadStore(userId));
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [saveError, setSaveError] = useState(false);
-  const first = useRef(true);
-  useEffect(() => { setStore(loadStore(userId)); first.current = true; }, [userId]);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    const t = setTimeout(() => {
-      const ok = saveStore(userId, store);
-      setSaveError(!ok);
-      if (ok) setSavedAt(new Date());
-    }, 350);
-    return () => clearTimeout(t);
-  }, [store, userId]);
-  // Write pending changes when the tab closes.
+  const [sync, setSync] = useState<SyncState>(api ? 'loading' : 'synced');
+  const [syncMsg, setSyncMsg] = useState('');
+  const [localError, setLocalError] = useState(false);
+  const meta = useRef<SyncMeta>(loadMeta(userId));
+  const loaded = useRef(!api);
   const latest = useRef(store);
   latest.current = store;
+  const pushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const setMeta = (m: Partial<SyncMeta>) => { meta.current = { ...meta.current, ...m }; saveMeta(userId, meta.current); };
+
+  const push = useCallback(async () => {
+    if (!api || !loaded.current || !meta.current.pending) return;
+    const body = latest.current;
+    setSync('saving');
+    try {
+      const r = await api.saveCareerWorkspace({ store: body, baseRev: meta.current.rev });
+      setMeta({ rev: r.rev, synced: true, pending: latest.current !== body });
+      setSync(latest.current !== body ? 'saving' : 'synced'); setSyncMsg(''); setSavedAt(new Date());
+      if (latest.current !== body) schedule(300);
+    } catch (e) {
+      const err = e as ApiError;
+      if (err?.status === 409 && err.body?.store) {
+        // Another device saved first: merge both, then save the result on top of theirs.
+        const merged = mergeStores(normalizeStore(err.body.store as Partial<Store>), latest.current);
+        setMeta({ rev: Number(err.body.rev) || 0, pending: true });
+        setStoreRaw(merged);
+        schedule(200);
+      } else if (err?.status === 0) {
+        setSync('offline'); setSyncMsg('Offline: saved on this device, will sync when you’re back online.'); schedule(15_000);
+      } else {
+        setSync('error'); setSyncMsg(err?.message || 'Couldn’t save to your account.'); schedule(30_000);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+  const schedule = (ms: number) => { clearTimeout(pushTimer.current); pushTimer.current = setTimeout(() => void push(), ms); };
+
+  // Load: this browser's copy first (instant), then the account's.
+  useEffect(() => {
+    setStoreRaw(loadStore(userId)); meta.current = loadMeta(userId); loaded.current = !api;
+    if (!api) return;
+    let off = false;
+    const load = () => api.careerWorkspace().then((w) => {
+      if (off) return;
+      const local = latest.current;
+      const hasLocal = local.docs.length > 0 || local.apps.length > 0;
+      if (!w.store) {
+        setMeta({ rev: w.rev, pending: hasLocal }); // first time: this browser's documents move to the account
+      } else {
+        const server = normalizeStore(w.store as Partial<Store>);
+        if (hasLocal && (!meta.current.synced || meta.current.pending)) {
+          setStoreRaw(meta.current.pending && meta.current.rev === w.rev ? local : mergeStores(server, local));
+          setMeta({ rev: w.rev, pending: true });
+        } else {
+          setStoreRaw(server);
+          setMeta({ rev: w.rev, pending: false, synced: true });
+        }
+      }
+      loaded.current = true;
+      setSync(meta.current.pending ? 'saving' : 'synced');
+      if (meta.current.pending) schedule(100);
+    }).catch((e: ApiError) => {
+      if (off) return;
+      setSync('offline'); setSyncMsg(e?.status === 0 ? 'Offline: saved on this device, will sync when you’re back online.' : 'Couldn’t reach your account, saved on this device for now.');
+      setTimeout(() => { if (!off && !loaded.current) void load(); }, 20_000);
+    });
+    void load();
+    return () => { off = true; clearTimeout(pushTimer.current); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, api]);
+
+  // Every change: this browser now, the account shortly after.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    const ok = saveStore(userId, store);
+    setLocalError(!ok);
+    if (!api) { if (ok) setSavedAt(new Date()); return; }
+    if (meta.current.pending && loaded.current) schedule(1200);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, userId]);
+  // User edits (not server loads) mark the workspace as needing a sync.
+  const setStore = useCallback((fn: (s: Store) => Store) => {
+    setMeta({ pending: true });
+    if (api) setSync((st) => (st === 'offline' || st === 'error' ? st : 'saving')); // never claim "saved" while a save is queued
+    setStoreRaw(fn);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  // Back on this tab with nothing unsaved: pick up changes made on another device.
+  useEffect(() => {
+    if (!api) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !loaded.current || meta.current.pending) return;
+      api.careerWorkspace().then((w) => {
+        if (meta.current.pending || !w.store || w.rev === meta.current.rev) return;
+        setStoreRaw(normalizeStore(w.store as Partial<Store>));
+        setMeta({ rev: w.rev, synced: true });
+      }).catch(() => { /* offline: keep this copy */ });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', onVisible); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, userId]);
+
   useEffect(() => {
     const flush = () => { saveStore(userId, latest.current); };
     window.addEventListener('pagehide', flush);
     return () => { window.removeEventListener('pagehide', flush); flush(); };
   }, [userId]);
-  return { store, setStore, savedAt, saveError };
+  return { store, setStore, savedAt, saveError: localError || sync === 'error', sync, syncMsg };
 }
 
 /* ---------- undo / redo (200 steps, typing is grouped) ---------- */
@@ -321,4 +421,12 @@ export function useFitScale(pageW: number, pad = 32) {
     return () => ro.disconnect();
   }, [pageW, pad]);
   return { ref, scale };
+}
+
+/** "Saved to your account 12:03" / "Saving…" / offline / error, from the builder context. */
+export function syncText(sync: SyncState, savedAt: Date | null, syncMsg: string, localError: boolean): string {
+  if (sync === 'saving' || sync === 'loading') return sync === 'loading' ? 'Loading your documents…' : 'Saving…';
+  if (sync === 'offline' || sync === 'error') return syncMsg || 'Not saved to your account yet.';
+  if (localError) return 'Saved to your account (this browser’s storage is full).';
+  return savedAt ? `Saved to your account ${savedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'Saved to your account';
 }

@@ -1,7 +1,9 @@
+import { BrandMark } from '../Brand';
 // Standalone Admin Control Center — a full-screen app (its own shell, separate
 // from the member chrome) for super-admins. Dashboard of real platform metrics
 // plus Users / Connections / Posts / Comments / Jobs / Applications / Logs,
 // every management table with checkbox selection and CRUD / bulk actions.
+import { STATUS_OPTIONS, statusLabel, statusPill } from '../../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ROLE_LABEL, normalizeRole, jobCategoryLabel, JOB_CATEGORIES,
@@ -218,6 +220,9 @@ function DashboardPage() {
           <Funnel stages={[
             { name: 'Applied', value: stats.applicationsByStatus.applied, color: 'var(--aa-s1)' },
             { name: 'Shortlisted', value: stats.applicationsByStatus.shortlisted, color: 'var(--aa-s7)' },
+            { name: 'Interview', value: stats.applicationsByStatus.interview, color: 'var(--aa-s4)' },
+            { name: 'Offer', value: stats.applicationsByStatus.offer, color: 'var(--aa-s3)' },
+            { name: 'Hired', value: stats.applicationsByStatus.hired, color: 'var(--aa-good)' },
             { name: 'Not selected', value: stats.applicationsByStatus.rejected, color: 'var(--aa-crit)' },
           ]} />
         </div>
@@ -530,14 +535,12 @@ function ApplicationsPage() {
     for (const a of apps) if (sel.has(a.id)) rows.push([a.userName, a.jobTitle, a.company, a.status, a.createdAt ?? '']);
     downloadCsv('huddle-applications.csv', rows);
   };
-  const statusPill = (s: string) => (s === 'shortlisted' ? 'recruiter' : s === 'rejected' ? 'crit' : 'muted');
-  const statusLabel = (s: string) => (s === 'shortlisted' ? 'Shortlisted' : s === 'rejected' ? 'Not selected' : 'Applied');
   return (
     <>
       <div className="aa-toolbar">
         <SearchBox value={search} onChange={setSearch} placeholder="Search applications by candidate…" />
         <FilterSelect value={filters.status} onChange={(v) => setFilter('status', v)} label="Filter by status"
-          options={[['', 'All statuses'], ['applied', 'Applied'], ['shortlisted', 'Shortlisted'], ['rejected', 'Not selected']]} />
+          options={[['', 'All statuses'], ...STATUS_OPTIONS]} />
       </div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
@@ -905,7 +908,7 @@ export function AdminApp({ exit }: { exit: () => void }) {
       <div className="aa-shell">
         <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Admin sections">
           <div className="aa-brand">
-            <span className="aa-brand__mark"><Ic d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v8M8 12h8" size={20} /></span>
+            <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
             <div><div className="aa-brand__name">Huddle Admin</div><div className="aa-brand__sub">Control Center</div></div>
           </div>
           <nav className="aa-nav">

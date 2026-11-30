@@ -1,18 +1,16 @@
-// Resume (route /career) — a full-screen member app built the same way as the admin and
-// recruiter consoles (the isolated .admin-app / aa- shell), bundling every career
-// tool: a multi-template CV generator with live preview, the AI CV builder chat,
-// and expert CV session requests. Real profile data comes from Huddle.
+// Resume (route /career): a full-screen member app built the same way as the admin and
+// recruiter consoles (the isolated .admin-app / aa- shell): Job match, My CVs, Templates,
+// the AI CV Builder chat, and Expert help (coming soon, with a waitlist).
 import {
   useCallback, useEffect, useMemo, useRef, useState,
-  type FormEvent, type ReactNode,
+  type ReactNode,
 } from 'react';
-import type { CvChatMessage } from '@vca/shared';
+import type { CvChatMessage, WaitlistFeature } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
-import { Aperture } from '../Aperture';
+import { BrandMark } from '../Brand';
 import { cvErrorText } from '../../profile/ProfileContext';
-import { useMoney } from '../../i18n';
 import { CvExportBar } from './CvExport';
-import { ProfileSyncPage, StudioDashboard, StudioStatus, type StudioSection } from './CareerDashboard';
+import { StudioDashboard, StudioStatus, type StudioSection } from './CareerDashboard';
 import { EMPTY_CV, MasterCvProvider, PERSONAS, useMasterCv } from './MasterCv';
 import { CV_LABELS, CvPaper, initials, type CvData, type TemplateId } from './CvPaper';
 import { TemplateFilters, TemplateGallery, type GalleryTemplate, type TemplateFilter } from './TemplateGallery';
@@ -78,9 +76,6 @@ function cvToText(cv: CvData, t: typeof CV_LABELS): string {
 }
 
 /* ================= CV GENERATOR ================= */
-function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return <label className={`aa-field${wide ? ' aa-field--wide' : ''}`}><span>{label}</span>{children}</label>;
-}
 /** Shared top toolbar for both CV build views (sync, sample, copy, export). */
 /** `middle`: extra controls between the left and right groups (e.g. template filters). */
 function CvToolbar({ tpl, middle }: { tpl: TemplateId; middle?: ReactNode }) {
@@ -305,7 +300,7 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
       {/* The Co-Pilot lives in a corner chat box: minimise, restore or maximise it. */}
       <section className={`cp-bot cp-bot--${view}`} data-testid="cv-chat" aria-label="Huddle AI CV Co-Pilot chat">
         <header className="cp-bot__head" onClick={minimised ? () => setView('open') : undefined}>
-          <span className="cp-bot__avatar"><Aperture open={0.42} className="mark" /></span>
+          <span className="cp-bot__avatar"><BrandMark /></span>
           <div className="cp-bot__who">
             <strong>Huddle AI CV Co-Pilot</strong>
             <span>{busy ? 'Writing your CV…' : minimised ? `${state.progress}% complete · tap to chat` : 'Online · your CV builds as you answer'}</span>
@@ -354,452 +349,93 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
     </div>
   );
 }
-/* ================= EXPERT CV REVIEW ================= */
-type ExpertSessionMode = 'generate' | 'review';
-interface CvExpert {
-  id: string; name: string; role: string; specialty: string; industry: string;
-  rating: string; reviews: number; price: number; initials: string; color: string;
-}
-interface BookingDate { id: string; label: string; date: string; }
-interface ExpertBooking {
-  id: string; expertId: string; expertName: string; expertRole: string;
-  modeTitle: string; dateId: string; date: string; slot: string; time: string; targetRole: string; cvIncluded: boolean;
-}
-interface ExpertBookingDraft {
-  expertId: string; dateId: string; date: string; slot: string; time: string; targetRole: string; cvIncluded: boolean;
-}
-
-const CV_EXPERTS: CvExpert[] = [
-  { id: 'rohan', name: 'Rohan Kulkarni', role: 'Staff Frontend Architect', specialty: 'Frontend & platform CVs', industry: 'Engineering & Tech', rating: '4.98', reviews: 184, price: 799, initials: 'RK', color: 'indigo' },
-  { id: 'meera', name: 'Dr. Meera Nair', role: 'Senior Dietitian Physician', specialty: 'Clinical & healthcare careers', industry: 'Doctor & Healthcare', rating: '4.99', reviews: 142, price: 899, initials: 'MN', color: 'emerald' },
-  { id: 'ananya', name: 'Ananya Sharma', role: 'Director of Talent Acquisition', specialty: 'Leadership & hiring strategy', industry: 'HR & Talent Acquisition', rating: '4.97', reviews: 226, price: 599, initials: 'AS', color: 'amber' },
-  { id: 'vikram', name: 'Vikramaditya Rao', role: 'Principal Architect & Hiring Lead', specialty: 'System design & senior roles', industry: 'Engineering & Tech', rating: '4.95', reviews: 98, price: 799, initials: 'VR', color: 'indigo' },
-  { id: 'priya', name: 'Priya Menon', role: 'Engineering Manager', specialty: 'Product engineering & leadership', industry: 'Engineering & Tech', rating: '4.96', reviews: 117, price: 699, initials: 'PM', color: 'emerald' },
-  { id: 'arjun', name: 'Dr. Arjun Rao', role: 'Consultant Cardiologist', specialty: 'Clinical CVs & fellowships', industry: 'Doctor & Healthcare', rating: '4.93', reviews: 86, price: 999, initials: 'AR', color: 'amber' },
-  { id: 'asha', name: 'Dr. Asha Iyer', role: 'Senior Medical Researcher', specialty: 'Research & academic CVs', industry: 'Doctor & Healthcare', rating: '4.97', reviews: 103, price: 899, initials: 'AI', color: 'indigo' },
-  { id: 'kavita', name: 'Kavita Desai', role: 'People & Culture Director', specialty: 'HR, people ops & leadership', industry: 'HR & Talent Acquisition', rating: '4.94', reviews: 91, price: 649, initials: 'KD', color: 'emerald' },
-  { id: 'rahul', name: 'Rahul Khanna', role: 'Executive Recruiter', specialty: 'Executive search & interviews', industry: 'HR & Talent Acquisition', rating: '4.96', reviews: 135, price: 699, initials: 'RK', color: 'amber' },
-  { id: 'nikhil', name: 'Chef Nikhil Batra', role: 'Executive Chef & Restaurateur', specialty: 'Culinary leadership & hospitality', industry: 'Culinary & Hospitality', rating: '4.92', reviews: 74, price: 599, initials: 'NB', color: 'indigo' },
-  { id: 'tara', name: 'Chef Tara Joseph', role: 'Hospitality Operations Lead', specialty: 'Hotels, service & culinary roles', industry: 'Culinary & Hospitality', rating: '4.95', reviews: 82, price: 549, initials: 'TJ', color: 'emerald' },
-  { id: 'neha', name: 'Neha Kapoor', role: 'Investment Banking Vice President', specialty: 'Finance & business CVs', industry: 'Finance & Business', rating: '4.97', reviews: 122, price: 899, initials: 'NK', color: 'amber' },
-  { id: 'suresh', name: 'Suresh Menon', role: 'Strategy & Operations Partner', specialty: 'Consulting & business leadership', industry: 'Finance & Business', rating: '4.94', reviews: 96, price: 799, initials: 'SM', color: 'indigo' },
+/* ================= EXPERT HELP (coming soon + waitlist) ================= */
+// Expert CV reviews and mock interviews launch once real experts are on board.
+// Until then this page says so plainly and lets members join a waitlist.
+const HELP_FEATURES: { id: WaitlistFeature; title: string; what: string[]; icon: string }[] = [
+  { id: 'expert-review', title: 'Expert CV review', icon: ICON.expert, what: ['30 minutes, 1:1 over Huddle video', 'An expert from your field reviews your CV with you, or writes it with you', 'You leave with a CV ready to send'] },
+  { id: 'mock-interview', title: 'Mock interview', icon: ICON.mic, what: ['A practice interview with someone who hires for your role', 'Behavioural, technical or HR rounds', 'Written feedback on what to improve'] },
 ];
-const EXPERT_INDUSTRIES = ['All specialties', ...new Set(CV_EXPERTS.map((expert) => expert.industry))];
-const BOOKING_DATES: BookingDate[] = Array.from({ length: 5 }, (_, i) => {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() + i);
-  const id = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return {
-    id,
-    label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : date.toLocaleDateString('en', { weekday: 'short' }),
-    date: date.toLocaleDateString('en', { day: '2-digit', month: 'short' }),
+function ExpertHelpPage({ go, aiOn }: { go: (s: StudioSection) => void; aiOn: boolean }) {
+  const { api } = useAuth();
+  const [joined, setJoined] = useState<WaitlistFeature[] | null>(null);
+  const [busy, setBusy] = useState<WaitlistFeature | ''>('');
+  const [err, setErr] = useState('');
+  useEffect(() => { api.myWaitlists().then((r) => setJoined(r.joined)).catch(() => setJoined([])); }, [api]);
+  const join = async (f: WaitlistFeature) => {
+    setBusy(f); setErr('');
+    try { await api.joinWaitlist(f); setJoined((j) => [...new Set([...(j ?? []), f])]); }
+    catch { setErr('Could not join the waitlist. Please try again.'); }
+    finally { setBusy(''); }
   };
-});
-const BOOKING_SLOTS = [
-  { time: '10:00 AM', available: true },
-  { time: '10:30 AM', available: true },
-  { time: '11:30 AM', available: false },
-  { time: '02:00 PM', available: true },
-  { time: '04:30 PM', available: true },
-  { time: '07:00 PM', available: true },
-  { time: '08:30 PM', available: true },
-];
-const SESSION_AGENDA: Record<ExpertSessionMode, { time: string; title: string; description: string }[]> = {
-  generate: [
-    { time: '00–05 min', title: 'Role alignment & experience discovery', description: 'Map your career story, key projects, and target roles.' },
-    { time: '05–20 min', title: 'Live CV building & bullet crafting', description: 'Turn your experience into clear, measurable achievements.' },
-    { time: '20–27 min', title: 'ATS keywords & structure polish', description: 'Improve skill coverage and make the layout easy to scan.' },
-    { time: '27–30 min', title: 'Export & application plan', description: 'Review the draft and agree on practical next steps.' },
-  ],
-  review: [
-    { time: '00–05 min', title: 'Target role & first impression', description: 'Review the CV layout and positioning for your target role.' },
-    { time: '05–20 min', title: 'Line-by-line feedback', description: 'Strengthen bullets with clearer outcomes and impact.' },
-    { time: '20–27 min', title: 'ATS and content improvements', description: 'Identify formatting issues, skill gaps, and weak sections.' },
-    { time: '27–30 min', title: 'Feedback summary & action plan', description: 'Leave with a focused checklist for your next CV revision.' },
-  ],
-};
-
-function getSessionEndTime(start: string): string {
-  const [clock, period] = start.split(' ');
-  const [rawHour, rawMinute] = clock.split(':').map(Number);
-  const totalMinutes = (rawHour % 12) * 60 + rawMinute + (period === 'PM' ? 720 : 0) + 30;
-  const clockMinutes = totalMinutes % 1440;
-  const hour = Math.floor(clockMinutes / 60) % 12 || 12;
-  const minute = clockMinutes % 60;
-  const nextPeriod = clockMinutes >= 720 ? 'PM' : 'AM';
-  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${nextPeriod}`;
-}
-
-interface ExpertReviewPageProps {
-  mode: ExpertSessionMode; setMode: (mode: ExpertSessionMode) => void;
-  expertId: string; setExpertId: (id: string) => void;
-  bookings: ExpertBooking[]; notice: string;
-  onOpenBooking: (expertId?: string) => void; onBrowseExperts: () => void; onCancelBooking: (id: string) => void;
-}
-function ExpertReviewPage({ mode, setMode, expertId, setExpertId, bookings, notice, onOpenBooking, onBrowseExperts, onCancelBooking }: ExpertReviewPageProps) {
-  const agenda = SESSION_AGENDA[mode];
-  const topExperts = CV_EXPERTS.slice(0, 3);
-  const { money } = useMoney();
-
   return (
-    <div className="cp-expert-page cp-expert-page--full">
-      <header className="cp-expert-page-toolbar">
-        <div className="cp-mode-tabs" role="group" aria-label="Expert session type">
-          <button type="button" className={mode === 'generate' ? 'is-selected' : ''} onClick={() => setMode('generate')}>Generate CV with Expert</button>
-          <button type="button" className={mode === 'review' ? 'is-selected' : ''} onClick={() => setMode('review')}>1:1 Expert CV Review</button>
-        </div>
-        <button className="aa-btn aa-btn--primary" onClick={() => onOpenBooking(expertId)}><Ic d={ICON.calendar} size={14} /> Book 30-Min Session</button>
-      </header>
-
-      {notice && <div className="cp-booking-notice" role="status">{notice}</div>}
-
-      <section className="aa-card cp-flow-card">
-        <div className="cp-flow-card__heading">
-          <div><span>30-minute session flow</span><strong>{mode === 'generate' ? 'Generate CV with Expert' : '1:1 Expert CV Review'}</strong></div>
-          <small><Ic d={ICON.clock} size={13} /> Structured 4-stage agenda</small>
-        </div>
-        <div className="cp-flow-grid">
-          {agenda.map((step, index) => (
-            <article className="cp-flow-step" key={step.time}>
-              <div className="cp-flow-step__top"><span className="cp-flow-step__number">0{index + 1}</span><span className="cp-flow-step__time">{step.time}</span></div>
-              <h3>{step.title}</h3>
-              <p>{step.description}</p>
-            </article>
-          ))}
+    <div className="cp-help-page" data-testid="expert-help">
+      <div className="cp-help-grid">
+        {HELP_FEATURES.map((f) => {
+          const on = joined?.includes(f.id);
+          return (
+            <section key={f.id} className="aa-card cp-soon" data-testid={`soon-${f.id}`}>
+              <div className="cp-soon__head"><span className="cp-soon__ic"><Ic d={f.icon} size={20} /></span><h3>{f.title}</h3><span className="cp-soon__badge">Coming soon</span></div>
+              <ul>{f.what.map((w) => <li key={w}>{w}</li>)}</ul>
+              {on
+                ? <p className="cp-soon__done" role="status"><Ic d={ICON.check} size={15} /> You’re on the waitlist. We’ll email you when it opens.</p>
+                : <button className="aa-btn aa-btn--primary" onClick={() => void join(f.id)} disabled={busy === f.id || joined === null} data-testid={`join-${f.id}`}>{busy === f.id ? 'Joining…' : 'Join the waitlist'}</button>}
+            </section>
+          );
+        })}
+      </div>
+      {err && <p className="aa-msg" role="alert">{err}</p>}
+      <section className="aa-card cp-soon cp-soon--now">
+        <h3>What you can do today</h3>
+        <div className="cp-soon__now">
+          <button className="aa-btn" onClick={() => go('dashboard')}><Ic d={ICON.target} size={15} /> Match your CV to a job</button>
+          <button className="aa-btn" onClick={() => go('builder')}><Ic d={ICON.cv} size={15} /> Improve a CV with checks</button>
+          {aiOn && <button className="aa-btn" onClick={() => go('role')}><Ic d={ICON.wand} size={15} /> Write a CV with AI</button>}
         </div>
       </section>
-
-      <section className="cp-available-experts">
-        <div className="cp-available-experts__heading">
-          <div><h2>Available experts <span>13 specialists</span></h2><p>Engineering, healthcare, HR, culinary &amp; more</p></div>
-          <button className="aa-btn cp-browse-button" onClick={onBrowseExperts}>Browse all experts <Ic d={ICON.next} size={14} /></button>
-        </div>
-        <div className="cp-featured-experts">
-          {topExperts.map((expert) => (
-            <article className={`cp-featured-expert${expert.id === expertId ? ' is-selected' : ''}`} key={expert.id}>
-              <span className={`cp-expert-avatar cp-expert-avatar--${expert.color}`}>{expert.initials}</span>
-              <div className="cp-featured-expert__main">
-                <div className="cp-featured-expert__name"><strong>{expert.name}</strong><span>★ {expert.rating} <small>({expert.reviews})</small></span></div>
-                <p>{expert.role}</p>
-                <div className="cp-featured-expert__meta"><strong>{money(expert.price, 'INR', false)} <small>/ 30m</small></strong><span>{expert.industry}</span></div>
-              </div>
-              <button type="button" className="aa-btn aa-btn--sm" onClick={() => { setExpertId(expert.id); onOpenBooking(expert.id); }}>Book slot</button>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      <div className="cp-session-columns">
-        <section className="aa-card cp-sessions-card">
-          <div className="cp-section-heading">
-            <div><h3>Upcoming 30-Min Sessions <span className="cp-session-count">{bookings.length}</span></h3><p>Demo requests are stored only for this page session.</p></div>
-            <button className="cp-add-slot" onClick={() => onOpenBooking(expertId)}>+ Add slot</button>
-          </div>
-          {bookings.length === 0 ? (
-            <div className="cp-sessions-empty"><Ic d={ICON.calendar} size={22} /><strong>No session requests yet</strong><span>Choose an expert and time to add a demo request here.</span></div>
-          ) : (
-            <div className="cp-session-list">
-              {bookings.map((booking) => (
-                <article className="cp-session-item" key={booking.id}>
-                  <span className="cp-session-calendar"><Ic d={ICON.calendar} size={16} /><small>30m</small></span>
-                  <div className="cp-session-info">
-                    <strong>{booking.modeTitle} <small>Demo request</small></strong>
-                    <span>with {booking.expertName} · {booking.expertRole}</span>
-                    <span>{booking.date} · {booking.time} · Focus: {booking.targetRole}{booking.cvIncluded ? ' · CV attached' : ''}</span>
-                  </div>
-                  <button className="aa-btn aa-btn--sm" type="button" onClick={() => onCancelBooking(booking.id)}>Remove</button>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="aa-card cp-sessions-card">
-          <div className="cp-section-heading">
-            <div><h3>Completed expert sessions &amp; feedback <span className="cp-session-count">0</span></h3></div>
-          </div>
-          <div className="cp-sessions-empty cp-completed-empty"><Ic d={ICON.check} size={22} /><strong>No completed sessions yet</strong><span>Expert feedback and updated CVs will appear here after a session.</span></div>
-        </section>
-      </div>
-    </div>
-  );
-}
-
-interface ExpertsDirectoryPageProps { onBook: (expertId: string) => void; }
-function ExpertsDirectoryPage({ onBook }: ExpertsDirectoryPageProps) {
-  const { money } = useMoney();
-  const [search, setSearch] = useState('');
-  const [cats, setCats] = useState<string[]>([]); // empty = all specialties
-  const toggleCat = (c: string) => setCats((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
-  const filteredExperts = CV_EXPERTS.filter((expert) => {
-    const matchesIndustry = !cats.length || cats.includes(expert.industry);
-    const query = search.trim().toLowerCase();
-    const matchesSearch = !query || [expert.name, expert.role, expert.specialty, expert.industry].some((value) => value.toLowerCase().includes(query));
-    return matchesIndustry && matchesSearch;
-  });
-
-  return (
-    <div className="cp-directory-page">
-      <div className="cp-directory-intro"><div><h2>Find the right expert for your next move</h2><p>Browse specialists by industry, experience, and career focus.</p></div><span>{CV_EXPERTS.length} specialists</span></div>
-      <div className="cp-directory-filters">
-        <label className="cp-directory-search"><Ic d={ICON.search} size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search experts, roles, or skills" aria-label="Search experts" /></label>
-      </div>
-      <div className="cp-cat-chips" role="group" aria-label="Filter by category" data-testid="expert-cats">
-        <button className={`cp-cat-chip${cats.length === 0 ? ' is-on' : ''}`} onClick={() => setCats([])} aria-pressed={cats.length === 0}>All specialties</button>
-        {EXPERT_INDUSTRIES.slice(1).map((c) => (
-          <button key={c} className={`cp-cat-chip${cats.includes(c) ? ' is-on' : ''}`} onClick={() => toggleCat(c)} aria-pressed={cats.includes(c)}>
-            {c} <small>{CV_EXPERTS.filter((e) => e.industry === c).length}</small>
-          </button>
-        ))}
-      </div>
-      <div className="cp-directory-results"><strong>{filteredExperts.length} experts</strong><span>Each session is 30 minutes · Prices are shown in INR</span></div>
-      {filteredExperts.length ? (
-        <div className="cp-directory-grid">
-          {filteredExperts.map((expert) => (
-            <article className="aa-card cp-directory-expert" key={expert.id}>
-              <div className="cp-directory-expert__header">
-                <span className={`cp-expert-avatar cp-expert-avatar--${expert.color}`}>{expert.initials}</span>
-                <div><strong>{expert.name}</strong><span>★ {expert.rating} · {expert.reviews} reviews</span></div>
-              </div>
-              <span className="cp-directory-industry">{expert.industry}</span>
-              <h3>{expert.role}</h3>
-              <p>{expert.specialty}</p>
-              <div className="cp-directory-expert__footer"><strong>{money(expert.price, 'INR', false)} <small>/ 30 min</small></strong><button className="aa-btn aa-btn--sm aa-btn--primary" onClick={() => onBook(expert.id)}>Book slot</button></div>
-            </article>
-          ))}
-        </div>
-      ) : <div className="aa-card cp-directory-empty">No experts match those filters. Try another search or category.</div>}
-    </div>
-  );
-}
-
-interface ExpertBookingModalProps {
-  expertId: string; setExpertId: (id: string) => void; mode: ExpertSessionMode;
-  bookings: ExpertBooking[]; onClose: () => void; onSubmit: (draft: ExpertBookingDraft) => void;
-}
-function ExpertBookingModal({ expertId, setExpertId, mode, bookings, onClose, onSubmit }: ExpertBookingModalProps) {
-  const { cv, meta, ats, readiness } = useMasterCv();
-  const { money } = useMoney();
-  const [dateId, setDateId] = useState(BOOKING_DATES[0].id);
-  const [slot, setSlot] = useState('04:30 PM');
-  const [targetRole, setTargetRole] = useState('');
-  const [attachCv, setAttachCv] = useState(true);
-  const expert = CV_EXPERTS.find((item) => item.id === expertId) ?? CV_EXPERTS[0];
-  const date = BOOKING_DATES.find((item) => item.id === dateId) ?? BOOKING_DATES[0];
-  const slotIsBooked = (time: string) => bookings.some((booking) => booking.expertId === expert.id && booking.dateId === date.id && booking.slot === time);
-  const submitBooking = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!slot || slotIsBooked(slot)) return;
-    onSubmit({
-      expertId: expert.id,
-      dateId: date.id,
-      date: `${date.label}, ${date.date}`,
-      slot,
-      time: `${slot} – ${getSessionEndTime(slot)}`,
-      targetRole: targetRole.trim() || cv.title || 'General CV guidance',
-      cvIncluded: attachCv,
-    });
-  };
-
-  return (
-    <div className="cp-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="cp-booking-modal" role="dialog" aria-modal="true" aria-labelledby="expert-booking-title">
-        <header><div><h2 id="expert-booking-title">Book a 30-minute session</h2><p>{mode === 'generate' ? 'Generate CV with Expert' : '1:1 Expert CV Review'}</p></div><button type="button" className="cp-modal-close" onClick={onClose} aria-label="Close booking dialog">×</button></header>
-        <form className="cp-modal-form" onSubmit={submitBooking}>
-          <Field label="Choose an expert">
-            <select value={expertId} onChange={(event) => setExpertId(event.target.value)} aria-label="Choose an expert">
-              {CV_EXPERTS.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.industry} · {money(item.price, 'INR', false)}</option>)}
-            </select>
-          </Field>
-          <div className="cp-modal-expert"><span className={`cp-expert-avatar cp-expert-avatar--${expert.color}`}>{expert.initials}</span><div><strong>{expert.name}</strong><span>{expert.role} · ★ {expert.rating}</span></div><b>{money(expert.price, 'INR', false)}</b></div>
-          <div className="cp-booking-field">
-            <span className="cp-booking-label">Select date</span>
-            <div className="cp-date-grid">{BOOKING_DATES.map((item) => <button type="button" key={item.id} className={`cp-date-option${dateId === item.id ? ' is-selected' : ''}`} onClick={() => setDateId(item.id)} aria-pressed={dateId === item.id}><small>{item.label}</small><strong>{item.date}</strong></button>)}</div>
-          </div>
-          <div className="cp-booking-field">
-            <div className="cp-booking-slots__heading"><span className="cp-booking-label">Available 30-minute slots</span><span>{slot ? `${slot} – ${getSessionEndTime(slot)}` : 'Choose a time'}</span></div>
-            <div className="cp-slot-grid">{BOOKING_SLOTS.map((item) => {
-              const unavailable = !item.available || slotIsBooked(item.time);
-              return <button type="button" key={item.time} disabled={unavailable} className={`cp-slot-option${slot === item.time ? ' is-selected' : ''}`} onClick={() => setSlot(item.time)}>{item.time}</button>;
-            })}</div>
-          </div>
-          <Field label="Target role & session goals" wide><textarea rows={3} value={targetRole} onChange={(event) => setTargetRole(event.target.value)} placeholder="What would you like to work on with this expert?" /></Field>
-          <label className="cp-attach-cv" data-testid="booking-cv"><span className="cp-attach-cv__copy"><Ic d={ICON.cv} size={15} /><span>Attach my synced CV<small>{meta.fileName || cv.title || cv.name || 'No CV details yet'}{meta.dirty ? ' (latest unsaved edits)' : ''} · ATS {ats.score} · Readiness {readiness}%</small></span></span><input type="checkbox" checked={attachCv} onChange={(event) => setAttachCv(event.target.checked)} /></label>
-          <button className="aa-btn aa-btn--primary cp-book-button" type="submit" disabled={!slot || slotIsBooked(slot)}><Ic d={ICON.calendar} size={15} /> Request session · {money(expert.price, 'INR', false)}</button>
-          <p className="cp-demo-note">Demo only: booking and payment are not connected.</p>
-        </form>
-      </section>
-    </div>
-  );
-}
-
-/* ================= MOCK INTERVIEW (1:1 practice, demo booking) ================= */
-interface MockInterviewer { id: string; name: string; role: string; initials: string; color: 'indigo' | 'emerald' | 'amber'; focus: string; rating: number; }
-const MOCK_PANEL: MockInterviewer[] = [
-  { id: 'nisha', name: 'Nisha Rao', role: 'Engineering Manager · Front-end', initials: 'NR', color: 'indigo', focus: 'Behavioral & leadership', rating: 4.9 },
-  { id: 'arjun', name: 'Arjun Mehta', role: 'Staff Engineer · Angular/React', initials: 'AM', color: 'emerald', focus: 'Technical & coding', rating: 4.8 },
-  { id: 'priya', name: 'Priya Nair', role: 'Principal · System Design', initials: 'PN', color: 'amber', focus: 'System design & architecture', rating: 4.9 },
-];
-const INTERVIEW_TYPES: { id: string; label: string; blurb: string }[] = [
-  { id: 'behavioral', label: 'Behavioral (STAR)', blurb: 'Competency & leadership stories' },
-  { id: 'technical', label: 'Technical / Coding', blurb: 'Live coding & fundamentals' },
-  { id: 'system', label: 'System Design', blurb: 'Architecture & trade-offs' },
-  { id: 'hr', label: 'HR / Screening', blurb: 'Role fit & expectations' },
-];
-interface MockSession {
-  id: string; panelId: string; dateId: string; panelName: string; panelRole: string;
-  typeLabel: string; date: string; slot: string; time: string; focus: string; cvIncluded: boolean;
-}
-
-function MockInterviewPage() {
-  const { cv, meta, readiness } = useMasterCv();
-  const [panelId, setPanelId] = useState(MOCK_PANEL[0].id);
-  const [typeId, setTypeId] = useState(INTERVIEW_TYPES[0].id);
-  const [dateId, setDateId] = useState(BOOKING_DATES[0].id);
-  const [slot, setSlot] = useState('04:30 PM');
-  const [focus, setFocus] = useState('');
-  const [attachCv, setAttachCv] = useState(true);
-  const [sessions, setSessions] = useState<MockSession[]>([]);
-  const [notice, setNotice] = useState('');
-
-  const panel = MOCK_PANEL.find((p) => p.id === panelId) ?? MOCK_PANEL[0];
-  const type = INTERVIEW_TYPES.find((x) => x.id === typeId) ?? INTERVIEW_TYPES[0];
-  const date = BOOKING_DATES.find((d) => d.id === dateId) ?? BOOKING_DATES[0];
-  const slotIsBooked = (time: string) => sessions.some((s) => s.panelId === panel.id && s.dateId === date.id && s.slot === time);
-
-  const book = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!slot || slotIsBooked(slot)) return;
-    setSessions((cur) => [{
-      id: String(Date.now()), panelId: panel.id, dateId: date.id,
-      panelName: panel.name, panelRole: panel.role, typeLabel: type.label,
-      date: `${date.label}, ${date.date}`, slot, time: `${slot} – ${getSessionEndTime(slot)}`,
-      focus: focus.trim() || cv.title || 'General interview practice', cvIncluded: attachCv,
-    }, ...cur]);
-    setNotice('Demo only: this mock interview is saved on this page; no interviewer has been contacted and no payment was taken.');
-  };
-  const cancel = (id: string) => { setSessions((cur) => cur.filter((s) => s.id !== id)); setNotice('Mock interview removed.'); };
-
-  return (
-    <div className="cp-expert-page">
-      <div className="aa-card cp-card">
-        <div className="cp-section-heading">
-          <div><h3>Practise a real interview, 1:1</h3><p>Book a focused 30-minute mock interview with a specialist, pick the format, and bring your synced CV so the session is tailored to you.</p></div>
-          <small>30 minutes</small>
-        </div>
-        <form className="cp-modal-form" onSubmit={book}>
-          <Field label="Choose an interviewer">
-            <select value={panelId} onChange={(e) => setPanelId(e.target.value)} aria-label="Choose an interviewer">
-              {MOCK_PANEL.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.focus}</option>)}
-            </select>
-          </Field>
-          <div className="cp-modal-expert">
-            <span className={`cp-expert-avatar cp-expert-avatar--${panel.color}`}>{panel.initials}</span>
-            <div><strong>{panel.name}</strong><span>{panel.role} · ★ {panel.rating}</span></div>
-          </div>
-
-          <div className="cp-booking-field">
-            <span className="cp-booking-label">Interview format</span>
-            <div className="cp-type-grid">
-              {INTERVIEW_TYPES.map((x) => (
-                <button type="button" key={x.id} className={`cp-type-option${typeId === x.id ? ' is-selected' : ''}`} onClick={() => setTypeId(x.id)} aria-pressed={typeId === x.id}>
-                  <strong>{x.label}</strong><small>{x.blurb}</small>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="cp-booking-field">
-            <span className="cp-booking-label">Select date</span>
-            <div className="cp-date-grid">{BOOKING_DATES.map((item) => <button type="button" key={item.id} className={`cp-date-option${dateId === item.id ? ' is-selected' : ''}`} onClick={() => setDateId(item.id)} aria-pressed={dateId === item.id}><small>{item.label}</small><strong>{item.date}</strong></button>)}</div>
-          </div>
-          <div className="cp-booking-field">
-            <div className="cp-booking-slots__heading"><span className="cp-booking-label">Available 30-minute slots</span><span>{slot ? `${slot} – ${getSessionEndTime(slot)}` : 'Choose a time'}</span></div>
-            <div className="cp-slot-grid">{BOOKING_SLOTS.map((item) => {
-              const unavailable = !item.available || slotIsBooked(item.time);
-              return <button type="button" key={item.time} disabled={unavailable} className={`cp-slot-option${slot === item.time ? ' is-selected' : ''}`} onClick={() => setSlot(item.time)}>{item.time}</button>;
-            })}</div>
-          </div>
-          <Field label="What do you want to focus on?" wide><textarea rows={3} value={focus} onChange={(e) => setFocus(e.target.value)} placeholder="e.g. Angular performance questions, leadership stories, a specific company's loop" /></Field>
-          <label className="cp-attach-cv" data-testid="mock-cv"><span className="cp-attach-cv__copy"><Ic d={ICON.cv} size={15} /><span>Attach my synced CV<small>{meta.fileName || cv.title || cv.name || 'No CV details yet'}{meta.dirty ? ' (latest unsaved edits)' : ''} · Readiness {readiness}%</small></span></span><input type="checkbox" checked={attachCv} onChange={(e) => setAttachCv(e.target.checked)} /></label>
-          <button className="aa-btn aa-btn--primary cp-book-button" type="submit" disabled={!slot || slotIsBooked(slot)}><Ic d={ICON.mic} size={15} /> Book mock interview</button>
-          <p className="cp-demo-note">Demo only: booking and payment are not connected.</p>
-        </form>
-      </div>
-
-      {notice && <p className="aa-msg aa-msg--ok" role="status">{notice}</p>}
-
-      <div className="aa-card cp-sessions-card">
-        <div className="cp-section-heading">
-          <div><h3>Upcoming mock interviews <span className="cp-session-count">{sessions.length}</span></h3><p>Demo requests are stored only for this page session.</p></div>
-        </div>
-        {sessions.length === 0 ? (
-          <div className="cp-sessions-empty"><Ic d={ICON.mic} size={22} /><strong>No mock interviews booked yet</strong><span>Pick an interviewer, format and slot above.</span></div>
-        ) : (
-          <div className="cp-sessions-list">
-            {sessions.map((s) => (
-              <div className="cp-session-row" key={s.id}>
-                <div className="cp-session-main">
-                  <strong>{s.typeLabel} · {s.panelName}</strong>
-                  <span>{s.date} · {s.time}</span>
-                  <small>{s.panelRole} · Focus: {s.focus}{s.cvIncluded ? ' · CV attached' : ''}</small>
-                </div>
-                <button type="button" className="aa-btn aa-btn--sm aa-btn--danger" onClick={() => cancel(s.id)}><Ic d={ICON.trash} size={13} /> Cancel</button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
     </div>
   );
 }
 
 /* ================= SHELL ================= */
 // 'editor' (the old Live CV Editor) is now an alias: it opens the master CV in New CV.
-type Section = Exclude<StudioSection, 'editor'>;
-const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
-  { id: 'builder', label: 'New CV', icon: ICON.plus, group: 'Build' },
-  { id: 'cv', label: '3D Template Stage', icon: ICON.layers, group: 'Build' },
-  { id: 'role', label: 'AI CV Builder', icon: ICON.wand, group: 'Build' },
-  { id: 'expert', label: 'Expert CV Review', icon: ICON.expert, group: 'Prepare' },
-  { id: 'mock', label: 'Mock Interview', icon: ICON.mic, group: 'Prepare' },
-  { id: 'experts', label: 'Experts Directory', icon: ICON.target, group: 'Prepare' },
-  { id: 'sync', label: 'My Profile & Sync', icon: ICON.sync, group: 'Settings' },
+// 'mock' / 'experts' now live on the Expert help page; 'sync' opens the Huddle profile.
+type Section = 'dashboard' | 'builder' | 'cv' | 'role' | 'expert';
+const SECTIONS: { id: Section; label: string; icon: string; group: string; soon?: boolean }[] = [
+  { id: 'dashboard', label: 'Job match', icon: ICON.target, group: 'Your CV' },
+  { id: 'builder', label: 'My CVs', icon: ICON.cv, group: 'Your CV' },
+  { id: 'cv', label: 'Templates', icon: ICON.layers, group: 'Your CV' },
+  { id: 'role', label: 'AI CV Builder', icon: ICON.wand, group: 'Your CV' },
+  { id: 'expert', label: 'Expert help', icon: ICON.expert, group: 'Get help', soon: true },
 ];
 const TITLES: Record<Section, [string, string]> = {
-  dashboard: ['Career Dashboard', 'Upload, score and sync your CV, every tool uses the same copy'],
-  builder: ['New CV', 'Resume builder: sections, designs, checks, versions, cover letters and an applications tracker'],
-  cv: ['3D Template Stage', 'Glide through every template pre-filled with your real CV'],
+  dashboard: ['Job match', 'Your CV scored against a real job, see what to fix before you apply'],
+  builder: ['My CVs', 'Build several CVs and cover letters, and track your job applications'],
+  cv: ['Templates', 'See your CV in every template and pick one'],
   role: ['AI CV Builder', 'Chat with AI, your CV builds itself as you answer'],
-  expert: ['Expert CV Review', 'Co-build or refine your CV in a focused 30-minute session'],
-  mock: ['Mock Interview', 'Practise a 1:1 mock interview with a specialist and get feedback'],
-  experts: ['Experts Directory', 'Explore career specialists across industries'],
-  sync: ['My Profile & Sync', 'Edit your details once, save to sync everywhere'],
+  expert: ['Expert help', 'CV reviews and mock interviews with real experts are coming soon'],
 };
 function sectionFromPath(): Section {
   const seg = location.pathname.split('/').filter(Boolean);
-  const s = seg[1] as Section;
-  if (SECTIONS.some((x) => x.id === s)) return s;
-  if ((s as string) === 'editor') { history.replaceState(null, '', '/career/builder?from=master'); return 'builder'; } // old Live CV Editor links
+  const s = seg[1] as string;
+  if (SECTIONS.some((x) => x.id === s)) return s as Section;
+  if (s === 'editor') { history.replaceState(null, '', '/career/builder?from=master'); return 'builder'; } // old Live CV Editor links
+  if (s === 'mock' || s === 'experts') { history.replaceState(null, '', '/career/expert'); return 'expert'; }
   if (seg.length > 1) history.replaceState(null, '', '/career'); // unknown or removed page (e.g. /career/jd)
   return 'dashboard';
 }
 
-export function CareerApp({ exit }: { exit: () => void }) {
+export function CareerApp({ exit, openProfile }: { exit: () => void; openProfile: () => void }) {
   // masterCV wraps the whole studio: one CV for every tab and modal.
-  return <MasterCvProvider><CareerStudio exit={exit} /></MasterCvProvider>;
+  return <MasterCvProvider><CareerStudio exit={exit} openProfile={openProfile} /></MasterCvProvider>;
 }
 
-function CareerStudio({ exit }: { exit: () => void }) {
-  const { user } = useAuth();
+function CareerStudio({ exit, openProfile }: { exit: () => void; openProfile: () => void }) {
+  const { user, api } = useAuth();
   const { loading } = useMasterCv();
-  const [bookings, setBookings] = useState<ExpertBooking[]>([]);
-  const [expertId, setExpertId] = useState(CV_EXPERTS[0].id);
-  const [expertMode, setExpertMode] = useState<ExpertSessionMode>('generate');
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [expertNotice, setExpertNotice] = useState('');
+  // The AI CV Builder only appears when the server has an AI key.
+  const [aiOn, setAiOn] = useState<boolean | null>(null);
+  useEffect(() => { api.cvChatStatus().then((r) => setAiOn(r.configured)).catch(() => setAiOn(false)); }, [api]);
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
   // Desktop: the menu auto-hides to an icon rail (expands on hover) unless pinned.
@@ -816,6 +452,8 @@ function CareerStudio({ exit }: { exit: () => void }) {
   const tplRef = useRef(tpl);
   tplRef.current = tpl;
   const go = useCallback((s: StudioSection) => {
+    if (s === 'sync') { openProfile(); return; } // one profile editor: Huddle's Profile page
+    if (s === 'mock' || s === 'experts') s = 'expert';
     // The master CV is edited in New CV: open (or refresh) its "Master CV" document there.
     if (s === 'editor') {
       history.pushState(null, '', `/career/builder?from=master&tpl=${tplRef.current}`);
@@ -824,61 +462,29 @@ function CareerStudio({ exit }: { exit: () => void }) {
     }
     const path = s === 'dashboard' ? '/career' : `/career/${s}`;
     if (location.pathname !== path) history.pushState(null, '', path);
-    setSection(s); setMenuOpen(false); window.scrollTo(0, 0);
-  }, []);
-  const openExpertBooking = (id?: string) => {
-    if (id) setExpertId(id);
-    setBookingOpen(true);
-  };
-  const submitExpertBooking = (draft: ExpertBookingDraft) => {
-    const expert = CV_EXPERTS.find((item) => item.id === draft.expertId) ?? CV_EXPERTS[0];
-    setBookings((current) => [{
-      ...draft,
-      id: String(Date.now()),
-      expertName: expert.name,
-      expertRole: expert.role,
-      modeTitle: expertMode === 'generate' ? 'Generate CV with Expert' : '1:1 Expert CV Review',
-    }, ...current]);
-    setExpertNotice('Demo only: this request is saved on this page; no expert has been contacted and no payment was taken.');
-    setBookingOpen(false);
-  };
-  const cancelExpertBooking = (id: string) => {
-    setBookings((current) => current.filter((booking) => booking.id !== id));
-    setExpertNotice('Demo request removed.');
-  };
-
+    setSection(s as Section); setMenuOpen(false); window.scrollTo(0, 0);
+  }, [openProfile]);
+  // AI off → no AI CV Builder page.
+  useEffect(() => { if (aiOn === false && section === 'role') go('dashboard'); }, [aiOn, section, go]);
   const body = (() => {
     switch (section) {
       case 'builder': return <ResumeBuilder goStudio={go} />;
       case 'cv': return <TemplateStagePage tpl={tpl} setTpl={setTpl} go={go} />;
       case 'role': return <AiCvChatPage go={go} />;
-      case 'expert': return <ExpertReviewPage
-        mode={expertMode}
-        setMode={setExpertMode}
-        expertId={expertId}
-        setExpertId={setExpertId}
-        bookings={bookings}
-        notice={expertNotice}
-        onOpenBooking={openExpertBooking}
-        onBrowseExperts={() => go('experts')}
-        onCancelBooking={cancelExpertBooking}
-      />;
-      case 'experts': return <ExpertsDirectoryPage onBook={openExpertBooking} />;
-      case 'mock': return <MockInterviewPage />;
-      case 'sync': return <ProfileSyncPage go={go} />;
-      default: return <StudioDashboard go={go} />;
+      case 'expert': return <ExpertHelpPage go={go} aiOn={!!aiOn} />;
+      default: return <StudioDashboard go={go} aiOn={!!aiOn} />;
     }
   })();
 
   const grouped = useMemo(() => {
     const out: { group: string; items: typeof SECTIONS }[] = [];
-    for (const s of SECTIONS) {
+    for (const s of SECTIONS.filter((x) => x.id !== 'role' || aiOn)) {
       let g = out.find((x) => x.group === s.group);
       if (!g) { g = { group: s.group, items: [] }; out.push(g); }
       g.items.push(s);
     }
     return out;
-  }, []);
+  }, [aiOn]);
 
   return (
     <>
@@ -886,7 +492,7 @@ function CareerStudio({ exit }: { exit: () => void }) {
         <div className="aa-shell">
           <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Career sections">
             <div className="aa-brand">
-              <span className="aa-brand__mark"><Ic d={ICON.cv} size={20} /></span>
+              <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
               <div className="cp-brand__text"><div className="aa-brand__name">Resume</div><div className="aa-brand__sub">Huddle</div></div>
               <button className={`cp-pin${pinned ? ' is-on' : ''}`} onClick={togglePin} aria-pressed={pinned} aria-label={pinned ? 'Unpin menu (auto-hide)' : 'Pin menu open'} title={pinned ? 'Unpin: auto-hide the menu' : 'Pin the menu open'} data-testid="menu-pin">
                 <Ic d={pinned ? 'M12 17v5|M9 3h6l-1 7 4 4H6l4-4z' : 'M3 3l18 18|M12 17v5|M9 3h6l-1 7 4 4H6l4-4z'} size={16} />
@@ -898,7 +504,7 @@ function CareerStudio({ exit }: { exit: () => void }) {
                   <div className="aa-nav__label">{g.group}</div>
                   {g.items.map((s) => (
                     <button key={s.id} title={s.label} className={`aa-nav__item${section === s.id ? ' is-on' : ''}`} onClick={() => go(s.id)} aria-current={section === s.id ? 'true' : undefined}>
-                      <Ic d={s.icon} size={18} /><span>{s.label}</span>
+                      <Ic d={s.icon} size={18} /><span>{s.label}{s.soon && <em className="cp-nav-soon">Soon</em>}</span>
                     </button>
                   ))}
                 </div>
@@ -920,7 +526,6 @@ function CareerStudio({ exit }: { exit: () => void }) {
             <div className="aa-content">{loading ? <div className="aa-skeleton" /> : body}</div>
           </div>
         </div>
-        {bookingOpen && <ExpertBookingModal expertId={expertId} setExpertId={setExpertId} mode={expertMode} bookings={bookings} onClose={() => setBookingOpen(false)} onSubmit={submitExpertBooking} />}
       </div>
     </>
   );

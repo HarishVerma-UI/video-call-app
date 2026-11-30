@@ -4,13 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../../auth/AuthContext';
 import { useMasterCv } from '../MasterCv';
+import { jobText } from '../JdMatcher';
 import { Applications } from './Applications';
-import { Ctx, type BuilderCtx, type View } from './ctx';
+import { Ctx, useBuilder, type BuilderCtx, type View } from './ctx';
 import { LetterEditor } from './LetterEditor';
 import { Library } from './Library';
 import { MASTER_TAG, defaultDesign, fromCvData, newResume, now, pushVersionOf, tplFromCvPaper, type Doc, type ResumeDoc } from './model';
 import { ResumeEditor } from './ResumeEditor';
-import { I, Ic, useBuilderStore } from './tools';
+import { I, Ic, syncText, useBuilderStore } from './tools';
 import './builder.css';
 
 const BASE = '/career/builder';
@@ -23,9 +24,14 @@ function viewFromPath(): View {
 }
 const pathFor = (v: View) => (v.v === 'library' ? BASE : v.v === 'doc' ? `${BASE}/${v.id}${v.tab ? `/${v.tab}` : ''}` : `${BASE}/${v.v}`);
 
+function SyncNote() {
+  const { sync, savedAt, syncMsg, saveError } = useBuilder();
+  return <span className={`rb-hint rb-subnav__note${sync === 'error' || sync === 'offline' ? ' is-warn' : ''}`} role="status" data-testid="rb-sync">{syncText(sync, savedAt, syncMsg, saveError && sync !== 'error')}</span>;
+}
+
 export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }) {
-  const { user } = useAuth();
-  const { store, setStore, savedAt, saveError } = useBuilderStore(user?.id ?? 'anon');
+  const { user, api } = useAuth();
+  const { store, setStore, savedAt, saveError, sync, syncMsg } = useBuilderStore(user?.id ?? 'anon', api);
   const [view, setView] = useState<View>(viewFromPath);
   const [toastMsg, setToast] = useState<{ text: string; undo?: () => void; id: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -64,6 +70,22 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
   useEffect(() => {
     if (handledFrom.current) return;
     const q = new URLSearchParams(location.search);
+    // ?tailor=<jobId> (Jobs → "Tailor my CV"): a copy of the master CV aimed at that job,
+    // opened on Checks with the job description filled in.
+    const tailor = q.get('tailor');
+    if (tailor) {
+      handledFrom.current = true;
+      history.replaceState(null, '', BASE);
+      api.job(tailor).then(({ job }) => {
+        const d = newResume(`CV · ${job.title}${job.company ? ` at ${job.company}` : ''}`, fromCvData(master, defaultDesign('classic')));
+        d.posting = jobText(job);
+        d.tags = ['tailored'];
+        setStore((s) => ({ ...s, docs: [d, ...s.docs] }));
+        nav({ v: 'doc', id: d.id, tab: 'checks' });
+        toast(`Made a copy of your CV for ${job.title}. Check the missing keywords below.`);
+      }).catch(() => toast('Couldn’t open that job. It may have been closed.'));
+      return;
+    }
     if (q.get('from') !== 'master') return;
     handledFrom.current = true;
     const tpl = tplFromCvPaper(q.get('tpl'));
@@ -83,8 +105,8 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ctx = useMemo<BuilderCtx>(() => ({ store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, nav, toast, goStudio }),
-    [store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, nav, toast, goStudio]);
+  const ctx = useMemo<BuilderCtx>(() => ({ store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio }),
+    [store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio]);
 
   const doc = view.v === 'doc' ? store.docs.find((d) => d.id === view.id && !d.deletedAt) : undefined;
   const counts = { docs: store.docs.filter((d) => !d.deletedAt).length, trash: store.docs.filter((d) => d.deletedAt).length, apps: store.apps.length };
@@ -98,7 +120,7 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
             <button className={view.v === 'apps' ? 'is-on' : ''} onClick={() => nav({ v: 'apps' })} aria-current={view.v === 'apps' ? 'page' : undefined} data-testid="rb-nav-apps"><Ic d={I.board} /> Applications <span className="rb-count">{counts.apps}</span></button>
             <button className={view.v === 'trash' ? 'is-on' : ''} onClick={() => nav({ v: 'trash' })} aria-current={view.v === 'trash' ? 'page' : undefined} data-testid="rb-nav-trash"><Ic d={I.trash} /> Trash <span className="rb-count">{counts.trash}</span></button>
             <span className="aa-spacer" />
-            <span className="rb-hint rb-subnav__note">Saved automatically in this browser{saveError ? ' (storage is full or blocked!)' : ''}. Export JSON to back up or move devices.</span>
+            <SyncNote />
           </nav>
         )}
         {view.v === 'doc' ? (

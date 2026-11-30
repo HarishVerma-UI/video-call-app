@@ -1,7 +1,9 @@
-import { ApiError, isSuperAdmin, type Ad, type ApiClient, type ConnectionState, type Post, type Profile } from '@vca/shared';
+import { ApiError, isStaff, isSuperAdmin, type Ad, type ApiClient, type ConnectionState, type Post, type Profile } from '@vca/shared';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useProfile } from '../../profile/ProfileContext';
+import { useTranslation } from 'react-i18next';
+import { READY_GATE, readinessOf } from '../jobs/Readiness';
 import { ago } from '../../format';
 import { uploadFile } from '../../upload';
 import { RichText } from './RichText';
@@ -12,6 +14,7 @@ type FeedNav = {
   openMeet: () => void;
   openJobs: () => void;
   openCareer: () => void;
+  openExpert: () => void;
   openProfile: () => void;
   openNetwork: () => void;
 };
@@ -223,7 +226,7 @@ function FeedLeft({ nav, savedCount, onSaved }: { nav: FeedNav; savedCount: numb
           {location && <span className="feed-me__loc"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{location}</span>}
         </a>
         <div className="feed-me__strength">
-          <div className="feed-me__strength-head"><strong>Profile strength</strong><span>{profileStrength}%</span></div>
+          <div className="feed-me__strength-head"><strong>Ready to apply</strong><span>{profileStrength}%</span></div>
           <div className="feed-me__progress"><span style={{ width: `${profileStrength}%` }} /></div>
           <small>{profileStrength < 100 ? 'Add profile details to improve your visibility.' : 'Your profile is looking great.'}</small>
         </div>
@@ -255,9 +258,8 @@ function FeedLeft({ nav, savedCount, onSaved }: { nav: FeedNav; savedCount: numb
           <span className="feed-left__badge">New</span>
         </a>
         <button className="feed-left__link" type="button" onClick={nav.openCareer}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 8v6M23 11h-6" /></svg>
-          <span>Expert CV review (30m)</span>
-          <span className="feed-left__badge">1:1</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M9 13h6M9 17h4" /></svg>
+          <span>My CV &amp; job match</span>
         </button>
       </nav>
     </aside>
@@ -266,17 +268,44 @@ function FeedLeft({ nav, savedCount, onSaved }: { nav: FeedNav; savedCount: numb
 
 /* ── Right sidebar ── */
 
+/** "Get ready to apply": the profile steps still missing, each one click away. */
+function ReadyChecklist({ nav }: { nav: FeedNav }) {
+  const { profile } = useProfile();
+  const { t } = useTranslation();
+  if (!profile) return null;
+  const r = readinessOf(profile);
+  return (
+    <div className="sidebar-card ready-card" data-testid="ready-checklist">
+      <h3 className="sidebar-card__title"><span>{r.ready ? 'You’re ready to apply' : 'Get ready to apply'}</span><span className="feed-sidebar__context">{r.completion}% / {READY_GATE}%</span></h3>
+      <div className="ready-card__bar" aria-hidden="true"><span style={{ width: `${Math.min(100, r.completion)}%` }} /><i style={{ left: `${READY_GATE}%` }} /></div>
+      {r.ready ? (
+        <button type="button" className="feed-team-card__button" onClick={nav.openJobs}>Browse jobs</button>
+      ) : (
+        <ol className="ready-card__steps">
+          {r.fixes.slice(0, 3).map((f) => (
+            <li key={f.id}>
+              <button type="button" onClick={f.id === 'cv' ? nav.openCareer : nav.openProfile}>
+                Add {t(`scan.items.${f.id}`)} <small>+{f.gain}%</small>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 function FeedSidebar({ suggestions, ads, api, nav, onConn }: { suggestions: Profile[]; ads: Ad[]; api: ApiClient; nav: FeedNav; onConn: (id: string, s: ConnectionState) => void }) {
   return (
     <aside className="feed-sidebar" aria-label="Feed sidebar">
+      <ReadyChecklist nav={nav} />
+
+      {suggestions.length > 0 && (
       <div className="sidebar-card">
         <h3 className="sidebar-card__title">
-          <span>People &amp; Mentors</span>
+          <span>People you may know</span>
           <span className="feed-sidebar__context">On Huddle</span>
         </h3>
-        {suggestions.length === 0 ? (
-          <p className="sidebar-card__empty">No suggestions right now.</p>
-        ) : (
           <ul className="sidebar-people">
             {suggestions.slice(0, 5).map((p) => (
               <li key={p.userId} className="sidebar-people__item">
@@ -291,30 +320,23 @@ function FeedSidebar({ suggestions, ads, api, nav, onConn }: { suggestions: Prof
               </li>
             ))}
           </ul>
-        )}
       </div>
+      )}
 
-      <div className="sidebar-card feed-expert-card">
+      <div className="sidebar-card feed-expert-card" data-testid="feed-expert-card">
         <div className="feed-expert-card__top">
-          <span>1:1 Resume review</span>
-          <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>30 mins</span>
+          <span>1:1 CV review</span>
+          <span className="feed-expert-card__soon">Coming soon</span>
         </div>
-        <div>
-          <h3>Generate or review your CV with domain experts</h3>
-          <p>Book a focused session with experienced professionals across industries.</p>
-        </div>
-        <button type="button" className="feed-expert-card__button" onClick={nav.openCareer}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
-          Open Resume
-        </button>
+        <h3>Get your CV reviewed by a domain expert</h3>
+        <p>We’re lining up reviewers. Join the waitlist and we’ll tell you first.</p>
+        <button type="button" className="feed-expert-card__button" onClick={nav.openExpert}>Join the waitlist</button>
       </div>
 
       <div className="sidebar-card feed-team-card">
-        <div>
-          <span>Huddle for teams</span>
-          <p>Explore open roles and referrals from your network.</p>
-        </div>
-        <button type="button" className="feed-team-card__button" onClick={nav.openJobs}>Explore jobs</button>
+        <span className="feed-team-card__eyebrow">Jobs &amp; referrals</span>
+        <p>Explore open roles and referrals from your network.</p>
+        <button type="button" className="feed-team-card__button" onClick={nav.openJobs}>Explore jobs →</button>
       </div>
 
       {ads.length > 0 && (
@@ -348,7 +370,7 @@ function FeedSidebar({ suggestions, ads, api, nav, onConn }: { suggestions: Prof
 
 /* ── Feed page ── */
 
-export function FeedView({ openUser, openMeet, openJobs, openCareer, openProfile, openNetwork, composeRoleSignal, savedPostIds, onToggleSavedPost, query, onQueryChange }: { openUser: (id: string) => void; openMeet: () => void; openJobs: () => void; openCareer: () => void; openProfile: () => void; openNetwork: () => void; composeRoleSignal: number; savedPostIds: Set<string>; onToggleSavedPost: (id: string) => void; query: string; onQueryChange: (v: string) => void }) {
+export function FeedView({ openUser, openMeet, openJobs, openCareer, openExpert, openProfile, openNetwork, composeRoleSignal, savedPostIds, onToggleSavedPost, query, onQueryChange }: { openUser: (id: string) => void; openMeet: () => void; openJobs: () => void; openCareer: () => void; openExpert: () => void; openProfile: () => void; openNetwork: () => void; composeRoleSignal: number; savedPostIds: Set<string>; onToggleSavedPost: (id: string) => void; query: string; onQueryChange: (v: string) => void }) {
   const { api, user } = useAuth();
   const searchQuery = query;
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -374,7 +396,7 @@ export function FeedView({ openUser, openMeet, openJobs, openCareer, openProfile
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingMore = useRef(false);
 
-  const nav: FeedNav = { openUser, openMeet, openJobs, openCareer, openProfile, openNetwork };
+  const nav: FeedNav = { openUser, openMeet, openJobs, openCareer, openExpert, openProfile, openNetwork };
 
   useEffect(() => {
     if (composeRoleSignal === 0) return;
@@ -529,7 +551,7 @@ export function FeedView({ openUser, openMeet, openJobs, openCareer, openProfile
             <div className="post-composer__modes" role="group" aria-label="Post type">
               {([
                 ['update', 'Share Update'],
-                ['job', 'Post a Role'],
+                ...(user && isStaff(user.role) ? [['job', 'Post a Role'] as const] : []),
               ] as const).map(([mode, label]) => (
                 <button key={mode} type="button" className={`post-composer__mode${composerMode === mode ? ' is-on' : ''}`} onClick={() => setComposerMode(mode)} aria-pressed={composerMode === mode}>
                   {label}

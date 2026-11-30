@@ -181,7 +181,7 @@ export const PERSONAS: Persona[] = [
         { title: 'Finance Controller & FP&A Manager', company: 'PayBridge FinTech Pvt. Ltd.', start: '2022 – Present • Mumbai', end: '', stack: 'Oracle NetSuite, PowerBI, SQL, RazorpayX Treasury', description: '• Owned ₹140 Cr annual P&L forecast & cashflow treasury, expanding gross margins by 640 bps via vendor renegotiation.\n• Led end-to-end financial & tax due diligence for a $12M Series-A round with zero audit qualifications.' },
         { title: 'Senior Audit & Tax Associate', company: 'Deloitte Haskins & Sells LLP', start: '2019 – 2022 • Mumbai', end: '', stack: 'SAP ERP, Ind-AS / IFRS Standards, GST Reconciliation', description: '• Executed statutory audits, internal financial controls (IFC), and transfer pricing reviews for 15+ enterprise clients.' },
       ],
-      education: [{ degree: 'Chartered Accountant (CA) — All-India Rank', school: 'Institute of Chartered Accountants of India (ICAI)', year: '2019' }],
+      education: [{ degree: 'Chartered Accountant (CA), All-India Rank', school: 'Institute of Chartered Accountants of India (ICAI)', year: '2019' }],
     },
   },
 ];

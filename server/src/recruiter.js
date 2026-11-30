@@ -16,7 +16,7 @@
 import { HttpError, readJson, sendJson } from './http.js';
 import { directoryProfile, publicApplication, publicJob, publicProfile } from './db/socialStore.js';
 import { publicUser } from './db/userStore.js';
-import { APPLICATION_STATUSES, jobPatchFrom } from './jobsValidate.js';
+import { APPLICATION_STATUSES, emptyStatusCounts, jobPatchFrom } from './jobsValidate.js';
 import { isStaff, isSuperAdmin } from './auth/roles.js';
 import { recordAudit, actorOf } from './audit.js';
 
@@ -30,7 +30,7 @@ function pageParams(req, def = 25, max = 100) {
 }
 
 export function createRecruiter(opts) {
-  const { requireUser, social, log, store, media } = opts;
+  const { requireUser, social, log, store, media, alertApplicant = async () => {} } = opts;
   const jobsStore = () => social?.jobs;
 
   async function requireStaff(req) {
@@ -50,12 +50,12 @@ export function createRecruiter(opts) {
 
   async function dashboard(req, res) {
     const user = await requireStaff(req);
-    const empty = { jobCount: 0, funnel: { total: 0, applied: 0, shortlisted: 0, rejected: 0 }, jobs: [], recentApplicants: [] };
+    const empty = { jobCount: 0, funnel: { total: 0, ...emptyStatusCounts() }, jobs: [], recentApplicants: [] };
     if (!jobsStore()) return sendJson(res, 200, empty);
     const list = await myJobs(user);
     const ids = list.map((j) => j.id);
     const apps = ids.length ? await jobsStore().applicationsForJobIds(ids) : [];
-    const funnel = { total: apps.length, applied: 0, shortlisted: 0, rejected: 0 };
+    const funnel = { total: apps.length, ...emptyStatusCounts() };
     const perJob = new Map();
     for (const a of apps) {
       if (funnel[a.status] !== undefined) funnel[a.status]++;
@@ -177,7 +177,9 @@ export function createRecruiter(opts) {
     const { status } = await readJson(req);
     if (!APPLICATION_STATUSES.includes(status)) throw new HttpError(400, 'Invalid status.');
     const updated = await jobsStore().setApplicationStatus(id, status);
-    const verb = status === 'shortlisted' ? 'shortlisted a candidate' : status === 'rejected' ? 'declined a candidate' : 'updated an application';
+    const VERBS = { shortlisted: 'shortlisted a candidate', interview: 'invited a candidate to interview', offer: 'made an offer', hired: 'hired a candidate', rejected: 'declined a candidate' };
+    const verb = VERBS[status] ?? 'updated an application';
+    if (app.status !== status) await alertApplicant(app, job, status, user);
     recordAudit({ ...actorOf(user), action: verb, category: 'jobs', target: `${app.userName || 'candidate'} · ${job.title}` });
     sendJson(res, 200, { application: publicApplication(updated) });
   }

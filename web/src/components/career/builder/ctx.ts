@@ -14,6 +14,9 @@ export interface BuilderCtx {
   updateApp: (id: string, fn: (a: Application) => Application) => void;
   savedAt: Date | null;
   saveError: boolean;
+  /** Account sync: loading · saving · synced · offline · error (+ a message for the last two). */
+  sync: import('./tools').SyncState;
+  syncMsg: string;
   nav: (v: View) => void;
   toast: (text: string, undo?: () => void) => void;
   /** Go to a studio page outside the builder (dashboard, editor…). */

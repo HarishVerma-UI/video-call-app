@@ -8,12 +8,12 @@ import {
 } from './model';
 import { LetterPage } from './Page';
 import { VersionsPanel } from './ResumeEditor';
-import { F, I, Ic, MOD, RichBox, downloadPagePdf, pushVersion, useFitScale, useHistory } from './tools';
+import { F, I, Ic, MOD, RichBox, downloadPagePdf, pushVersion, syncText, useFitScale, useHistory } from './tools';
 
 type Tab = 'write' | 'draft' | 'versions' | 'export';
 
 export function LetterEditor({ doc }: { doc: LetterDoc }) {
-  const { store, updateDoc, nav, savedAt, saveError } = useBuilder();
+  const { store, updateDoc, nav, savedAt, saveError, sync, syncMsg } = useBuilder();
   const [tab, setTab] = useState<Tab>('write');
   const [mobile, setMobile] = useState<'edit' | 'preview'>('edit');
   const [flash, setFlash] = useState('');
@@ -75,7 +75,7 @@ export function LetterEditor({ doc }: { doc: LetterDoc }) {
       <div className="rb-editor__bar">
         <button className="aa-btn aa-btn--sm" onClick={() => nav({ v: 'library' })}><Ic d={I.back} size={14} /> Documents</button>
         <input className="rb-editor__name" value={doc.name} aria-label="Letter name" onChange={(e) => updateDoc(doc.id, (d) => ({ ...d, name: e.target.value.slice(0, 120) }))} />
-        <span className={`rb-saved${saveError ? ' is-err' : ''}`} role="status">{saveError ? 'Not saved: browser storage is full or blocked' : savedAt ? `Saved ${savedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'All changes save automatically'}</span>
+        <span className={`rb-saved${sync === 'error' || sync === 'offline' ? ' is-err' : ''}`} role="status">{syncText(sync, savedAt, syncMsg, saveError && sync !== 'error')}</span>
         {flash && <span className="rb-flash" role="status">{flash}</span>}
         <div className="rb-editor__tools">
           <button className="aa-iconbtn" onClick={hist.undo} disabled={!hist.canUndo} title={`Undo (${MOD} Z)`} aria-label="Undo"><Ic d={I.undo} /></button>

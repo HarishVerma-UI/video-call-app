@@ -175,6 +175,9 @@ export function createMemorySettingsStore() {
       return { ...d };
     },
     async remove(key) { return byKey.delete(key); },
+    /** Every entry whose key starts with `prefix` (e.g. all "waitlist.expert." sign-ups). */
+    async list(prefix) { return [...byKey.values()].filter((d) => d.key.startsWith(prefix)).map((d) => ({ ...d })); },
+    async removeByPrefix(prefix) { let n = 0; for (const k of [...byKey.keys()]) if (k.startsWith(prefix)) { byKey.delete(k); n++; } return n; },
   };
 }
 
@@ -188,8 +191,11 @@ function mongoSettingsStore(col) {
       return toD(await col.findOne({ _id: key }));
     },
     async remove(key) { return (await col.deleteOne({ _id: key })).deletedCount > 0; },
+    async list(prefix) { return (await col.find({ _id: { $regex: `^${rxEscape(prefix)}` } }).toArray()).map(toD); },
+    async removeByPrefix(prefix) { return (await col.deleteMany({ _id: { $regex: `^${rxEscape(prefix)}` } })).deletedCount; },
   };
 }
+const rxEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ===================== PUBLIC CVS =====================
 // A CV a member chose to publish at /<their mobile number>. Keyed by that slug
@@ -664,6 +670,7 @@ export function publicNotification(n) {
     actorName: n.actorName ?? '',
     postId: n.postId ?? null,
     roomId: n.roomId ?? null,
+    jobId: n.jobId ?? null,
     text: n.text ?? '',
     read: !!n.read,
     ts: typeof n.ts === 'number' ? n.ts : new Date(n.ts ?? now()).getTime(),
@@ -674,8 +681,8 @@ export function createMemoryNotificationStore() {
   const byUser = new Map(); // userId -> array (newest first)
   return {
     kind: 'memory',
-    async add({ userId, kind, actorId, actorName, postId, roomId, text }) {
-      const n = { id: id12(), userId, kind, actorId, actorName: actorName ?? '', postId: postId ?? null, roomId: roomId ?? null, text: text ?? '', read: false, ts: Date.now() };
+    async add({ userId, kind, actorId, actorName, postId, roomId, jobId, text }) {
+      const n = { id: id12(), userId, kind, actorId, actorName: actorName ?? '', postId: postId ?? null, roomId: roomId ?? null, jobId: jobId ?? null, text: text ?? '', read: false, ts: Date.now() };
       const list = byUser.get(userId) ?? [];
       list.unshift(n);
       byUser.set(userId, list.slice(0, 200));
@@ -691,14 +698,15 @@ export function createMemoryNotificationStore() {
       for (const n of byUser.get(userId) ?? []) n.read = true;
       return true;
     },
+    async removeByUser(userId) { return byUser.delete(userId); },
   };
 }
 
 function mongoNotificationStore(col) {
   return {
     kind: 'mongodb',
-    async add({ userId, kind, actorId, actorName, postId, roomId, text }) {
-      const doc = { userId, kind, actorId, actorName: actorName ?? '', postId: postId ?? null, roomId: roomId ?? null, text: text ?? '', read: false, ts: Date.now() };
+    async add({ userId, kind, actorId, actorName, postId, roomId, jobId, text }) {
+      const doc = { userId, kind, actorId, actorName: actorName ?? '', postId: postId ?? null, roomId: roomId ?? null, jobId: jobId ?? null, text: text ?? '', read: false, ts: Date.now() };
       const res = await col.insertOne(doc);
       return { id: res.insertedId.toString(), ...doc };
     },
@@ -713,6 +721,7 @@ function mongoNotificationStore(col) {
       await col.updateMany({ userId, read: { $ne: true } }, { $set: { read: true } });
       return true;
     },
+    async removeByUser(userId) { return (await col.deleteMany({ userId })).deletedCount > 0; },
   };
 }
 

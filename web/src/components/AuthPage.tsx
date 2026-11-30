@@ -2,7 +2,7 @@ import { ApiError, passwordStrength, type Providers } from '@vca/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { API_BASE } from '../config';
-import { Aperture } from './Aperture';
+import { HuddleLogo } from './Brand';
 import { FacebookIcon, GitHubIcon, GoogleIcon } from './Icons';
 import { Line } from './Line';
 import { ModeToggle } from './ModeToggle';
@@ -12,7 +12,7 @@ type Tab = 'login' | 'register';
 type LoginMode = 'user' | 'recruiter';
 type RegistrationRole = 'jobSeeker' | 'recruiter';
 type RegistrationStep = 0 | 1;
-type Fields = Partial<Record<'name' | 'email' | 'password' | 'cv' | 'recruiterCompany' | 'recruiterWebsite' | 'recruiterReason', string>>;
+type Fields = Partial<Record<'name' | 'email' | 'password' | 'cv' | 'recruiterCompany' | 'recruiterWebsite' | 'recruiterReason' | 'consent', string>>;
 type InfoPage = 'about' | 'privacy';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -84,6 +84,7 @@ function SocialButtons({ providers }: { providers: Providers }) {
           </button>
         )}
       </div>
+      <p className="auth__legal">By continuing you confirm you’re 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
       <div className="or">
         <span>or use your email</span>
       </div>
@@ -115,6 +116,7 @@ export function AuthPage() {
   const [educationDegree, setEducationDegree] = useState('');
   const [educationYear, setEducationYear] = useState('');
   const [cvFile, setCvFile] = useState<File | null>(null);
+  const [consent, setConsent] = useState(false);
   const [recruiterCompany, setRecruiterCompany] = useState('');
   const [recruiterWebsite, setRecruiterWebsite] = useState('');
   const [recruiterReason, setRecruiterReason] = useState('');
@@ -176,6 +178,7 @@ export function AuthPage() {
       if (recruiterCompany.trim().length < 2) e.recruiterCompany = 'Enter your company or organization.';
       if (recruiterReason.trim().length < 10) e.recruiterReason = 'Tell us a little more about your recruiting work.';
     }
+    if (tab === 'register' && registrationStep === 1 && !consent) e.consent = 'Please confirm you are 18 or older and agree to the Terms and Privacy Policy.';
     setErrors(e);
     if (Object.keys(e).length) return;
     if (tab === 'register' && registrationStep === 0) {
@@ -208,6 +211,7 @@ export function AuthPage() {
             }
             : undefined,
           applyAsRecruiter: registrationRole === 'recruiter',
+          consent: true,
           recruiterApplication: registrationRole === 'recruiter'
             ? { company: recruiterCompany.trim(), website: recruiterWebsite.trim(), reason: recruiterReason.trim() }
             : undefined,
@@ -245,8 +249,7 @@ export function AuthPage() {
         {infoPage ? (
           <section className="auth__card auth__card--wide" aria-labelledby="public-page-title">
             <div className="auth__brandmark" aria-label="Huddle">
-              <Aperture open={0.42} className="mark" />
-              <span>Huddle</span>
+              <HuddleLogo />
             </div>
             <a className="auth__back" href="/login">← Back to sign in</a>
             <h1 className="auth__title" id="public-page-title">{infoPage === 'about' ? 'About Huddle' : 'Privacy'}</h1>
@@ -267,8 +270,7 @@ export function AuthPage() {
           </section>
         ) : <div className={`auth__card${tab === 'register' ? ' auth__card--wide' : ''}`}>
           <a className="auth__brandmark auth__brandmark--link" href="/" aria-label="Huddle home page">
-            <Aperture open={0.42} className="mark" />
-            <span>Huddle</span>
+            <HuddleLogo />
           </a>
           <a className="auth__back" href="/" data-testid="back-home">← Back to home</a>
           <div className="seg" role="tablist" aria-label="Account">
@@ -324,11 +326,11 @@ export function AuthPage() {
                 <legend>Sign in as</legend>
                 <label>
                   <input type="radio" name="login-mode" value="user" checked={loginMode === 'user'} onChange={() => setLoginMode('user')} />
-                  Career Explorer
+                  Job seeker
                 </label>
                 <label>
                   <input type="radio" name="login-mode" value="recruiter" checked={loginMode === 'recruiter'} onChange={() => setLoginMode('recruiter')} />
-                  Talent Partner
+                  Recruiter
                 </label>
                 {loginMode === 'recruiter' && <p>Recruiter access requires administrator approval.</p>}
               </fieldset>
@@ -336,15 +338,16 @@ export function AuthPage() {
             {tab === 'register' && registrationStep === 0 && (
               <>
                 <fieldset className="auth__role">
-                  <legend>I’m registering as</legend>
+                  <legend>What brings you to Huddle?</legend>
                   <label>
                     <input type="radio" name="registration-role" value="job-seeker" checked={registrationRole === 'jobSeeker'} onChange={() => setRegistrationRole('jobSeeker')} />
-                    Career Explorer
+                    I’m looking for a job
                   </label>
                   <label>
                     <input type="radio" name="registration-role" value="recruiter" checked={registrationRole === 'recruiter'} onChange={() => setRegistrationRole('recruiter')} />
-                    Talent Partner
+                    I’m hiring
                   </label>
+                  {registrationRole === 'recruiter' && <p>Our team reviews recruiter access. You can use Huddle as a member while you wait.</p>}
                 </fieldset>
                 <Line name="name" label="Your name" type="text" autoComplete="name" value={name} onChange={setName} error={errors.name} />
               </>
@@ -376,32 +379,34 @@ export function AuthPage() {
             )}
             {tab === 'register' && registrationStep === 1 && registrationRole === 'jobSeeker' && (
               <section className="auth__details" aria-label="Profile details">
-                <p>Add your profile details now; you can update them later.</p>
-                <Line name="headline" label="Job title or headline" type="text" autoComplete="organization-title" value={headline} onChange={setHeadline} />
-                <div className="auth__field-grid">
-                  <Line name="location" label="Location" type="text" autoComplete="address-level2" value={locationText} onChange={setLocationText} />
-                  <Line name="mobile" label="Phone (optional)" type="tel" autoComplete="tel" value={mobile} onChange={setMobile} />
-                  <Line name="skills" label="Skills (comma separated)" type="text" autoComplete="off" value={skills} onChange={setSkills} />
-                </div>
-                <h3>Experience</h3>
-                <div className="auth__field-grid">
-                  <Line name="experience-title" label="Role" type="text" autoComplete="off" value={experienceTitle} onChange={setExperienceTitle} />
-                  <Line name="experience-company" label="Company" type="text" autoComplete="organization" value={experienceCompany} onChange={setExperienceCompany} />
-                  <Line name="experience-start" label="From" type="text" autoComplete="off" value={experienceStart} onChange={setExperienceStart} />
-                  <Line name="experience-end" label="To" type="text" autoComplete="off" value={experienceEnd} onChange={setExperienceEnd} />
-                </div>
-                <Line name="experience-description" label="Experience details (optional)" type="text" autoComplete="off" value={experienceDescription} onChange={setExperienceDescription} />
-                <h3>Education</h3>
-                <div className="auth__field-grid">
-                  <Line name="education-school" label="School" type="text" autoComplete="organization" value={educationSchool} onChange={setEducationSchool} />
-                  <Line name="education-degree" label="Degree or qualification" type="text" autoComplete="off" value={educationDegree} onChange={setEducationDegree} />
-                  <Line name="education-year" label="Year" type="text" autoComplete="off" value={educationYear} onChange={setEducationYear} />
-                </div>
-                <label className={`auth__file${errors.cv ? ' has-error' : ''}`} htmlFor="registration-cv">
-                  <span>CV or resume (optional)</span>
-                  <input id="registration-cv" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => setCvFile(event.target.files?.[0] ?? null)} />
-                  <small>{errors.cv ?? (cvFile ? cvFile.name : 'PDF or Word document, up to 10 MB.')}</small>
+                <label className={`auth__file auth__file--lead${errors.cv ? ' has-error' : ''}`} htmlFor="registration-cv">
+                  <span>Upload your CV and we’ll fill in your profile (recommended)</span>
+                  <input id="registration-cv" type="file" accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(event) => setCvFile(event.target.files?.[0] ?? null)} />
+                  <small>{errors.cv ?? (cvFile ? `${cvFile.name} · we’ll read it after you create your account` : 'PDF, Word or text, up to 10 MB, any language.')}</small>
                 </label>
+                <details className="auth__more">
+                  <summary>Or add details by hand (optional)</summary>
+                  <Line name="headline" label="Job title or headline" type="text" autoComplete="organization-title" value={headline} onChange={setHeadline} />
+                  <div className="auth__field-grid">
+                    <Line name="location" label="Location" type="text" autoComplete="address-level2" value={locationText} onChange={setLocationText} />
+                    <Line name="mobile" label="Phone (optional)" type="tel" autoComplete="tel" value={mobile} onChange={setMobile} />
+                    <Line name="skills" label="Skills (comma separated)" type="text" autoComplete="off" value={skills} onChange={setSkills} />
+                  </div>
+                  <h3>Experience</h3>
+                  <div className="auth__field-grid">
+                    <Line name="experience-title" label="Role" type="text" autoComplete="off" value={experienceTitle} onChange={setExperienceTitle} />
+                    <Line name="experience-company" label="Company" type="text" autoComplete="organization" value={experienceCompany} onChange={setExperienceCompany} />
+                    <Line name="experience-start" label="From" type="text" autoComplete="off" value={experienceStart} onChange={setExperienceStart} />
+                    <Line name="experience-end" label="To" type="text" autoComplete="off" value={experienceEnd} onChange={setExperienceEnd} />
+                  </div>
+                  <Line name="experience-description" label="Experience details (optional)" type="text" autoComplete="off" value={experienceDescription} onChange={setExperienceDescription} />
+                  <h3>Education</h3>
+                  <div className="auth__field-grid">
+                    <Line name="education-school" label="School" type="text" autoComplete="organization" value={educationSchool} onChange={setEducationSchool} />
+                    <Line name="education-degree" label="Degree or qualification" type="text" autoComplete="off" value={educationDegree} onChange={setEducationDegree} />
+                    <Line name="education-year" label="Year" type="text" autoComplete="off" value={educationYear} onChange={setEducationYear} />
+                  </div>
+                </details>
               </section>
             )}
             {tab === 'register' && registrationStep === 1 && registrationRole === 'recruiter' && (
@@ -416,6 +421,13 @@ export function AuthPage() {
                   {errors.recruiterReason && <p className="line__error">{errors.recruiterReason}</p>}
                 </div>
               </section>
+            )}
+            {tab === 'register' && registrationStep === 1 && (
+              <label className={`auth__consent${errors.consent ? ' has-error' : ''}`}>
+                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} data-testid="register-consent" />
+                <span>I’m 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
+                {errors.consent && <small role="alert">{errors.consent}</small>}
+              </label>
             )}
             <div className="auth__actions">
               {tab === 'register' && registrationStep > 0 && (
@@ -444,6 +456,7 @@ export function AuthPage() {
         <nav className="auth__legal" aria-label="Legal and company information">
           <a href="/about">About</a>
           <a href="/privacy">Privacy</a>
+          <a href="/terms">Terms</a>
           {infoPage && <a href="/register">Create account</a>}
         </nav>
       </main>

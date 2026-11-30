@@ -10,7 +10,7 @@ import { ProfessionalProfile } from './social/ProfessionalProfile';
 
 type Fields = Record<string, string | undefined>;
 type Msg = { ok: boolean; text: string } | null;
-type ProfileTab = 'account' | 'basics' | 'exp_edu' | 'preferences' | 'security';
+type ProfileTab = 'account' | 'basics' | 'exp_edu' | 'preferences' | 'security' | 'privacy';
 
 function Status({ msg }: { msg: Msg }) {
   if (!msg) return null;
@@ -56,7 +56,7 @@ function PreferencesCard() {
   );
 }
 
-export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, initialTab }: { onPreviewPublicProfile: () => void; onOpenCareerStudio: () => void; initialTab?: 'basics' }) {
+export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, initialTab }: { onPreviewPublicProfile: () => void; onOpenCareerStudio: () => void; initialTab?: 'basics' | 'privacy' }) {
   const { user, photoUrl, updateProfile, changePassword, logout } = useAuth();
   const { t, i18n } = useTranslation();
   const [profileTab, setProfileTab] = useState<ProfileTab>(initialTab ?? 'account');
@@ -86,6 +86,7 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, initia
     { id: 'exp_edu', label: t('settings.tabs.expEdu') },
     { id: 'preferences', label: t('settings.tabs.preferences') },
     { id: 'security', label: t('settings.tabs.security') },
+    { id: 'privacy', label: t('settings.tabs.privacy', { defaultValue: 'Account & Privacy' }) },
   ];
 
   const saveDetails = async (e: FormEvent) => {
@@ -284,8 +285,57 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, initia
               </form>
             </section>
           )}
+          {profileTab === 'privacy' && <AccountPrivacy hasPassword={hasPassword} />}
         </main>
       </div>
+    </section>
+  );
+}
+
+/** DPDP Act rights in the app: download everything, or delete the account for good. */
+function AccountPrivacy({ hasPassword }: { hasPassword: boolean }) {
+  const { api, logout } = useAuth();
+  const [busy, setBusy] = useState<'' | 'export' | 'delete'>('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirm, setConfirm] = useState('');
+  const [password, setPassword] = useState('');
+  const download = async () => {
+    setBusy('export'); setMsg(null);
+    try {
+      const data = await api.exportMyData();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'huddle-my-data.json' });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setMsg({ ok: true, text: 'Downloaded huddle-my-data.json.' });
+    } catch (e) { setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Could not download your data. Try again.' }); }
+    finally { setBusy(''); }
+  };
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy('delete'); setMsg(null);
+    try {
+      await api.deleteMyAccount({ confirm: 'DELETE', ...(hasPassword ? { password } : {}) });
+      try { Object.keys(localStorage).filter((k) => k.startsWith('huddle.')).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
+      logout('Your account and data were deleted.');
+    } catch (err) { setMsg({ ok: false, text: err instanceof ApiError ? err.message : 'Could not delete your account. Try again.' }); setBusy(''); }
+  };
+  return (
+    <section className="profile-settings__security" data-testid="account-privacy">
+      <div className="card profile-settings__card">
+        <header className="card__head"><div><h2>Download my data</h2><p>Your account, profile, applications, public CV link and New CV documents, as one JSON file.</p></div></header>
+        <button className="btn btn--secondary" onClick={() => void download()} disabled={!!busy} data-testid="export-data">{busy === 'export' ? 'Preparing…' : 'Download my data'}</button>
+      </div>
+      <form className="card profile-settings__card profile-settings__danger" onSubmit={remove} noValidate>
+        <header className="card__head"><div><h2>Delete account</h2><p>This permanently deletes your account, profile, CV files, posts, messages, applications, public CV link and New CV documents. It can’t be undone. Backup copies are overwritten within 7 days.</p></div></header>
+        <div className="card__grid">
+          <Line name="deleteConfirm" label="Type DELETE to confirm" type="text" autoComplete="off" value={confirm} onChange={setConfirm} />
+          {hasPassword && <Line name="deletePassword" label="Your password" type="password" autoComplete="current-password" value={password} onChange={setPassword} />}
+        </div>
+        <button className="btn btn--danger" type="submit" disabled={!!busy || confirm !== 'DELETE' || (hasPassword && !password)} data-testid="delete-account">{busy === 'delete' ? 'Deleting…' : 'Delete my account'}</button>
+      </form>
+      {msg && <p className={msg.ok ? 'form-status form-status--ok' : 'form-status form-status--err'} role="status">{msg.text}</p>}
+      <p className="profile-settings__legal">Read our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
     </section>
   );
 }

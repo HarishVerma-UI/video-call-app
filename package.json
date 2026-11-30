@@ -20,11 +20,11 @@
     "test": "npm test -w @vca/server",
     "test:e2e": "npx playwright test --config e2e/playwright.config.js --project api",
     "test:e2e:ui": "npx playwright test --config e2e/playwright.config.js --project ui",
-    "test:e2e:ui:headed": "npx playwright test --config e2e/playwright.config.js --project ui --headed",
+    "test:e2e:ui:headed": "SLOWMO=2000 npx playwright test --config e2e/playwright.config.js --project ui --headed",
     "test:e2e:ui:debug": "npx playwright test --config e2e/playwright.config.js --project ui --debug",
     "test:e2e:all": "npx playwright test --config e2e/playwright.config.js",
-    "test:e2e:career": "npm run build && npx playwright test --config e2e/playwright.config.js career ai-cv public-cv resume-builder",
-    "test:e2e:career:headed": "npx playwright test --config e2e/playwright.config.js career ai-cv public-cv --project ui --headed"
+    "test:e2e:career": "npm run build && npx playwright test --config e2e/playwright.config.js career ai-cv public-cv resume-builder jd-matcher prelaunch",
+    "test:e2e:career:headed": "SLOWMO=1000 npx playwright test --config e2e/playwright.config.js career ai-cv public-cv resume-builder jd-matcher prelaunch --project ui --headed"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

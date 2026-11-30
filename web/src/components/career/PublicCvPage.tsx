@@ -1,15 +1,20 @@
-// Public CV at <app>/<mobile number> — open to anyone, no sign-in. Shows the copy
-// the member published, in their chosen template, with PDF / CSV downloads.
+// Public CV at <app>/cv/<handle> (older links: <app>/<mobile number>), open to anyone,
+// no sign-in. Shows the copy the member published, in their template or their own
+// My CVs design, with PDF / CSV downloads. Phone and email only when the owner chose.
 import { createApi, type PublicCv } from '@vca/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE } from '../../config';
 import { CV_LABELS, CvPaper, TEMPLATE_IDS, type TemplateId } from './CvPaper';
 import { downloadCsv, downloadPdf } from './CvExport';
+import { ResumePage } from './builder/Page';
+import { PAGE, toPlainText, type ResumeBody } from './builder/model';
+import { downloadPagePdf } from './builder/tools';
+import './builder/builder.css';
 import './career.css';
 
-/** "/919876543210" → "919876543210" (7–15 digits), else null. */
+/** "/cv/priya-sharma" → "priya-sharma"; older "/919876543210" → "919876543210"; else null. */
 export function publicCvSlug(pathname: string): string | null {
-  return pathname.match(/^\/(\d{7,15})\/?$/)?.[1] ?? null;
+  return pathname.match(/^\/cv\/([a-z0-9-]{3,40})\/?$/)?.[1] ?? pathname.match(/^\/(\d{7,15})\/?$/)?.[1] ?? null;
 }
 
 export function PublicCvPage({ slug }: { slug: string }) {
@@ -33,18 +38,24 @@ export function PublicCvPage({ slug }: { slug: string }) {
       .then((r) => { setData(r); document.title = `${r.cv.name || 'CV'} | CV`; })
       .catch((e: { status?: number }) => setError(e?.status === 404 ? 'missing' : 'failed'));
   }, [api, slug]);
+  const tpl: TemplateId = TEMPLATE_IDS.includes(data?.template as TemplateId) ? (data!.template as TemplateId) : 'modern-tech';
+  const design = (data?.resume ?? null) as ResumeBody | null;
+  const pageW = design ? PAGE[design.design.page].w : 794;
+  const pageH = design ? PAGE[design.design.page].h : 1123;
   useEffect(() => {
-    const fit = () => { const w = wrap.current?.clientWidth; if (w) setScale(Math.min(1, w / 794)); };
+    const fit = () => { const w = wrap.current?.clientWidth; if (w) setScale(Math.min(1, w / pageW)); };
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [data]);
+  }, [data, pageW]);
 
-  const tpl: TemplateId = TEMPLATE_IDS.includes(data?.template as TemplateId) ? (data!.template as TemplateId) : 'modern-tech';
   const pdf = async () => {
     if (!data) return;
     setBusy(true);
-    try { await downloadPdf(data.cv, tpl); } finally { setBusy(false); }
+    try {
+      if (design) await downloadPagePdf(<ResumePage body={design} docId="public" />, { page: design.design.page, fileName: `${(data.cv.name || 'cv').replace(/[^\p{L}\p{N}]+/gu, '-')}-CV.pdf`, title: data.cv.name || 'CV', text: toPlainText(design) });
+      else await downloadPdf(data.cv, tpl);
+    } finally { setBusy(false); }
   };
 
   return (
@@ -62,17 +73,17 @@ export function PublicCvPage({ slug }: { slug: string }) {
       {error && (
         <div className="pcv__msg" data-testid="pcv-missing">
           <h1>{error === 'missing' ? 'No CV at this link' : 'Couldn’t load this CV'}</h1>
-          <p>{error === 'missing' ? 'It may have been turned off by its owner, or the number is wrong.' : 'Please check your connection and try again.'}</p>
+          <p>{error === 'missing' ? 'It may have been turned off by its owner, or the link is wrong.' : 'Please check your connection and try again.'}</p>
         </div>
       )}
       {data && (
-        <div className="pcv__paper" ref={wrap} style={{ height: 1123 * scale }} data-testid="pcv-paper">
-          <div style={{ width: 794, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-            <CvPaper cv={data.cv} tpl={tpl} t={CV_LABELS} />
+        <div className="pcv__paper" ref={wrap} style={{ height: pageH * scale }} data-testid="pcv-paper">
+          <div style={{ width: pageW, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+            {design ? <ResumePage body={design} docId="public" /> : <CvPaper cv={data.cv} tpl={tpl} t={CV_LABELS} />}
           </div>
         </div>
       )}
-      {data && <p className="pcv__foot">Updated {new Date(data.updatedAt).toLocaleDateString()} · Made with Huddle</p>}
+      {data && <p className="pcv__foot">{!data.showContact && 'Contact details are hidden by the owner. · '}Updated {new Date(data.updatedAt).toLocaleDateString()} · Made with Huddle</p>}
     </div>
   );
 }
