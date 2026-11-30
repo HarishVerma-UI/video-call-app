@@ -4345,3 +4345,6 @@ nav.auth__legal a { color: var(--muted); text-decoration: none; font-weight: 550
 nav.auth__legal a:hover { color: var(--accent); }
 p.auth__legal a, .auth__consent a { color: var(--accent); }
 .feed-layout > .feed-left, .feed-layout > .feed-sidebar { top: 0; }
+.auth__legal--note { display: grid; gap: 6px; margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.5; text-align: center; }
+.auth__legal--note p { margin: 0; }
+.auth__legal--note a { color: var(--accent); }

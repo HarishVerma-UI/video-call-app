@@ -84,7 +84,6 @@ function SocialButtons({ providers }: { providers: Providers }) {
           </button>
         )}
       </div>
-      <p className="auth__legal">By continuing you confirm you’re 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>
       <div className="or">
         <span>or use your email</span>
       </div>
@@ -451,14 +450,19 @@ export function AuthPage() {
               </button>
             </div>
           </form>
+          <footer className="auth__legal--note" data-testid="login-legal">
+            {tab === 'login' && <p>By continuing you confirm you’re 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>}
+            <p>Connect with people. Find your next opportunity. · <a href="/about">About</a></p>
+          </footer>
         </div>}
-        {!infoPage && <p className="auth__foot">Connect with people. Find your next opportunity.</p>}
-        <nav className="auth__legal" aria-label="Legal and company information">
-          <a href="/about">About</a>
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-          {infoPage && <a href="/register">Create account</a>}
-        </nav>
+        {infoPage && (
+          <nav className="auth__legal" aria-label="Legal and company information">
+            <a href="/about">About</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="/register">Create account</a>
+          </nav>
+        )}
       </main>
     </div>
   );
