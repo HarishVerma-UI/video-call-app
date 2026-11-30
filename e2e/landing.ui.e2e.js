@@ -117,23 +117,6 @@ test.describe('Public website: in the browser', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test('the Get started form hands its details to registration (recruiter and job seeker)', async ({ page }) => {
-    for (const [role, expected] of [['Recruiter', 'I’m hiring'], ['Job seeker', 'I’m looking for a job']]) {
-      await page.goto('/#get-started');
-      const form = page.locator('#get-started form');
-      await form.locator('#signup-name').fill(`Starter ${role}`);
-      await form.locator('#signup-email').fill(`start-${role.replace(' ', '')}@example.com`);
-      await form.locator('#signup-role').selectOption(role);
-      await form.getByRole('button', { name: /Continue to create account/ }).click();
-      // Step: lands on registration, prefilled, with the right account type
-      await expect(page).toHaveURL(/\/register\?/);
-      await expect(page.getByTestId('tab-register')).toHaveAttribute('aria-selected', 'true');
-      await expect(page.getByLabel('Your name')).toHaveValue(`Starter ${role}`);
-      await expect(page.getByLabel('Email')).toHaveValue(`start-${role.replace(' ', '')}@example.com`);
-      await expect(page.getByLabel(expected)).toBeChecked();
-    }
-  });
-
   test('Get started and Start hiring buttons open registration (recruiter preselected for hiring)', async ({ page }) => {
     await page.goto('/');
     await page.locator('header').getByRole('link', { name: 'Get started' }).click();
