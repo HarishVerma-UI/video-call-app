@@ -1,29 +1,29 @@
 /* Jobs readiness scanner — spec palette (light) with dark-mode equivalents. */
 .jobs {
-  --r-canvas: #f8f9fb;
+  --r-canvas: #f8fafc;
   --r-card: #ffffff;
-  --r-border: #e5e7eb;
-  --r-accent: #5b46e8;
-  --r-accent-2: #4f46e5;
-  --r-tint: #eef2ff;
-  --r-tint-border: #c7d2fe;
-  --r-text: #111827;
-  --r-muted: #6b7280;
-  --r-ok-bg: #ecfdf5; --r-ok-fg: #047857;
+  --r-border: #e2e8f0;
+  --r-accent: #1e6bff;
+  --r-accent-2: #1557d6;
+  --r-tint: #eff6ff;
+  --r-tint-border: #bfd6ff;
+  --r-text: #0f1b3d;
+  --r-muted: #526081;
+  --r-ok-bg: #e6fbf6; --r-ok-fg: #00785f;
   --r-warn-bg: #fffbeb; --r-warn-fg: #92400e;
   --r-bad-bg: #fff1f2; --r-bad-fg: #be123c;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .jobs {
-    --r-card: var(--surface); --r-border: var(--line); --r-tint: rgba(91, 70, 232, .16); --r-tint-border: rgba(129, 140, 248, .45);
-    --r-text: var(--text); --r-muted: var(--muted); --r-accent: #8b7cf6; --r-accent-2: #818cf8;
-    --r-ok-bg: rgba(16, 185, 129, .14); --r-ok-fg: #6ee7b7; --r-warn-bg: rgba(245, 158, 11, .14); --r-warn-fg: #fcd34d; --r-bad-bg: rgba(244, 63, 94, .14); --r-bad-fg: #fda4af;
+    --r-card: var(--surface); --r-border: var(--line); --r-tint: rgba(30, 107, 255, .16); --r-tint-border: rgba(107, 157, 255, .45);
+    --r-text: var(--text); --r-muted: var(--muted); --r-accent: #6b9dff; --r-accent-2: #8cb3ff;
+    --r-ok-bg: rgba(0, 212, 168, .14); --r-ok-fg: #2ee6be; --r-warn-bg: rgba(245, 158, 11, .14); --r-warn-fg: #fcd34d; --r-bad-bg: rgba(244, 63, 94, .14); --r-bad-fg: #fda4af;
   }
 }
 :root[data-theme="dark"] .jobs {
-  --r-card: var(--surface); --r-border: var(--line); --r-tint: rgba(91, 70, 232, .16); --r-tint-border: rgba(129, 140, 248, .45);
-  --r-text: var(--text); --r-muted: var(--muted); --r-accent: #8b7cf6; --r-accent-2: #818cf8;
-  --r-ok-bg: rgba(16, 185, 129, .14); --r-ok-fg: #6ee7b7; --r-warn-bg: rgba(245, 158, 11, .14); --r-warn-fg: #fcd34d; --r-bad-bg: rgba(244, 63, 94, .14); --r-bad-fg: #fda4af;
+  --r-card: var(--surface); --r-border: var(--line); --r-tint: rgba(30, 107, 255, .16); --r-tint-border: rgba(107, 157, 255, .45);
+  --r-text: var(--text); --r-muted: var(--muted); --r-accent: #6b9dff; --r-accent-2: #8cb3ff;
+  --r-ok-bg: rgba(0, 212, 168, .14); --r-ok-fg: #2ee6be; --r-warn-bg: rgba(245, 158, 11, .14); --r-warn-fg: #fcd34d; --r-bad-bg: rgba(244, 63, 94, .14); --r-bad-fg: #fda4af;
 }
 
 /* badges + buttons */

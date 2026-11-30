@@ -13,7 +13,7 @@ import {
 } from './model';
 import { ResumePage, type Pick } from './Page';
 import {
-  CommandBar, DateInput, F, I, Ic, MOD, RichBox, downloadPagePdf, fitDesign, photoToDataUrl, pushVersion, timeAgo, useFitScale, useHistory,
+  CommandBar, DateInput, F, I, Ic, MOD, RichBox, downloadPagePdf, fitDesign, photoToDataUrl, pushVersion, syncText, timeAgo, useFitScale, useHistory,
   type Command,
 } from './tools';
 
@@ -28,7 +28,7 @@ const SWATCHES = ['#1f2937', '#4f46e5', '#0ea5e9', '#0f766e', '#16a34a', '#ca8a0
 interface Sel { sectionId?: string; itemId?: string; line?: number; n: number }
 
 export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?: string }) {
-  const { updateDoc, nav, savedAt, saveError } = useBuilder();
+  const { updateDoc, nav, savedAt, saveError, sync, syncMsg } = useBuilder();
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab) ? initialTab as Tab : 'content');
   const [sel, setSel] = useState<Sel>({ n: 0 });
   const [open, setOpen] = useState<Set<string>>(() => new Set(doc.sections.slice(0, 2).map((s) => s.id)));
@@ -180,8 +180,8 @@ export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?:
       <div className="rb-editor__bar">
         <button className="aa-btn aa-btn--sm" onClick={() => nav({ v: 'library' })}><Ic d={I.back} size={14} /> Documents</button>
         <input className="rb-editor__name" value={doc.name} aria-label="Resume name" onChange={(e) => updateDoc(doc.id, (d) => ({ ...d, name: e.target.value.slice(0, 120) }))} />
-        <span className={`rb-saved${saveError ? ' is-err' : ''}`} role="status" data-testid="rb-saved">
-          {saveError ? 'Not saved: browser storage is full or blocked' : savedAt ? `Saved ${savedAt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}` : 'All changes save automatically'}
+        <span className={`rb-saved${sync === 'error' || sync === 'offline' ? ' is-err' : ''}`} role="status" data-testid="rb-saved">
+          {syncText(sync, savedAt, syncMsg, saveError && sync !== 'error')}
         </span>
         {flash && <span className="rb-flash" role="status">{flash}</span>}
         <div className="rb-editor__tools">
@@ -658,8 +658,8 @@ function ExportPanel({ body, exportAs, busy }: { body: ResumeBody; exportAs: (k:
       </section>
       <section className="aa-card rb-card" data-testid="rb-public">
         <h3>Public link</h3>
-        <p className="rb-hint">Share this resume with anyone at <code>{location.origin}/&lt;your mobile number&gt;</code>, no sign-in needed. It uses the closest web layout to your template ({tplInfo(body.design.template).name}). Turn it off any time.</p>
-        <CvExportBar cv={cv} tpl={cvPaperFor(body.design.template)} linkOnly />
+        <p className="rb-hint">Share this CV with anyone at <code>{location.host}/cv/your-name</code>, no sign-in needed. It looks exactly like your design here. Your phone and email stay hidden unless you choose to show them.</p>
+        <CvExportBar cv={cv} tpl={cvPaperFor(body.design.template)} linkOnly resume={body} />
       </section>
       <section className="aa-card rb-card">
         <h3>Download</h3>

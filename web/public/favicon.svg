@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#1f1f4f"/>
-  <circle cx="32" cy="32" r="19" fill="#5b5fc7" stroke="#ffb547" stroke-width="3.2"/>
-  <g stroke="#2f3190" stroke-width="1.3" stroke-linecap="round"><line x1="34.66" y1="40.18" x2="27.01" y2="48.67"/><line x1="26.25" y1="38.39" x2="15.07" y2="36.02"/><line x1="23.59" y1="30.21" x2="20.06" y2="19.35"/><line x1="29.34" y1="23.82" x2="36.99" y2="15.33"/><line x1="37.75" y1="25.61" x2="48.93" y2="27.98"/><line x1="40.41" y1="33.79" x2="43.94" y2="44.65"/></g>
-  <polygon points="40.41,33.79 34.66,40.18 26.25,38.39 23.59,30.21 29.34,23.82 37.75,25.61" fill="#ffb547"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0A194E"/><g transform="translate(10.5 8) scale(0.98)"><path d="M36 4L14 38C12.5 40.2 14 43 16.6 43H23.5L45.5 9C47 6.8 45.5 4 42.9 4H36Z" fill="#00D4A8"/><path d="M32 14L44 33C45.3 35.1 43.8 38 41.3 38H34.5L25 23L32 14Z" fill="#FF6B57"/><path d="M8 6L30 40C31.5 42.2 30 45 27.4 45H20.5L-1.5 11C-3 8.8 -1.5 6 1.1 6H8Z" fill="url(#g)"/></g><defs><linearGradient id="g" x1="0" y1="6" x2="30" y2="45" gradientUnits="userSpaceOnUse"><stop stop-color="#1E6BFF"/><stop offset="1" stop-color="#00A3FF"/></linearGradient></defs></svg>

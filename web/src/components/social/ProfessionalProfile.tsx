@@ -7,7 +7,7 @@ import { Line } from '../Line';
 import { ProfileAvatar } from './common';
 
 type Msg = { ok: boolean; text: string } | null;
-type ProfileTab = 'account' | 'basics' | 'exp_edu' | 'preferences' | 'security';
+type ProfileTab = 'account' | 'basics' | 'exp_edu' | 'preferences' | 'security' | 'privacy';
 const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
 export function ProfessionalProfile({ profileTab, onCompletionChange }: { profileTab: ProfileTab; onCompletionChange: (completion: number) => void }) {

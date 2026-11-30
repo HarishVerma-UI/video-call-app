@@ -202,7 +202,7 @@
 .rb-peek { width: min(900px, 100%); background: var(--aa-surface); border-radius: var(--aa-r); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .rb-peek__stage { overflow: hidden; background: var(--aa-surface-2, var(--aa-bg)); border-radius: var(--aa-r-sm); max-height: 70vh; overflow-y: auto; }
 .rb-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 210; display: flex; gap: 10px; align-items: center; background: #15161b; color: #fff; padding: 10px 12px 10px 16px; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.3); font-size: 13.5px; max-width: calc(100vw - 32px); }
-.rb-toast button { border: 0; background: transparent; color: #a5b4fc; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; }
+.rb-toast button { border: 0; background: transparent; color: #7ee8d2; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; }
 
 /* applications */
 .rb-board { display: grid; grid-template-columns: repeat(5, minmax(200px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; }

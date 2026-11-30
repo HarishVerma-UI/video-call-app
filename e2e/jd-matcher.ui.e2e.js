@@ -4,7 +4,7 @@
 // save & sync → upload a CV file.
 
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, savedProfile, textCv } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, savedProfile, textCv, loadDemo } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -32,10 +32,13 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     const { token } = await signUpAndSignIn(page, request, 'Matcher Member');
     await openStudio(page, '/career');
     await expect(page.getByTestId('jd-matcher')).toBeVisible();
+    await expect(page.getByTestId('jd-text')).toHaveValue(''); // nothing picked for you
+    await expect(page.getByTestId('jd-text')).toHaveAttribute('placeholder', 'Add your job description');
 
-    // Step 1: load a demo CV → the CV text box shows it
-    await page.getByTestId('cd-demo').selectOption('tech');
+    // Step 1: a demo CV (from Templates) → shown read-only here in Upload file mode
+    await loadDemo(page, 'tech');
     await expect(page.getByTestId('cv-text')).toHaveValue(/Harish Kumar Verma/);
+    await expect(page.getByTestId('cv-text')).toBeDisabled();
     await expect(page.getByTestId('cv-text')).toHaveValue(/EXPERIENCE/);
 
     // Step 2: search the live Huddle roles and pick one → its job description fills in
@@ -72,10 +75,14 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     // Step 6: the experience check reads "12+ años" from the job description
     await expect(page.getByTestId('jd-checks')).toContainText('the job asks for 12+');
 
-    // Step 7: edit the CV text → Analyze re-reads it via the server CV parser
+    // Step 7: switch to Paste text, edit the CV → Analyze re-reads it via the server CV parser
     await page.getByTestId('jd-text').fill('Requirements: Kubernetes, Angular');
     const cvText = page.getByTestId('cv-text');
-    const lines = (await cvText.inputValue()).split('\n');
+    const lines = (await cvText.inputValue()).split('\n'); // what the read-only preview shows
+    await page.getByTestId('cv-mode-text').click();
+    await expect(page.getByTestId('cv-drop')).toHaveCount(0);
+    await expect(cvText).toBeEditable();
+    await expect(cvText).toHaveValue(''); // Paste text starts empty
     lines[1] = 'Principal Front-End Engineer'; // the headline line
     await cvText.fill(lines.join('\n').replace(/\nSKILLS\n/, '\nSKILLS\nKubernetes, '));
     await expect(page.locator('.cd-edited')).toBeVisible();
@@ -91,15 +98,17 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     expect(prof.headline).toContain('Principal Front-End Engineer');
     expect(prof.skills).toEqual(expect.arrayContaining(['Kubernetes', 'Storybook']));
 
-    // Step 9: Clear + Reset: reset targets the best-fitting live job again
+    // Step 9: Clear empties the job description; Reset clears the target too
     await page.getByRole('button', { name: 'Clear' }).click();
     await expect(page.getByTestId('jd-text')).toHaveValue('');
+    await page.getByTestId('jd-text').fill('Requirements: Docker');
     await page.getByRole('button', { name: 'Reset' }).click();
-    await expect(page.getByTestId('jd-text')).not.toHaveValue('');
+    await expect(page.getByTestId('jd-text')).toHaveValue('');
 
-    // Step 10: upload a CV file → optical scan → the CV text shows the new CV
+    // Step 10: upload a CV file → switches back to Upload file → scan → the new CV shows read-only
     await page.getByTestId('cv-file-input').setInputFiles({ name: 'rahul.txt', mimeType: 'text/plain', buffer: textCv() });
     await expect(page.getByTestId('cv-scan')).toContainText('Scan complete', { timeout: 20_000 });
+    await expect(page.getByTestId('cv-mode-file')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('cv-text')).toHaveValue(/Rahul Verma|Customer Support Executive/);
   });
 
@@ -121,7 +130,11 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     await signUpAndSignIn(page, request, 'Matcher Reload');
     await page.route('**/api/jobs**', (r) => r.fulfill({ json: { jobs: [], total: 0 } }));
     await openStudio(page, '/career');
-    await expect(page.getByTestId('jd-roles')).toContainText('No open roles yet');
+    await expect(page.getByTestId('jd-search')).toHaveAttribute('placeholder', 'No open roles yet');
+    await expect(page.getByTestId('jd-roles')).toHaveCount(0);
+    // no CV yet: a guide to add one, no scores
+    await expect(page.getByTestId('cv-empty')).toContainText('Start with your CV');
+    await loadDemo(page, 'finance');
     await page.getByTestId('jd-text').fill('Requirements: Excel, Tally, GST filing');
     await page.getByTestId('jd-analyze').click();
     await expect(page.getByTestId('ats-missing').getByRole('button', { name: /Tally/ })).toBeVisible();

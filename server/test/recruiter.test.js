@@ -149,3 +149,37 @@ test('people directory lists all members for staff, read-only, searchable and ro
   // View-only: there is no recruiter route to delete a user.
   assert.equal((await api(t.base, 'DELETE', `/api/recruiter/users/${seeker.user.id}`, null, rec1.token)).status, 404);
 });
+
+test('pipeline: shortlisted → interview → offer → hired, and the applicant is told at every step', async () => {
+  const created = await makeJob(rec1.token, { title: 'Pipeline Role', company: 'Globex', skills: ['React'] });
+  const jobId = created.body.job.id;
+  const seeker = await registerUser(t.base, 'Pipeline Seeker');
+  await completeProfile(t.base, seeker.token);
+  await api(t.base, 'POST', `/api/jobs/${jobId}/apply`, {}, seeker.token);
+  const appId = (await api(t.base, 'GET', `/api/recruiter/jobs/${jobId}/applicants`, null, rec1.token)).body.applicants[0].id;
+
+  for (const status of ['shortlisted', 'interview', 'offer', 'hired']) {
+    const r = await api(t.base, 'PATCH', `/api/recruiter/applications/${appId}`, { status }, rec1.token);
+    assert.equal(r.status, 200, status);
+    assert.equal(r.body.application.status, status);
+  }
+  assert.equal((await api(t.base, 'PATCH', `/api/recruiter/applications/${appId}`, { status: 'archived' }, rec1.token)).status, 400);
+
+  const notes = (await api(t.base, 'GET', '/api/notifications', null, seeker.token)).body.notifications.filter((n) => n.kind === 'application');
+  assert.deepEqual(notes.map((n) => n.text).reverse(), [
+    'shortlisted you for Pipeline Role at Globex',
+    'invited you to an interview for Pipeline Role at Globex',
+    'made you an offer for Pipeline Role at Globex',
+    'marked you as hired for Pipeline Role at Globex',
+  ]);
+  assert.ok(notes.every((n) => n.jobId === jobId && n.actorName === 'Globex'));
+
+  // setting the same status again sends nothing new
+  await api(t.base, 'PATCH', `/api/recruiter/applications/${appId}`, { status: 'hired' }, rec1.token);
+  assert.equal((await api(t.base, 'GET', '/api/notifications', null, seeker.token)).body.notifications.filter((n) => n.kind === 'application').length, 4);
+
+  const funnel = (await api(t.base, 'GET', '/api/recruiter/dashboard', null, rec1.token)).body.funnel;
+  assert.ok(funnel.hired >= 1 && 'interview' in funnel && 'offer' in funnel);
+  const mine = await api(t.base, 'GET', '/api/applications', null, seeker.token);
+  assert.equal(mine.body.applications.find((a) => a.jobId === jobId)?.status, 'hired');
+});

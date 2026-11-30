@@ -32,12 +32,12 @@ export class ErrorBoundary extends Component<Props, State> {
         <div style={{ maxWidth: 420 }}>
           <h1 style={{ fontSize: 20, margin: '0 0 8px' }}>Something went wrong</h1>
           <p style={{ opacity: 0.75, margin: '0 0 20px', lineHeight: 1.5 }}>
-            The page hit an unexpected error. Reloading usually fixes it — if it keeps happening, please let us know.
+            The page hit an unexpected error. Reloading usually fixes it. If it keeps happening, please let us know.
           </p>
           <button
             type="button"
             onClick={this.reload}
-            style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: '#6366f1', color: '#fff', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}
+            style={{ padding: '10px 18px', borderRadius: 8, border: 'none', background: '#1e6bff', color: '#fff', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}
           >
             Reload
           </button>

@@ -37,11 +37,13 @@ const CV_DRAFT = {
 };
 
 test.describe('AI CV Builder', () => {
-  test('not configured: shows the set-up message instead of the chat', async ({ page, request }) => {
+  test('not configured: the AI CV Builder is hidden and its link goes to Job match', async ({ page, request }) => {
     await signUpAndSignIn(page, request, 'AI Off');
     await page.route('**/api/career/cv-chat/status', (r) => r.fulfill({ json: { configured: false } }));
     await openStudio(page, '/career/role');
-    await expect(page.getByText('The AI CV builder isn’t set up on this server yet.')).toBeVisible();
+    await expect(page).toHaveURL(/\/career$/);
+    await expect(page.locator('.aa-topbar__title')).toHaveText('Job match');
+    await expect(page.locator('.aa-nav__item', { hasText: 'AI CV Builder' })).toHaveCount(0);
     await expect(page.getByTestId('cv-chat')).toHaveCount(0);
   });
 
@@ -114,7 +116,7 @@ test.describe('AI CV Builder', () => {
     await page.getByTestId('chat-input').fill('');
 
     // Step 9: the conversation survives leaving and coming back
-    await studioNav(page, 'Dashboard');
+    await studioNav(page, 'Job match');
     await expect(page.getByTestId('readiness-card')).toContainText('Customer Support Executive');
     await studioNav(page, 'AI CV Builder');
     await expect(page.getByTestId('chat-user')).toHaveCount(2);
@@ -188,7 +190,7 @@ test.describe('AI CV Builder: corner chat box', () => {
 test.describe('Admin: AI CV Prompt editor', () => {
   test('members are refused; admins view, edit, save, discard, load default and reset', async ({ page, request }) => {
     // Step 1: a member can't read or change the prompt (API)
-    const member = await (await request.post('/api/auth/register', { data: { name: 'Prompt Member', email: `pm-${Date.now()}@example.com`, password: 'test-pass-1234' } })).json();
+    const member = await (await request.post('/api/auth/register', { data: { consent: true,  name: 'Prompt Member', email: `pm-${Date.now()}@example.com`, password: 'test-pass-1234' } })).json();
     expect((await request.get('/api/admin/ai/cv-prompt', { headers: { Authorization: `Bearer ${member.token}` } })).status()).toBe(403);
     expect((await request.put('/api/admin/ai/cv-prompt', { headers: { Authorization: `Bearer ${member.token}` }, data: { prompt: 'x'.repeat(80) } })).status()).toBe(403);
 

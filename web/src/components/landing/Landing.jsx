@@ -6,7 +6,7 @@
 // Styling: Tailwind utilities scoped to this file (landing.css), root class "hl".
 import { useState, useEffect, useMemo } from 'react';
 import { LANDING_ROUTES, applyRouteMeta, pathForRoute, routeFromPath } from './routes';
-import { Aperture } from '../Aperture';
+import { HuddleLogo } from '../Brand';
 import './landing.css';
 
 // ============================================================================
@@ -454,7 +454,7 @@ const INITIAL_COMMUNITY_POSTS = [
   {
     id: 'post-recruiter',
     persona: 'Recruiter',
-    badgeClass: 'bg-[#EEF2FF] text-[#4F46E5] border-[#C7D2FE]',
+    badgeClass: 'bg-[#EFF6FF] text-[#1E6BFF] border-[#BFD6FF]',
     author: 'Meera Nair',
     initials: 'MN',
     role: 'Talent Partner • Product & Cloud Hiring',
@@ -643,7 +643,7 @@ function AtsScoreRing({ score, size = 96, strokeWidth = 8, darkMode = false }) {
 
   const ringColor =
     clamped >= 80
-      ? '#0CA30C' // Green for ready
+      ? '#00A383' // Green for ready
       : clamped >= 70
       ? '#D97706' // Amber for almost
       : '#DC2626'; // Red for needs work
@@ -661,7 +661,7 @@ function AtsScoreRing({ score, size = 96, strokeWidth = 8, darkMode = false }) {
           cy={size / 2}
           r={radius}
           fill="transparent"
-          stroke={darkMode ? '#1E293B' : '#E5E7EB'}
+          stroke={darkMode ? '#1E293B' : '#E2E8F0'}
           strokeWidth={strokeWidth}
         />
         <circle
@@ -803,7 +803,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
     const clean = composerDraft.trim();
     if (!clean) return;
     const badgeMap = {
-      Recruiter: 'bg-[#EEF2FF] text-[#4F46E5] border-[#C7D2FE]',
+      Recruiter: 'bg-[#EFF6FF] text-[#1E6BFF] border-[#BFD6FF]',
       Learner: 'bg-amber-50 text-amber-800 border-amber-200',
       'Job Seeker': 'bg-emerald-50 text-emerald-800 border-emerald-200',
     };
@@ -1081,13 +1081,13 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
   // Shared Theme Surface Classes
   const pageSurface = darkMode
     ? 'bg-slate-950 text-slate-100'
-    : 'bg-[#F8F9FB] text-slate-900';
+    : 'bg-[#F8FAFC] text-slate-900';
   const cardSurface = darkMode
     ? 'bg-slate-900 border-slate-800 text-slate-100'
-    : 'bg-white border-[#E5E7EB] text-slate-900';
+    : 'bg-white border-[#E2E8F0] text-slate-900';
   const subtleSurface = darkMode
     ? 'bg-slate-800/70 border-slate-700 text-slate-200'
-    : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-700';
+    : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-700';
   const mutedText = darkMode ? 'text-slate-400' : 'text-slate-600';
 
   return (
@@ -1186,7 +1186,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
         className={`sticky top-0 z-50 backdrop-blur-md border-b ${
           darkMode
             ? 'bg-slate-950/90 border-slate-800'
-            : 'bg-white/90 border-[#E5E7EB]'
+            : 'bg-white/90 border-[#E2E8F0]'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -1195,11 +1195,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  href={pathForRoute('home')}
  onClick={(e) => { e.preventDefault(); navigateTo('home'); }}
             aria-label="Huddle home page"
-            className="hl-brandmark focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] rounded-xl cursor-pointer"
+            className="hl-brandmark focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6BFF] rounded-xl cursor-pointer"
           >
             {/* Same logo as the sign-in page and the app */}
-            <Aperture open={0.42} className="mark" />
-            <span>Huddle</span>
+            <HuddleLogo />
           </a>
 
           {/* Desktop Primary Navigation Links */}
@@ -1212,8 +1211,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
               className={`transition-colors cursor-pointer ${
                 activeRoute === 'job-seekers'
-                  ? 'text-[#4F46E5] font-bold'
-                  : `${mutedText} hover:text-[#4F46E5]`
+                  ? 'text-[#1E6BFF] font-bold'
+                  : `${mutedText} hover:text-[#1E6BFF]`
               }`}
             >
               For Job Seekers
@@ -1223,8 +1222,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
               className={`transition-colors cursor-pointer ${
                 activeRoute === 'recruiters'
-                  ? 'text-[#4F46E5] font-bold'
-                  : `${mutedText} hover:text-[#4F46E5]`
+                  ? 'text-[#1E6BFF] font-bold'
+                  : `${mutedText} hover:text-[#1E6BFF]`
               }`}
             >
               For Recruiters
@@ -1232,14 +1231,14 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <a
  href={pathForRoute('home') + '#community-network'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'community-network'); }}
-              className={`${mutedText} hover:text-[#4F46E5] transition-colors cursor-pointer`}
+              className={`${mutedText} hover:text-[#1E6BFF] transition-colors cursor-pointer`}
             >
               Community
             </a>
             <a
  href={pathForRoute('home') + '#how-it-works'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'how-it-works'); }}
-              className={`${mutedText} hover:text-[#4F46E5] transition-colors cursor-pointer`}
+              className={`${mutedText} hover:text-[#1E6BFF] transition-colors cursor-pointer`}
             >
               How it works
             </a>
@@ -1248,8 +1247,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('public-cv-link'); }}
               className={`transition-colors cursor-pointer ${
                 activeRoute === 'public-cv-link'
-                  ? 'text-[#4F46E5] font-bold'
-                  : `${mutedText} hover:text-[#4F46E5]`
+                  ? 'text-[#1E6BFF] font-bold'
+                  : `${mutedText} hover:text-[#1E6BFF]`
               }`}
             >
               Public CV link
@@ -1257,7 +1256,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <a
  href={pathForRoute('home') + '#faq'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'faq'); }}
-              className={`${mutedText} hover:text-[#4F46E5] transition-colors cursor-pointer`}
+              className={`${mutedText} hover:text-[#1E6BFF] transition-colors cursor-pointer`}
             >
               FAQ
             </a>
@@ -1290,7 +1289,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               <span
                 className={`w-2 h-2 rounded-full ${
                   globalAutoPlay && !reducedMotion
-                    ? 'bg-[#0CA30C] animate-ping'
+                    ? 'bg-[#00A383] animate-ping'
                     : 'bg-slate-400'
                 }`}
               />
@@ -1302,10 +1301,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               type="button"
               onClick={() => setDarkMode(!darkMode)}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className={`p-2 rounded-xl border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4F46E5] ${
+              className={`p-2 rounded-xl border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6BFF] ${
                 darkMode
                   ? 'bg-slate-900 border-slate-700 text-amber-300 hover:bg-slate-800'
-                  : 'bg-white border-[#E5E7EB] text-slate-600 hover:bg-slate-50'
+                  : 'bg-white border-[#E2E8F0] text-slate-600 hover:bg-slate-50'
               }`}
             >
               {darkMode ? (
@@ -1321,7 +1320,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               className={`hidden sm:inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors ${
                 darkMode
                   ? 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
-                  : 'bg-white border-[#E5E7EB] text-slate-700 hover:bg-slate-50'
+                  : 'bg-white border-[#E2E8F0] text-slate-700 hover:bg-slate-50'
               }`}
             >
               <span>Sign in</span>
@@ -1331,7 +1330,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             {/* Primary CTA: Get started (create an account) */}
             <a
  href="/register"
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
             >
               <span>Get started</span>
             </a>
@@ -1344,7 +1343,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               className={`lg:hidden p-2 rounded-xl border cursor-pointer ${
                 darkMode
                   ? 'bg-slate-900 border-slate-700 text-slate-200'
-                  : 'bg-white border-[#E5E7EB] text-slate-700'
+                  : 'bg-white border-[#E2E8F0] text-slate-700'
               }`}
             >
               {mobileMenuOpen ? (
@@ -1362,68 +1361,68 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             className={`lg:hidden border-b px-4 py-4 space-y-2 text-xs font-semibold ${
               darkMode
                 ? 'bg-slate-900 border-slate-800 text-slate-200'
-                : 'bg-white border-[#E5E7EB] text-slate-700'
+                : 'bg-white border-[#E2E8F0] text-slate-700'
             }`}
           >
             <a
  href={pathForRoute('home')}
  onClick={(e) => { e.preventDefault(); navigateTo('home'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               Home Overview
             </a>
             <a
  href={pathForRoute('job-seekers')}
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               For Job Seekers
             </a>
             <a
  href={pathForRoute('recruiters')}
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               For Recruiters
             </a>
             <a
  href={pathForRoute('home') + '#community-network'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'community-network'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               Community &amp; Feed
             </a>
             <a
  href={pathForRoute('home') + '#how-it-works'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'how-it-works'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               How it works
             </a>
             <a
  href={pathForRoute('public-cv-link')}
  onClick={(e) => { e.preventDefault(); navigateTo('public-cv-link'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               Public CV link
             </a>
             <a
  href={pathForRoute('home') + '#faq'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'faq'); }}
-              className="block w-full text-left py-2 hover:text-[#4F46E5]"
+              className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               FAQ
             </a>
             <div className="pt-2 border-t border-slate-200/20 flex items-center gap-2">
               <a
                 href={APP_URL}
-                className="flex-1 py-2 text-center rounded-xl border border-[#E5E7EB] font-bold"
+                className="flex-1 py-2 text-center rounded-xl border border-[#E2E8F0] font-bold"
               >
                 Sign in ↗
               </a>
               <a
  href="/register"
-                className="flex-1 py-2 text-center rounded-xl bg-[#4F46E5] text-white font-bold"
+                className="flex-1 py-2 text-center rounded-xl bg-[#1E6BFF] text-white font-bold"
               >
                 Get started
               </a>
@@ -1444,25 +1443,25 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="hl-grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left 6 Cols: Positioning Headline, Sub-Headline & Dual CTAs */}
               <div className="lg:col-span-6 space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-[#4F46E5] text-xs font-bold">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EFF6FF] border border-[#BFD6FF] text-[#1E6BFF] text-xs font-bold">
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>One CV everywhere</span>
                 </div>
 
-                <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12]">
-                  Upload once. Get matched.{' '}
-                  <span className="text-[#4F46E5]">Talk face to face.</span>
+                <h1 className="text-3xl sm:text-[44px] font-extrabold tracking-tight leading-[1.12]">
+                  More than a job board.{' '}
+                  <span className="block text-[#1E6BFF]">Where careers feel human.</span>
                 </h1>
 
                 <p className={`text-base sm:text-lg leading-relaxed max-w-xl ${mutedText}`}>
-                  Huddle turns your CV into a living profile that scores itself against every job, connects job seekers, learners, and recruiters in one open community, and lets you talk live on video, all in one place.
+                  Job seekers, learners, and recruiters connect in one shared space. Keep one smart CV that scores itself, learn from people in your field, and go from a quick hello to a live video call without switching tabs.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <a
  href={pathForRoute('job-seekers')}
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
                   >
                     <span>I&apos;m looking for a job</span>
                     <ArrowRight className="w-4 h-4" />
@@ -1471,24 +1470,24 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('recruiters')}
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
-                    className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl border text-sm font-bold transition-colors cursor-pointer ${cardSurface} hover:border-[#4F46E5]`}
+                    className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl border text-sm font-bold transition-colors cursor-pointer ${cardSurface} hover:border-[#1E6BFF]`}
                   >
                     <span>I&apos;m hiring</span>
-                    <Video className="w-4 h-4 text-[#4F46E5]" />
+                    <Video className="w-4 h-4 text-[#1E6BFF]" />
                   </a>
                 </div>
 
                 <div className={`flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium pt-1 ${mutedText}`}>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#0CA30C]" />
+                    <CheckCircle2 className="w-4 h-4 text-[#00A383]" />
                     PDF, DOC, DOCX or TXT
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#0CA30C]" />
+                    <CheckCircle2 className="w-4 h-4 text-[#00A383]" />
                     Social feed for seekers, learners &amp; recruiters
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-[#0CA30C]" />
+                    <CheckCircle2 className="w-4 h-4 text-[#00A383]" />
                     In-browser video calls
                   </span>
                 </div>
@@ -1505,14 +1504,14 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
                     >
-                      <div className="absolute left-0 right-0 h-14 bg-gradient-to-b from-transparent via-[#4F46E5]/12 to-[#4F46E5]/25 border-b-2 border-[#4F46E5] shadow-[0_6px_22px_rgba(79,70,229,0.4)] huddle-laser-beam" />
+                      <div className="absolute left-0 right-0 h-14 bg-gradient-to-b from-transparent via-[#1E6BFF]/12 to-[#1E6BFF]/25 border-b-2 border-[#1E6BFF] shadow-[0_6px_22px_rgba(79,70,229,0.4)] huddle-laser-beam" />
                     </div>
                   )}
 
                   {/* Top Card Header & Re-Scan Button */}
                   <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-slate-800">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#4F46E5]" />
+                      <FileText className="w-4 h-4 text-[#1E6BFF]" />
                       <span className="text-xs font-bold">
                         Harish-Kumar-Verma-CV.docx
                       </span>
@@ -1520,7 +1519,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     <button
                       type="button"
                       onClick={runHeroLaserDemo}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-bold hover:bg-[#E0E7FF] transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#1E6BFF] text-[11px] font-bold hover:bg-[#DBE8FF] transition-colors cursor-pointer"
                     >
                       <RefreshCw
                         className={`w-3 h-3 ${
@@ -1543,17 +1542,17 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             isDone
                               ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold'
                               : isCurrent
-                              ? 'bg-[#EEF2FF] dark:bg-indigo-950/50 border-[#4F46E5] text-[#4F46E5] font-bold'
+                              ? 'bg-[#EFF6FF] dark:bg-blue-950/50 border-[#1E6BFF] text-[#1E6BFF] font-bold'
                               : `${subtleSurface} ${mutedText}`
                           }`}
                         >
                           {isDone ? (
                             <CheckCircle2
                               className="w-4 h-4 shrink-0 mt-0.5"
-                              style={{ color: '#0CA30C' }}
+                              style={{ color: '#00A383' }}
                             />
                           ) : (
-                            <Radar className="w-4 h-4 shrink-0 mt-0.5 text-[#4F46E5]" />
+                            <Radar className="w-4 h-4 shrink-0 mt-0.5 text-[#1E6BFF]" />
                           )}
                           <div className="min-w-0">
                             <div className="truncate">{step.label}</div>
@@ -1585,7 +1584,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           {heroScanComplete ? (
                             <span
                               className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white"
-                              style={{ backgroundColor: '#0CA30C' }}
+                              style={{ backgroundColor: '#00A383' }}
                             >
                               <Check className="w-3 h-3" />
                               Ready to apply
@@ -1599,7 +1598,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         <p className={`text-xs ${mutedText}`}>
                           UI / Front-End Developer • Angular, React, TypeScript
                         </p>
-                        <p className="text-[11px] font-semibold text-[#4F46E5]">
+                        <p className="text-[11px] font-semibold text-[#1E6BFF]">
                           Synced across jobs, applications &amp; public link
                         </p>
                       </div>
@@ -1617,15 +1616,15 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="hl-grid grid-cols-1 gap-6 items-stretch">
               {/* Our Fix Card */}
               <div
-                className={`border-2 border-[#4F46E5]/50 rounded-2xl p-6 space-y-4 ${cardSurface}`}
+                className={`border-2 border-[#1E6BFF]/50 rounded-2xl p-6 space-y-4 ${cardSurface}`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#4F46E5]">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#1E6BFF]">
                     Our fix • One CV everywhere
                   </span>
                   <span
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white"
-                    style={{ backgroundColor: '#0CA30C' }}
+                    style={{ backgroundColor: '#00A383' }}
                   >
                     <Check className="w-3 h-3" />
                     Single source of truth
@@ -1655,11 +1654,11 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       key={fix.label}
                       className={`p-3 rounded-xl border transition-all ${
                         activeHopIdx % 4 === idx
-                          ? 'border-[#4F46E5] bg-[#EEF2FF]/80 dark:bg-indigo-950/50 huddle-float-subtle'
+                          ? 'border-[#1E6BFF] bg-[#EFF6FF]/80 dark:bg-blue-950/50 huddle-float-subtle'
                           : subtleSurface
                       }`}
                     >
-                      <div className="text-xs font-extrabold text-[#4F46E5]">
+                      <div className="text-xs font-extrabold text-[#1E6BFF]">
                         {fix.label}
                       </div>
                       <div className={`text-[11px] mt-0.5 ${mutedText}`}>
@@ -1685,7 +1684,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               className={`border rounded-2xl p-6 sm:p-8 shadow-2xs hl-grid grid-cols-1 lg:grid-cols-12 gap-6 items-center ${cardSurface}`}
             >
               <div className="lg:col-span-8 space-y-3">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
                   <Users className="w-3.5 h-3.5" />
                   <span>Social Network • Built for Open Career Conversations</span>
                 </div>
@@ -1717,7 +1716,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     key={pillar.who}
                     className={`p-3 rounded-xl border ${subtleSurface}`}
                   >
-                    <div className="text-xs font-extrabold text-[#4F46E5]">
+                    <div className="text-xs font-extrabold text-[#1E6BFF]">
                       {pillar.who}
                     </div>
                     <div className={`text-[11px] mt-0.5 leading-snug ${mutedText}`}>
@@ -1744,7 +1743,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       Try posting as a Job Seeker, Learner, or Recruiter
                     </p>
                   </div>
-                  <MessageCircle className="w-4 h-4 text-[#4F46E5]" />
+                  <MessageCircle className="w-4 h-4 text-[#1E6BFF]" />
                 </div>
 
                 {/* Role / Voice Selector */}
@@ -1760,8 +1759,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         onClick={() => setComposerPersona(roleOption)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                           composerPersona === roleOption
-                            ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
-                            : `${subtleSurface} hover:border-[#4F46E5]`
+                            ? 'bg-[#1E6BFF] text-white border-[#1E6BFF]'
+                            : `${subtleSurface} hover:border-[#1E6BFF]`
                         }`}
                       >
                         {roleOption}
@@ -1780,10 +1779,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     value={composerDraft}
                     onChange={(e) => setComposerDraft(e.target.value)}
                     placeholder="Share a learning milestone, hiring insight, or honest career opinion..."
-                    className={`w-full p-3.5 rounded-xl border text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#4F46E5] ${
+                    className={`w-full p-3.5 rounded-xl border text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#1E6BFF] ${
                       darkMode
                         ? 'bg-slate-800 border-slate-700 text-white'
-                        : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-900'
+                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-900'
                     }`}
                   />
                 </div>
@@ -1794,7 +1793,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   </span>
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Post to Feed</span>
@@ -1813,8 +1812,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         onClick={() => setCommunityPersonaFilter(filter)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                           communityPersonaFilter === filter
-                            ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
-                            : `${cardSurface} ${mutedText} hover:border-[#4F46E5]`
+                            ? 'bg-[#1E6BFF] text-white border-[#1E6BFF]'
+                            : `${cardSurface} ${mutedText} hover:border-[#1E6BFF]`
                         }`}
                       >
                         {filter === 'All' ? 'All Voices' : `${filter}s`}
@@ -1836,13 +1835,13 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         key={post.id}
                         className={`border rounded-2xl p-4 sm:p-5 transition-all space-y-2.5 ${cardSurface} ${
                           isSpotlit
-                            ? 'border-[#4F46E5] ring-2 ring-[#4F46E5]/15'
+                            ? 'border-[#1E6BFF] ring-2 ring-[#1E6BFF]/15'
                             : ''
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-xl bg-[#4F46E5] text-white font-bold text-xs flex items-center justify-center shrink-0">
+                            <div className="w-9 h-9 rounded-xl bg-[#1E6BFF] text-white font-bold text-xs flex items-center justify-center shrink-0">
                               {post.initials}
                             </div>
                             <div className="min-w-0">
@@ -1893,7 +1892,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
 
                           <a
  href="/register"
-                            className="text-[11px] font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                            className="text-[11px] font-bold text-[#1E6BFF] hover:underline cursor-pointer"
                           >
                             Connect &amp; message →
                           </a>
@@ -1915,7 +1914,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
           >
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="space-y-2 max-w-2xl">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
                   <Radar className="w-3.5 h-3.5" />
                   <span>Scan → Verified → Get Job Timeline</span>
                 </div>
@@ -1931,7 +1930,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <button
                   type="button"
                   onClick={triggerScanToJobSequence}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
                 >
                   <Radar className="w-3.5 h-3.5" />
                   <span>Run Scan → Job Flow</span>
@@ -1965,7 +1964,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   }`}
                 >
                   <div
-                    className="h-full bg-[#4F46E5] transition-all duration-500"
+                    className="h-full bg-[#1E6BFF] transition-all duration-500"
                     style={{
                       width: `${
                         (activeJourneyIdx / (SCAN_TO_JOB_MILESTONES.length - 1)) * 100
@@ -1993,22 +1992,22 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         aria-pressed={isSelected}
                         className={`group text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                           isSelected
-                            ? 'border-[#4F46E5] bg-[#EEF2FF]/70 dark:bg-indigo-950/50 ring-2 ring-[#4F46E5]/25 huddle-float-subtle'
+                            ? 'border-[#1E6BFF] bg-[#EFF6FF]/70 dark:bg-blue-950/50 ring-2 ring-[#1E6BFF]/25 huddle-float-subtle'
                             : isCompleted
                             ? `${subtleSurface} border-emerald-500/40`
-                            : `${subtleSurface} hover:border-[#4F46E5]/60`
+                            : `${subtleSurface} hover:border-[#1E6BFF]/60`
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
                             className={`w-11 h-11 rounded-xl flex items-center justify-center transition-colors ${
                               isSelected
-                                ? 'bg-[#4F46E5] text-white shadow-xs'
+                                ? 'bg-[#1E6BFF] text-white shadow-xs'
                                 : isCompleted
                                 ? 'bg-emerald-600 text-white'
                                 : darkMode
-                                ? 'bg-slate-900 text-indigo-300 border border-slate-700'
-                                : 'bg-white text-[#4F46E5] border border-[#E5E7EB]'
+                                ? 'bg-slate-900 text-blue-300 border border-slate-700'
+                                : 'bg-white text-[#1E6BFF] border border-[#E2E8F0]'
                             }`}
                           >
                             <NodeIcon className="w-5 h-5" />
@@ -2018,14 +2017,14 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                               idx === SCAN_TO_JOB_MILESTONES.length - 1 && isSelected
                                 ? 'text-white'
                                 : isSelected
-                                ? 'bg-[#4F46E5] text-white'
+                                ? 'bg-[#1E6BFF] text-white'
                                 : darkMode
                                 ? 'bg-slate-900 text-slate-300'
-                                : 'bg-white text-slate-600 border border-[#E5E7EB]'
+                                : 'bg-white text-slate-600 border border-[#E2E8F0]'
                             }`}
                             style={
                               idx === SCAN_TO_JOB_MILESTONES.length - 1 && isSelected
-                                ? { backgroundColor: '#0CA30C' }
+                                ? { backgroundColor: '#00A383' }
                                 : undefined
                             }
                           >
@@ -2054,18 +2053,18 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <div className="lg:col-span-8 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#4F46E5] text-white text-[11px] font-bold">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#1E6BFF] text-white text-[11px] font-bold">
                         {activeMilestone.stage}: {activeMilestone.title}
                       </span>
                       <span
                         className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white"
-                        style={{ backgroundColor: '#0CA30C' }}
+                        style={{ backgroundColor: '#00A383' }}
                       >
                         <Check className="w-3 h-3" />
                         {activeMilestone.verifiedArtifact}
                       </span>
                     </div>
-                    <span className="text-xs font-bold text-[#4F46E5]">
+                    <span className="text-xs font-bold text-[#1E6BFF]">
                       Profile Readiness: {activeMilestone.readiness}%
                       {activeMilestone.readiness >= 70 ? ' (70% Gate Met)' : ''}
                     </span>
@@ -2077,7 +2076,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       className={`p-3.5 rounded-xl border space-y-1 ${
                         darkMode
                           ? 'bg-slate-900 border-slate-700'
-                          : 'bg-white border-[#E5E7EB]'
+                          : 'bg-white border-[#E2E8F0]'
                       }`}
                     >
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">
@@ -2092,10 +2091,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       className={`p-3.5 rounded-xl border space-y-1 ${
                         darkMode
                           ? 'bg-slate-900 border-slate-700'
-                          : 'bg-white border-[#E5E7EB]'
+                          : 'bg-white border-[#E2E8F0]'
                       }`}
                     >
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#4F46E5]">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#1E6BFF]">
                         Recruiter Problem
                       </div>
                       <p className="text-xs leading-relaxed">
@@ -2106,11 +2105,11 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
 
                   {/* How Huddle Connects Both Sides */}
                   <div
-                    className={`p-3.5 rounded-xl border border-[#4F46E5]/40 flex items-start gap-2.5 ${
-                      darkMode ? 'bg-indigo-950/40' : 'bg-[#EEF2FF]/75'
+                    className={`p-3.5 rounded-xl border border-[#1E6BFF]/40 flex items-start gap-2.5 ${
+                      darkMode ? 'bg-blue-950/40' : 'bg-[#EFF6FF]/75'
                     }`}
                   >
-                    <Layers className="w-4 h-4 text-[#4F46E5] shrink-0 mt-0.5" />
+                    <Layers className="w-4 h-4 text-[#1E6BFF] shrink-0 mt-0.5" />
                     <p className="text-xs sm:text-sm font-semibold leading-relaxed">
                       {activeMilestone.huddleBridge}
                     </p>
@@ -2122,7 +2121,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   className={`lg:col-span-4 p-4 rounded-2xl border flex flex-col items-center text-center gap-3 ${
                     darkMode
                       ? 'bg-slate-900 border-slate-700'
-                      : 'bg-white border-[#E5E7EB]'
+                      : 'bg-white border-[#E2E8F0]'
                   }`}
                 >
                   <AtsScoreRing
@@ -2147,7 +2146,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     <a
  href={pathForRoute('job-seekers')}
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
-                      className="px-3 py-1.5 rounded-xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-[11px] font-bold cursor-pointer"
+                      className="px-3 py-1.5 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-[11px] font-bold cursor-pointer"
                     >
                       Job Seeker Flow
                     </a>
@@ -2172,16 +2171,16 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             className={`border-y py-16 space-y-14 ${
               darkMode
                 ? 'border-slate-800 bg-slate-900/40'
-                : 'border-[#E5E7EB] bg-white'
+                : 'border-[#E2E8F0] bg-white'
             }`}
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
               {/* Track Switcher Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                <div className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                   Two-Sided Problem → Live Connection Workflows
                 </div>
-                <div className="flex items-center gap-1.5 p-1 rounded-xl border border-[#E5E7EB] dark:border-slate-700 bg-[#F8F9FB] dark:bg-slate-900">
+                <div className="flex items-center gap-1.5 p-1 rounded-xl border border-[#E2E8F0] dark:border-slate-700 bg-[#F8FAFC] dark:bg-slate-900">
                   {[
                     { id: 'both', label: 'Both Tracks (01–04)' },
                     { id: 'seekers', label: 'Job Seekers Only' },
@@ -2193,7 +2192,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       onClick={() => setActiveWorkflowTrack(trk.id)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                         activeWorkflowTrack === trk.id
-                          ? 'bg-[#4F46E5] text-white'
+                          ? 'bg-[#1E6BFF] text-white'
                           : `${mutedText}`
                       }`}
                     >
@@ -2208,7 +2207,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                         For Job Seekers
                       </span>
                       <h2 className="text-2xl font-extrabold tracking-tight mt-1">
@@ -2218,7 +2217,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     <a
  href={pathForRoute('job-seekers')}
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
-                      className="text-xs font-bold text-[#4F46E5] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-bold text-[#1E6BFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>Explore all job seeker tools</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -2235,7 +2234,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           onMouseEnter={() => setHighlightedStepNum(idx + 1)}
                           className={`border rounded-2xl p-5 space-y-3 transition-all ${cardSurface} ${
                             isStepActive
-                              ? 'border-[#4F46E5] ring-2 ring-[#4F46E5]/15 huddle-float-subtle'
+                              ? 'border-[#1E6BFF] ring-2 ring-[#1E6BFF]/15 huddle-float-subtle'
                               : ''
                           }`}
                         >
@@ -2243,8 +2242,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             <div
                               className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
                                 isStepActive
-                                  ? 'bg-[#4F46E5] text-white'
-                                  : 'bg-[#EEF2FF] text-[#4F46E5]'
+                                  ? 'bg-[#1E6BFF] text-white'
+                                  : 'bg-[#EFF6FF] text-[#1E6BFF]'
                               }`}
                             >
                               <IconComp className="w-5 h-5" />
@@ -2252,7 +2251,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             <span
                               className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
                                 isStepActive
-                                  ? 'bg-[#EEF2FF] text-[#4F46E5]'
+                                  ? 'bg-[#EFF6FF] text-[#1E6BFF]'
                                   : 'text-slate-400'
                               }`}
                             >
@@ -2282,7 +2281,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                         For Recruiters &amp; Companies
                       </span>
                       <h2 className="text-2xl font-extrabold tracking-tight mt-1">
@@ -2292,7 +2291,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     <a
  href={pathForRoute('recruiters')}
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
-                      className="text-xs font-bold text-[#4F46E5] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-bold text-[#1E6BFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <span>Explore recruiter console &amp; video calls</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -2309,7 +2308,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           onMouseEnter={() => setHighlightedStepNum(idx + 1)}
                           className={`border rounded-2xl p-5 space-y-3 transition-all ${cardSurface} ${
                             isStepActive
-                              ? 'border-[#4F46E5] ring-2 ring-[#4F46E5]/15 huddle-float-subtle'
+                              ? 'border-[#1E6BFF] ring-2 ring-[#1E6BFF]/15 huddle-float-subtle'
                               : ''
                           }`}
                         >
@@ -2317,8 +2316,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             <div
                               className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
                                 isStepActive
-                                  ? 'bg-[#4F46E5] text-white'
-                                  : 'bg-[#EEF2FF] text-[#4F46E5]'
+                                  ? 'bg-[#1E6BFF] text-white'
+                                  : 'bg-[#EFF6FF] text-[#1E6BFF]'
                               }`}
                             >
                               <IconComp className="w-5 h-5" />
@@ -2326,7 +2325,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             <span
                               className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
                                 isStepActive
-                                  ? 'bg-[#EEF2FF] text-[#4F46E5]'
+                                  ? 'bg-[#EFF6FF] text-[#1E6BFF]'
                                   : 'text-slate-400'
                               }`}
                             >
@@ -2352,7 +2351,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
               <div className="space-y-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                   AI CV Builder (Chat)
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -2360,7 +2359,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 </h2>
                 <p className={`text-sm max-w-2xl ${mutedText}`}>
                   Answer 3 simple questions or tap suggestion chips. Missing numbers stay as clear placeholders like{' '}
-                  <code className="text-[#4F46E5] font-bold">[X calls/day]</code>{' '}
+                  <code className="text-[#1E6BFF] font-bold">[X calls/day]</code>{' '}
                   for you to fill in, Huddle never invents facts.
                 </p>
               </div>
@@ -2374,8 +2373,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     onClick={() => handleSelectBuilderProfile(prof.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       selectedBuilderKey === prof.id
-                        ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
-                        : `${cardSurface} ${mutedText} hover:border-[#4F46E5]`
+                        ? 'bg-[#1E6BFF] text-white border-[#1E6BFF]'
+                        : `${cardSurface} ${mutedText} hover:border-[#1E6BFF]`
                     }`}
                   >
                     {prof.label}
@@ -2392,17 +2391,17 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <div className="space-y-3.5">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200/60 dark:border-slate-800">
                     <div className="flex items-center gap-2">
-                      <Bot className="w-4 h-4 text-[#4F46E5]" />
+                      <Bot className="w-4 h-4 text-[#1E6BFF]" />
                       <span className="text-xs font-bold">Huddle AI CV Chat</span>
                     </div>
-                    <span className="text-[11px] font-semibold text-[#4F46E5]">
+                    <span className="text-[11px] font-semibold text-[#1E6BFF]">
                       Tap chips below
                     </span>
                   </div>
 
                   {/* User Selection Bubble */}
                   <div className="flex justify-end">
-                    <div className="px-3.5 py-2 rounded-2xl rounded-br-sm bg-[#4F46E5] text-white text-xs font-semibold">
+                    <div className="px-3.5 py-2 rounded-2xl rounded-br-sm bg-[#1E6BFF] text-white text-xs font-semibold">
                       I&apos;m applying for: {activeBuilder.label}
                     </div>
                   </div>
@@ -2427,8 +2426,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             onClick={() => toggleBuilderChip(chip)}
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                               active
-                                ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
-                                : `${subtleSurface} hover:border-[#4F46E5]`
+                                ? 'bg-[#1E6BFF] text-white border-[#1E6BFF]'
+                                : `${subtleSurface} hover:border-[#1E6BFF]`
                             }`}
                           >
                             {active ? (
@@ -2446,7 +2445,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
 
                 <a
  href="/register"
-                  className="block w-full text-center py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs font-bold transition-colors cursor-pointer"
+                  className="block w-full text-center py-2.5 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs font-bold transition-colors cursor-pointer"
                 >
                   Build my CV free
                 </a>
@@ -2457,11 +2456,11 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-slate-800">
                   <div>
                     <h3 className="text-base font-extrabold">{activeBuilder.name}</h3>
-                    <p className="text-xs font-bold text-[#4F46E5]">
+                    <p className="text-xs font-bold text-[#1E6BFF]">
                       {activeBuilder.role}
                     </p>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#EEF2FF] text-[#4F46E5] text-[11px] font-bold">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#1E6BFF] text-[11px] font-bold">
                     Live ATS preview
                   </span>
                 </div>
@@ -2488,7 +2487,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         >
                           <CheckCircle2
                             className="w-4 h-4 shrink-0 mt-0.5"
-                            style={{ color: '#0CA30C' }}
+                            style={{ color: '#00A383' }}
                           />
                           <span>{activeBuilder.bullets[chip]}</span>
                         </li>
@@ -2511,13 +2510,13 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             className={`border-y py-16 ${
               darkMode
                 ? 'border-slate-800 bg-slate-900/40'
-                : 'border-[#E5E7EB] bg-white'
+                : 'border-[#E2E8F0] bg-white'
             }`}
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="hl-grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div className="lg:col-span-5 space-y-4">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                     Live ATS Score (0–100)
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -2529,7 +2528,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <button
                     type="button"
                     onClick={handleResetAtsDemo}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E6BFF] hover:underline cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Reset keyword demo</span>
@@ -2555,7 +2554,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             {liveAtsScore >= 80 ? (
                               <span
                                 className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold text-white"
-                                style={{ backgroundColor: '#0CA30C' }}
+                                style={{ backgroundColor: '#00A383' }}
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 Ready to apply
@@ -2581,14 +2580,14 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                             key={kw}
                             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 border border-emerald-200 text-emerald-800"
                           >
-                            <Check className="w-3.5 h-3.5 text-[#0CA30C]" />
+                            <Check className="w-3.5 h-3.5 text-[#00A383]" />
                             <span>{kw}</span>
                           </span>
                         ))}
                       </div>
                     </div>
 
-                    {/* Missing Keywords (Dashed Chips — Tap to Add) */}
+                    {/* Missing Keywords (Dashed Chips, Tap to Add) */}
                     <div className="space-y-2">
                       <div className="text-xs font-bold">
                         Missing: tap to add
@@ -2602,8 +2601,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                               onClick={() => handleAddMissingKeyword(kwObj)}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-dashed transition-all cursor-pointer ${
                                 darkMode
-                                  ? 'border-indigo-400 text-indigo-300 hover:bg-indigo-950/60'
-                                  : 'border-[#4F46E5] text-[#4F46E5] hover:bg-[#EEF2FF]'
+                                  ? 'border-blue-400 text-blue-300 hover:bg-blue-950/60'
+                                  : 'border-[#1E6BFF] text-[#1E6BFF] hover:bg-[#EFF6FF]'
                               }`}
                             >
                               <Plus className="w-3.5 h-3.5" />
@@ -2612,7 +2611,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs font-semibold text-[#0CA30C]">
+                        <p className="text-xs font-semibold text-[#00A383]">
                           All target keywords added! Your CV is ready to send.
                         </p>
                       )}
@@ -2628,7 +2627,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
              ------------------------------------------------------------------ */}
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                 Permanent Public CV Link
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -2649,21 +2648,21 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   </div>
                   <div className="hl-grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                     <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                      <span className="font-extrabold text-[#4F46E5]">A.</span>{' '}
+                      <span className="font-extrabold text-[#1E6BFF]">A.</span>{' '}
                       <span className="font-bold">Upload existing CV:</span>{' '}
                       <span className={mutedText}>
                         Huddle reads it and fills everything automatically.
                       </span>
                     </div>
                     <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                      <span className="font-extrabold text-[#4F46E5]">B.</span>{' '}
+                      <span className="font-extrabold text-[#1E6BFF]">B.</span>{' '}
                       <span className="font-bold">Chat with AI CV Builder:</span>{' '}
                       <span className={mutedText}>
                         Answer 3 questions or tap suggestions.
                       </span>
                     </div>
                     <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                      <span className="font-extrabold text-[#4F46E5]">C.</span>{' '}
+                      <span className="font-extrabold text-[#1E6BFF]">C.</span>{' '}
                       <span className="font-bold">Start from a template:</span>{' '}
                       <span className={mutedText}>
                         Pick 1 of 10 templates and type your details.
@@ -2675,13 +2674,13 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 {/* Numbered Steps 1 to 4 */}
                 <ol className="space-y-2.5 text-xs sm:text-sm">
                   <li className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-[#EFF6FF] text-[#1E6BFF] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       1
                     </span>
                     <span>Pick one of 10 templates and check the live preview.</span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-[#EFF6FF] text-[#1E6BFF] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       2
                     </span>
                     <span>
@@ -2689,7 +2688,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-[#EFF6FF] text-[#1E6BFF] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       3
                     </span>
                     <span>
@@ -2698,7 +2697,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <span className="w-5 h-5 rounded-full bg-[#EEF2FF] text-[#4F46E5] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    <span className="w-5 h-5 rounded-full bg-[#EFF6FF] text-[#1E6BFF] font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                       4
                     </span>
                     <span>
@@ -2727,16 +2726,16 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       className={`px-3 py-1.5 rounded-xl border text-xs font-mono ${
                         darkMode
                           ? 'bg-slate-900 border-slate-700 text-white'
-                          : 'bg-white border-[#E5E7EB] text-slate-900'
+                          : 'bg-white border-[#E2E8F0] text-slate-900'
                       }`}
                     />
                   </div>
 
                   {/* Generated Link + One-Click Copy */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#C7D2FE] dark:border-slate-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-white dark:bg-slate-900 border border-[#BFD6FF] dark:border-slate-700">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Link2 className="w-4 h-4 text-[#4F46E5] shrink-0" />
-                      <span className="text-xs font-mono font-bold text-[#4F46E5] truncate">
+                      <Link2 className="w-4 h-4 text-[#1E6BFF] shrink-0" />
+                      <span className="text-xs font-mono font-bold text-[#1E6BFF] truncate">
                         {isPublicPublished ? publicShareUrl : 'Link turned off'}
                       </span>
                     </div>
@@ -2745,7 +2744,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       type="button"
                       disabled={!isPublicPublished}
                       onClick={handleCopyPublicUrl}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#4F46E5] hover:bg-[#5B46E8] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1E6BFF] hover:bg-[#1557D6] disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>{copiedPublicUrl ? 'Copied!' : 'Copy link'}</span>
@@ -2761,7 +2760,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           setIsPublicPublished(true);
                           setHasUnpublishedEdit(false);
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white text-xs font-bold cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-[#1E6BFF] text-white text-xs font-bold cursor-pointer"
                       >
                         Publish my CV
                       </button>
@@ -2770,7 +2769,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         <button
                           type="button"
                           onClick={() => setHasUnpublishedEdit(false)}
-                          className="px-3 py-1.5 rounded-xl bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold cursor-pointer"
                         >
                           {hasUnpublishedEdit
                             ? 'Update public CV'
@@ -2810,7 +2809,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   </div>
                   <p className="text-xs leading-relaxed">
                     Hi! Here is my latest CV link (no file attachment needed, PDF download is right on the page):{' '}
-                    <span className="font-mono font-bold underline text-[#4F46E5]">
+                    <span className="font-mono font-bold underline text-[#1E6BFF]">
                       https://{publicShareUrl}
                     </span>
                   </p>
@@ -2832,14 +2831,14 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         <div className="text-sm font-extrabold">
                           Harish Kumar Verma
                         </div>
-                        <div className="text-xs font-semibold text-[#4F46E5]">
+                        <div className="text-xs font-semibold text-[#1E6BFF]">
                           UI / Front-End Developer &amp; Module Lead
                         </div>
                         <p className={`text-[11px] leading-relaxed ${mutedText}`}>
                           Bengaluru, India • Angular, React, TypeScript, Micro-Frontends
                         </p>
                         <div className="pt-2">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#4F46E5] text-white text-[11px] font-bold">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1E6BFF] text-white text-[11px] font-bold">
                             <Download className="w-3.5 h-3.5" />
                             <span>Download PDF</span>
                           </span>
@@ -2867,12 +2866,12 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             className={`border-y py-16 ${
               darkMode
                 ? 'border-slate-800 bg-slate-900/40'
-                : 'border-[#E5E7EB] bg-white'
+                : 'border-[#E2E8F0] bg-white'
             }`}
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
               <div className="max-w-2xl space-y-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                   Every Industry &amp; Career Stage
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -2896,8 +2895,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           key={kw}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
                             darkMode
-                              ? 'bg-slate-800 border-slate-700 text-indigo-300'
-                              : 'bg-[#EEF2FF] border-[#C7D2FE] text-[#4F46E5]'
+                              ? 'bg-slate-800 border-slate-700 text-blue-300'
+                              : 'bg-[#EFF6FF] border-[#BFD6FF] text-[#1E6BFF]'
                           }`}
                         >
                           {kw}
@@ -2917,7 +2916,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="hl-grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
               {/* Honest AI Card (6 Cols) */}
               <div className={`lg:col-span-6 border rounded-2xl p-6 space-y-4 ${cardSurface}`}>
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Honest AI</span>
                 </div>
@@ -2926,11 +2925,11 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 </h2>
                 <p className={`text-sm leading-relaxed ${mutedText}`}>
                   Huddle never invents employers, dates, degrees, or fake numbers. When a metric is missing, it inserts clear placeholders like{' '}
-                  <code className="font-bold text-[#4F46E5]">[X calls/day]</code>{' '}
-                  or <code className="font-bold text-[#4F46E5]">[X%]</code> so you stay in control and approve every line.
+                  <code className="font-bold text-[#1E6BFF]">[X calls/day]</code>{' '}
+                  or <code className="font-bold text-[#1E6BFF]">[X%]</code> so you stay in control and approve every line.
                 </p>
                 <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center gap-2 text-xs">
-                  <Globe className="w-4 h-4 text-[#4F46E5]" />
+                  <Globe className="w-4 h-4 text-[#1E6BFF]" />
                   <span className="font-bold">7 languages &amp; local currency:</span>
                   <span className={mutedText}>{SUPPORTED_LANGUAGES.join(' · ')}</span>
                 </div>
@@ -2939,32 +2938,32 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               {/* Expert CV Review (Preview) Card (6 Cols) */}
               <div className={`lg:col-span-6 border rounded-2xl p-6 space-y-4 ${cardSurface}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-[#4F46E5] text-xs font-bold">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] border border-[#BFD6FF] text-[#1E6BFF] text-xs font-bold">
                     <CalendarIcon className="w-3.5 h-3.5" />
                     <span>Expert CV review</span>
                   </span>
-                  <span className="text-xs font-bold text-[#4F46E5]">30 minutes</span>
+                  <span className="text-xs font-bold text-amber-600">Coming soon</span>
                 </div>
 
                 <h3 className="text-xl font-extrabold tracking-tight">
-                  Structured 30-minute session with a career specialist
+                  A 30-minute session with a career specialist (coming soon)
                 </h3>
 
                 <div className="hl-grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                    <span className="font-bold text-[#4F46E5]">00–05 min:</span>{' '}
+                    <span className="font-bold text-[#1E6BFF]">00–05 min:</span>{' '}
                     Role alignment
                   </div>
                   <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                    <span className="font-bold text-[#4F46E5]">05–20 min:</span>{' '}
+                    <span className="font-bold text-[#1E6BFF]">05–20 min:</span>{' '}
                     Live bullet crafting
                   </div>
                   <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                    <span className="font-bold text-[#4F46E5]">20–27 min:</span>{' '}
+                    <span className="font-bold text-[#1E6BFF]">20–27 min:</span>{' '}
                     ATS polish
                   </div>
                   <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                    <span className="font-bold text-[#4F46E5]">27–30 min:</span>{' '}
+                    <span className="font-bold text-[#1E6BFF]">27–30 min:</span>{' '}
                     Action plan
                   </div>
                 </div>
@@ -2974,23 +2973,23 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               <div className={`lg:col-span-12 border rounded-2xl p-6 ${cardSurface}`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-2">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] border border-[#C7D2FE] text-[#4F46E5] text-xs font-bold">
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] border border-[#BFD6FF] text-[#1E6BFF] text-xs font-bold">
                       <MicIcon className="w-3.5 h-3.5" />
-                      <span>New · Mock Interview</span>
+                      <span>Coming soon · Mock Interview</span>
                     </div>
                     <h3 className="text-xl font-extrabold tracking-tight">
                       Practise a 1:1 mock interview, then walk in ready.
                     </h3>
                     <p className={`text-sm leading-relaxed ${mutedText}`}>
-                      Book a focused 30-minute mock interview with a specialist — behavioral, technical, system design or HR screen — with your CV attached so every question is tailored to you, plus instant feedback.
+                      We’re bringing on interviewers who hire for your role: behavioural, technical, system design or HR rounds, with your CV attached and written feedback. Join the waitlist in your Resume studio and we’ll email you when it opens.
                     </p>
                   </div>
                   <a
                     href={pathForRoute('job-seekers')}
                     onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
-                    className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-sm font-bold cursor-pointer"
+                    className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-sm font-bold cursor-pointer"
                   >
-                    <span>Try a mock interview</span>
+                    <span>Join the waitlist</span>
                     <ArrowRight className="w-4 h-4" />
                   </a>
                 </div>
@@ -3007,7 +3006,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
           >
             <div className={`border rounded-2xl p-6 sm:p-10 shadow-xs space-y-6 ${cardSurface}`}>
               <div className="space-y-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
                   Get started
                 </span>
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
@@ -3034,10 +3033,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           setSignupForm({ ...signupForm, name: e.target.value })
                         }
                         placeholder="Your full name"
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#4F46E5] ${
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#1E6BFF] ${
                           darkMode
                             ? 'bg-slate-800 border-slate-700 text-white'
-                            : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-900'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-900'
                         }`}
                       />
                     </div>
@@ -3055,10 +3054,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           setSignupForm({ ...signupForm, email: e.target.value })
                         }
                         placeholder="you@example.com"
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#4F46E5] ${
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#1E6BFF] ${
                           darkMode
                             ? 'bg-slate-800 border-slate-700 text-white'
-                            : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-900'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-900'
                         }`}
                       />
                     </div>
@@ -3073,10 +3072,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         onChange={(e) =>
                           setSignupForm({ ...signupForm, roleType: e.target.value })
                         }
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#4F46E5] ${
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#1E6BFF] ${
                           darkMode
                             ? 'bg-slate-800 border-slate-700 text-white'
-                            : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-900'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-900'
                         }`}
                       >
                         <option value="Job seeker">Job seeker</option>
@@ -3095,10 +3094,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         onChange={(e) =>
                           setSignupForm({ ...signupForm, industry: e.target.value })
                         }
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#4F46E5] ${
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#1E6BFF] ${
                           darkMode
                             ? 'bg-slate-800 border-slate-700 text-white'
-                            : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-900'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-900'
                         }`}
                       >
                         <option value="IT & Software">IT &amp; Software</option>
@@ -3121,10 +3120,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           setSignupForm({ ...signupForm, city: e.target.value })
                         }
                         placeholder="e.g. Bengaluru, Mumbai, Delhi, Remote"
-                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#4F46E5] ${
+                        className={`w-full px-3.5 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-2 focus:ring-[#1E6BFF] ${
                           darkMode
                             ? 'bg-slate-800 border-slate-700 text-white'
-                            : 'bg-[#F8F9FB] border-[#E5E7EB] text-slate-900'
+                            : 'bg-[#F8FAFC] border-[#E2E8F0] text-slate-900'
                         }`}
                       />
                     </div>
@@ -3133,7 +3132,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                     <button
                       type="submit"
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs sm:text-sm font-bold shadow-2xs transition-colors cursor-pointer"
                     >
                       <span>Continue to create account</span>
                       <ArrowRight className="w-4 h-4" />
@@ -3156,12 +3155,12 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             className={`border-t py-16 ${
               darkMode
                 ? 'border-slate-800 bg-slate-900/40'
-                : 'border-[#E5E7EB] bg-white'
+                : 'border-[#E2E8F0] bg-white'
             }`}
           >
             <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
               <div className="space-y-1">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#4F46E5]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
                   FAQ
                 </span>
                 <h2 className="text-2xl font-extrabold tracking-tight">
@@ -3210,7 +3209,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
       {activeRoute === 'job-seekers' && (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
           <div className={`border rounded-2xl p-6 sm:p-10 space-y-5 ${cardSurface}`}>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
               For Job Seekers
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
@@ -3222,7 +3221,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="flex flex-wrap gap-3">
               <a
  href="/register"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs sm:text-sm font-bold cursor-pointer"
               >
                 <span>Build my CV free</span>
                 <ArrowRight className="w-4 h-4" />
@@ -3248,7 +3247,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   Edit any section with live preview, then download as a pixel-accurate ATS PDF or CSV.
                 </p>
               </div>
-              <span className="text-xs font-bold text-[#4F46E5]">
+              <span className="text-xs font-bold text-[#1E6BFF]">
                 Selected: {CV_TEMPLATES_10[selectedTemplateIdx]}
               </span>
             </div>
@@ -3261,8 +3260,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   onClick={() => setSelectedTemplateIdx(i)}
                   className={`p-3 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
                     selectedTemplateIdx === i
-                      ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
-                      : `${subtleSurface} hover:border-[#4F46E5]`
+                      ? 'bg-[#1E6BFF] text-white border-[#1E6BFF]'
+                      : `${subtleSurface} hover:border-[#1E6BFF]`
                   }`}
                 >
                   {tpl}
@@ -3280,7 +3279,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   key={st.num}
                   className={`border rounded-2xl p-5 space-y-3 ${cardSurface}`}
                 >
-                  <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-[#EFF6FF] text-[#1E6BFF] flex items-center justify-center">
                     <IconComp className="w-5 h-5" />
                   </div>
                   <h3 className="text-sm font-bold">{st.title}</h3>
@@ -3298,7 +3297,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
       {activeRoute === 'recruiters' && (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
           <div className={`border rounded-2xl p-6 sm:p-10 space-y-5 ${cardSurface}`}>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
               For Recruiters &amp; Companies
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
@@ -3310,7 +3309,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="flex flex-wrap gap-3">
               <a
  href="/register?role=recruiter"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs sm:text-sm font-bold cursor-pointer"
               >
                 <span>Start hiring</span>
                 <ArrowRight className="w-4 h-4" />
@@ -3333,7 +3332,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <h2 className="text-base font-extrabold">
                   Interactive Recruiter Console Funnel
                 </h2>
-                <span className="text-xs font-semibold text-[#4F46E5]">
+                <span className="text-xs font-semibold text-[#1E6BFF]">
                   Bulk JSON import ready
                 </span>
               </div>
@@ -3355,7 +3354,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   </div>
                 </div>
                 <div className={`p-3 rounded-xl border ${subtleSurface}`}>
-                  <div className="text-lg font-extrabold text-[#0CA30C]">
+                  <div className="text-lg font-extrabold text-[#00A383]">
                     {
                       recruiterApplicants.filter((c) => c.status === 'Shortlisted')
                         .length
@@ -3388,10 +3387,10 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-extrabold">{cand.name}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-[10px] font-bold">
                           ATS {cand.ats}/100
                         </span>
-                        <span className="text-[10px] font-bold text-[#0CA30C]">
+                        <span className="text-[10px] font-bold text-[#00A383]">
                           {cand.readiness}% profile
                         </span>
                       </div>
@@ -3407,7 +3406,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                         className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
                           cand.status === 'Shortlisted'
                             ? 'bg-emerald-600 text-white'
-                            : 'bg-white dark:bg-slate-900 border border-[#E5E7EB] dark:border-slate-700'
+                            : 'bg-white dark:bg-slate-900 border border-[#E2E8F0] dark:border-slate-700'
                         }`}
                       >
                         {cand.status === 'Shortlisted' ? 'Shortlisted' : 'Shortlist'}
@@ -3416,7 +3415,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       <button
                         type="button"
                         onClick={() => setActiveCallCandidate(cand)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-[11px] font-bold cursor-pointer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-[11px] font-bold cursor-pointer"
                       >
                         <Video className="w-3.5 h-3.5" />
                         <span>Video call</span>
@@ -3430,7 +3429,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             {/* Right 5 Cols: "Talk to candidates in one click" In-Browser Video Tile */}
             <div className="lg:col-span-5 bg-slate-950 text-white rounded-2xl p-6 space-y-4 border border-slate-800">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-indigo-300">
+                <span className="text-xs font-extrabold text-blue-300">
                   Talk to candidates in one click
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold">
@@ -3493,7 +3492,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
       {activeRoute === 'public-cv-link' && (
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
           <div className={`border rounded-2xl p-6 sm:p-10 space-y-5 ${cardSurface}`}>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EEF2FF] text-[#4F46E5] text-xs font-bold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
               Permanent Public CV Link
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
@@ -3505,7 +3504,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="flex flex-wrap gap-3">
               <a
  href="/register"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#4F46E5] hover:bg-[#5B46E8] text-white text-xs sm:text-sm font-bold cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-xs sm:text-sm font-bold cursor-pointer"
               >
                 <span>Create my public CV link</span>
                 <ArrowRight className="w-4 h-4" />
@@ -3517,25 +3516,25 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <h2 className="text-lg font-extrabold">Step-by-step setup &amp; privacy controls</h2>
             <div className="hl-grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
               <div className={`p-4 rounded-2xl border space-y-1.5 ${subtleSurface}`}>
-                <div className="font-extrabold text-[#4F46E5]">Step 1 • Pick a template</div>
+                <div className="font-extrabold text-[#1E6BFF]">Step 1 • Pick a template</div>
                 <p className={mutedText}>
                   Choose from 10 ATS-readable templates after uploading your CV, chatting with the AI CV Builder, or typing your details.
                 </p>
               </div>
               <div className={`p-4 rounded-2xl border space-y-1.5 ${subtleSurface}`}>
-                <div className="font-extrabold text-[#4F46E5]">Step 2 • Add your mobile number</div>
+                <div className="font-extrabold text-[#1E6BFF]">Step 2 • Add your mobile number</div>
                 <p className={mutedText}>
                   Your mobile number becomes your unique URL: huddle.app/919876543210. Each number belongs to one member only.
                 </p>
               </div>
               <div className={`p-4 rounded-2xl border space-y-1.5 ${subtleSurface}`}>
-                <div className="font-extrabold text-[#4F46E5]">Step 3 • Publish &amp; share</div>
+                <div className="font-extrabold text-[#1E6BFF]">Step 3 • Publish &amp; share</div>
                 <p className={mutedText}>
                   Click &ldquo;Public link&rdquo; → &ldquo;Publish my CV&rdquo;. Visitors view your CV and download a PDF with zero sign-in required.
                 </p>
               </div>
               <div className={`p-4 rounded-2xl border space-y-1.5 ${subtleSurface}`}>
-                <div className="font-extrabold text-[#4F46E5]">Step 4 • Stay in control</div>
+                <div className="font-extrabold text-[#1E6BFF]">Step 4 • Stay in control</div>
                 <p className={mutedText}>
                   Edits stay private until you press &ldquo;Update public CV&rdquo;. Turn off the link any time, and rest assured it is never indexed by Google.
                 </p>
@@ -3552,15 +3551,14 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
         className={`border-t py-12 ${
           darkMode
             ? 'border-slate-800 bg-slate-950 text-slate-400'
-            : 'border-[#E5E7EB] bg-[#F8F9FB] text-slate-600'
+            : 'border-[#E2E8F0] bg-[#F8FAFC] text-slate-600'
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           <div className="hl-grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-6 text-xs">
             <div className="col-span-2 sm:col-span-3 lg:col-span-2 space-y-2">
               <div className={`hl-brandmark hl-brandmark--small ${darkMode ? 'text-white' : 'text-slate-900'}`}>
-                <Aperture open={0.42} className="mark" />
-                <span>Huddle</span>
+                <HuddleLogo />
               </div>
               <p className="leading-relaxed max-w-xs">
                 Upload once. Get matched. Talk face to face.
@@ -3574,7 +3572,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('home') + '#community-network'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'community-network'); }}
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Community &amp; Feed
                   </a>
@@ -3583,7 +3581,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('home') + '#how-it-works'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'how-it-works'); }}
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     How it works
                   </a>
@@ -3592,7 +3590,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('public-cv-link')}
  onClick={(e) => { e.preventDefault(); navigateTo('public-cv-link'); }}
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Public CV link
                   </a>
@@ -3601,7 +3599,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('home') + '#faq'}
  onClick={(e) => { e.preventDefault(); navigateTo('home', 'faq'); }}
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     FAQ
                   </a>
@@ -3618,7 +3616,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('job-seekers')}
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     AI CV Builder &amp; ATS
                   </a>
@@ -3626,7 +3624,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <li>
                   <a
  href="/register"
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Build my CV free
                   </a>
@@ -3643,7 +3641,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <a
  href={pathForRoute('recruiters')}
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Recruiter Console
                   </a>
@@ -3651,7 +3649,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <li>
                   <a
  href="/register?role=recruiter"
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Start hiring
                   </a>
@@ -3667,15 +3665,23 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <li>
                   <a
  href="/privacy"
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Privacy
                   </a>
                 </li>
                 <li>
                   <a
+                    href="/terms"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
+                  >
+                    Terms
+                  </a>
+                </li>
+                <li>
+                  <a
  href="/about"
-                    className="hover:text-[#4F46E5] cursor-pointer"
+                    className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     About Huddle
                   </a>
@@ -3683,7 +3689,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <li>
                   <a
                     href={APP_URL}
-                    className="font-bold text-[#4F46E5] hover:underline inline-flex items-center gap-1"
+                    className="font-bold text-[#1E6BFF] hover:underline inline-flex items-center gap-1"
                   >
                     <span>Sign in</span>
                     <ArrowUpRight className="w-3 h-3" />
@@ -3699,7 +3705,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               App sign-in:{' '}
               <a
                 href={APP_URL}
-                className="font-semibold text-[#4F46E5] hover:underline"
+                className="font-semibold text-[#1E6BFF] hover:underline"
               >
                 Sign in to Huddle
               </a>

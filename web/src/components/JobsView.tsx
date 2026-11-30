@@ -13,6 +13,7 @@ import {
   type JobFilters,
   type JobType,
 } from '@vca/shared';
+import { STATUS_LABEL } from '../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -33,7 +34,7 @@ const JOB_TYPES: JobType[] = ['full-time', 'part-time', 'contract', 'internship'
 const typeLabel = (t: TFunction, v: JobType) => ({ 'full-time': t('jobs.type.fullTime'), 'part-time': t('jobs.type.partTime'), contract: t('jobs.type.contract'), internship: t('jobs.type.internship') })[v];
 const EXPERIENCES: JobExperience[] = ['entry', 'mid', 'senior', 'lead'];
 const expLabel = (t: TFunction, v: JobExperience) => t(`jobs.exp.${v}`);
-const STATUS_LABEL: Record<string, string> = { applied: 'Applied', shortlisted: 'Shortlisted', rejected: 'Not selected' };
+
 
 type Money = (amount: number, from: string) => string;
 /** Salary range in the viewer's chosen currency (converted from the job's own currency). */
@@ -106,8 +107,8 @@ function sortJobs(jobs: Job[], sort: JobSort): Job[] {
 }
 
 /* ─── job card ─────────────────────────────────────────── */
-function JobCard({ job, onOpen, onView, onApply, scan = 'done', readiness }: {
-  job: Job; onOpen: () => void; onView: () => void; onApply: () => void; scan?: CardScan; readiness?: Readiness;
+function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readiness }: {
+  job: Job; onOpen: () => void; onView: () => void; onApply: () => void; onTailor?: () => void; scan?: CardScan; readiness?: Readiness;
 }) {
   const { t } = useTranslation();
   const { money } = useMoney();
@@ -149,6 +150,11 @@ function JobCard({ job, onOpen, onView, onApply, scan = 'done', readiness }: {
         {job.appliedByMe && <span className="jcard__applied">{t('jobs.applied')}</span>}
         {!job.appliedByMe && readiness && !readiness.ready && (
           <span className="jcard__lock" data-testid="apply-lock">🔒 {!readiness.hasCv ? t('scan.lockCv') : t('scan.lockProfile', { pct: readiness.completion })}</span>
+        )}
+        {onTailor && !job.appliedByMe && (
+          <button className="btn btn--ghost btn--small jcard__tailor" onClick={(e) => { e.stopPropagation(); onTailor(); }} title="Make a copy of your CV aimed at this job" data-testid="tailor-cv">
+            Tailor my CV
+          </button>
         )}
         <button
           className="btn btn--secondary btn--small jcard__view"
@@ -719,13 +725,15 @@ function MyApplications({ apps, openDetail }: { apps: JobApplication[] | null; o
 }
 
 /* ─── main view ────────────────────────────────────────── */
-export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProfile }: {
+export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProfile, openTailor }: {
   openUser: (id: string) => void;
   /** Job open in the URL (/jobs/:id), so a job can be shared by link. */
   jobId?: string;
   onJobChange: (id: string | null) => void;
   /** Opens the Resume page's expert CV review. */
   openCvExperts: () => void;
+  /** Open My CVs with a copy of the master CV tailored to this job. */
+  openTailor?: (jobId: string) => void;
   /** Opens Profile & Settings → Basics. */
   openProfile: () => void;
 }) {
@@ -1034,6 +1042,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                         onOpen={() => setDrawerJob(j)}
                         onView={() => openJob(j)}
                         onApply={() => guardedApply(j)}
+                        onTailor={openTailor ? () => openTailor(j.id) : undefined}
                       />
                     ))}
                   </div>

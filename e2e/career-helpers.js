@@ -23,7 +23,7 @@ function freshPhone() {
  */
 async function signUpAndSignIn(page, request, name, { viaForm = false } = {}) {
   const creds = freshMember(name);
-  const res = await request.post('/api/auth/register', { data: creds });
+  const res = await request.post('/api/auth/register', { data: { consent: true, ...creds } });
   expect(res.status()).toBe(201);
   const body = await res.json();
   await page.goto('/login');
@@ -61,6 +61,16 @@ async function studioNav(page, label) {
   if (vp) await page.mouse.move(Math.round(vp.width * 0.6), Math.round(vp.height * 0.6));
 }
 
+/** Load a demo CV into masterCV (from the Templates page's "Demo CV" menu), then open `then`. */
+const DEMO_LABEL = { tech: /Tech/, healthcare: /Healthcare/, civil: /Civil/, callcenter: /Call Center/, hr: /^HR/, finance: /Finance/ };
+async function loadDemo(page, id, then = '/career') {
+  await openStudio(page, '/career/cv');
+  await page.getByTestId('demo-menu').click();
+  await page.getByRole('menuitem', { name: DEMO_LABEL[id] }).click();
+  await expect(page.locator('.aa-msg--ok')).toContainText('Demo loaded');
+  if (then) await openStudio(page, then);
+}
+
 /** Live ATS score from the status bar. */
 async function statusAts(page) {
   return Number(await page.getByTestId('status-ats').locator('b').textContent());
@@ -84,4 +94,4 @@ function textCv({ name = 'Rahul Verma', phone = '+91 98111 22334' } = {}) {
   ].join('\n'), 'utf8');
 }
 
-module.exports = { freshMember, freshPhone, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv };
+module.exports = { freshMember, freshPhone, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo };

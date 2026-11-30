@@ -173,8 +173,15 @@ export interface CvDraft {
 }
 export interface CvChatMessage { role: 'user' | 'assistant'; text: string }
 /** A CV published at <app>/<number> (the CV's phone, digits only). */
-export interface PublishedCv { slug: string; template: string; updatedAt: string }
-export interface PublicCv { cv: CvDraft; template: string; updatedAt: string }
+/** Your published CV link: /cv/<handle> (handle null = an older /<mobile number> link). */
+export interface PublishedCv { slug: string; handle: string | null; template: string; showContact: boolean; hasDesign: boolean; updatedAt: string }
+/** What anyone sees at a public CV link. `resume` = a New CV design (rendered as designed). */
+export interface PublicCv { cv: CvDraft; template: string; resume?: unknown | null; showContact: boolean; updatedAt: string }
+export interface HandleCheck { handle: string; available: boolean; problem: string }
+export type WaitlistFeature = 'expert-review' | 'mock-interview';
+export interface WaitlistEntry { feature: WaitlistFeature; userId: string; name: string; email: string; at: string }
+/** New CV documents, letters and job tracker, synced to your account. */
+export interface CareerWorkspace { store: unknown | null; rev: number; updatedAt: string | null }
 /** The AI CV builder's master prompt, as the admin console edits it. */
 export interface CvPromptSettings {
   prompt: string; isDefault: boolean; updatedAt: string | null; updatedBy: string | null;
@@ -215,10 +222,12 @@ export interface Ad {
 
 export interface Notification {
   id: string;
-  kind: 'like' | 'comment' | 'call';
+  kind: 'like' | 'comment' | 'call' | 'application';
   actorId: string;
   actorName: string;
   postId: string | null;
+  /** For an 'application' notification: the job whose application moved. */
+  jobId?: string | null;
   /** For a 'call' notification: the room to join. */
   roomId?: string | null;
   text: string;
@@ -277,7 +286,10 @@ export function jobCategoryLabel(c: string | null | undefined): string {
 
 export type JobType = 'full-time' | 'part-time' | 'contract' | 'internship';
 export type JobExperience = 'entry' | 'mid' | 'senior' | 'lead';
-export type ApplicationStatus = 'applied' | 'shortlisted' | 'rejected';
+/** The hiring pipeline, in order; 'rejected' = not selected (at any stage). */
+export type ApplicationStatus = 'applied' | 'shortlisted' | 'interview' | 'offer' | 'hired' | 'rejected';
+export const APPLICATION_STATUSES: ApplicationStatus[] = ['applied', 'shortlisted', 'interview', 'offer', 'hired', 'rejected'];
+export type StatusCounts = Record<ApplicationStatus, number>;
 
 export interface Job {
   id: string;
@@ -351,7 +363,7 @@ export interface JobInput {
 /** Applicant funnel + jobs summary for a recruiter's dashboard. */
 export interface RecruiterDashboard {
   jobCount: number;
-  funnel: { total: number; applied: number; shortlisted: number; rejected: number };
+  funnel: { total: number } & StatusCounts;
   jobs: Job[];
   recentApplicants: JobApplication[];
 }
@@ -371,12 +383,15 @@ export class ApiError extends Error {
   code?: string;
   fields: Record<string, string>;
   retryAfterSec?: number;
+  /** The raw error body (e.g. a 409 carries the newer copy to merge). */
+  body: any;
   constructor(status: number, body: any) {
     super(body?.error ?? (status === 0 ? 'Could not reach the server. Check your connection.' : `Request failed (${status})`));
     this.status = status;
     this.code = body?.code;
     this.fields = body?.fields ?? {};
     this.retryAfterSec = body?.retryAfterSec;
+    this.body = body;
   }
 }
 
@@ -401,7 +416,7 @@ export interface AdminStats {
   jobsActive: number;
   jobsByCategory: Record<JobCategory, number>;
   applicationsTotal: number;
-  applicationsByStatus: { applied: number; shortlisted: number; rejected: number };
+  applicationsByStatus: StatusCounts;
 }
 
 /** Admin console content-list rows. */
@@ -468,6 +483,8 @@ export interface ApiClient {
     };
     applyAsRecruiter?: boolean;
     recruiterApplication?: { company: string; website?: string; reason: string };
+    /** Required: the person confirmed they are 18+ and agree to the Terms and Privacy Policy. */
+    consent: boolean;
   }): Promise<AuthResponse>;
   login(input: { email: string; password: string; mode?: 'user' | 'recruiter' }): Promise<AuthResponse>;
   me(): Promise<{ user: AuthUser }>;
@@ -537,11 +554,23 @@ export interface ApiClient {
   adminResetCvPrompt(): Promise<CvPromptSettings>;
   /** Your public CV link, if published. */
   myPublicCv(): Promise<{ published: PublishedCv | null }>;
-  /** Publish (or update) your CV at /<phone digits>. */
-  publishCv(input: { cv: CvDraft; template: string }): Promise<{ published: PublishedCv }>;
+  /** Publish (or update) your CV at /cv/<handle>. Phone and email stay hidden unless showContact. */
+  publishCv(input: { cv: CvDraft; template: string; handle?: string; showContact?: boolean; resume?: unknown }): Promise<{ published: PublishedCv }>;
+  checkCvHandle(handle: string): Promise<HandleCheck>;
   unpublishCv(): Promise<{ published: null }>;
-  /** Anyone (no sign-in): the CV published at this number. */
+  /** Anyone (no sign-in): the CV published at this handle (or an older number link). */
   publicCv(slug: string): Promise<PublicCv>;
+  /** New CV documents synced to your account. A 409 ApiError carries the newer copy in `body`. */
+  careerWorkspace(): Promise<CareerWorkspace>;
+  saveCareerWorkspace(input: { store: unknown; baseRev: number }): Promise<{ rev: number; updatedAt: string }>;
+  myWaitlists(): Promise<{ joined: WaitlistFeature[] }>;
+  joinWaitlist(feature: WaitlistFeature): Promise<{ joined: true; feature: WaitlistFeature }>;
+  /** Super-admin: every waitlist sign-up, newest first. */
+  adminWaitlist(): Promise<{ entries: WaitlistEntry[] }>;
+  /** Everything Huddle holds about you (JSON). */
+  exportMyData(): Promise<Record<string, unknown>>;
+  /** Permanently delete your account and data. `password` is required for password accounts. */
+  deleteMyAccount(input: { confirm: 'DELETE'; password?: string }): Promise<{ deleted: true }>;
   /** A shared job, viewable without an account. */
   publicJob(id: string): Promise<{ job: Job }>;
   getProfile(userId: string): Promise<{ profile: Profile; posts: Post[] }>;
@@ -745,6 +774,14 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     myPublicCv: () => request('GET', '/api/career/public-cv'),
     publishCv: (input) => request('PUT', '/api/career/public-cv', input),
     unpublishCv: () => request('DELETE', '/api/career/public-cv'),
+    checkCvHandle: (handle) => request('GET', `/api/career/public-cv/check?handle=${encodeURIComponent(handle)}`),
+    careerWorkspace: () => request('GET', '/api/career/workspace'),
+    saveCareerWorkspace: (input) => request('PUT', '/api/career/workspace', input),
+    myWaitlists: () => request('GET', '/api/waitlist'),
+    joinWaitlist: (feature) => request('POST', '/api/waitlist', { feature }),
+    adminWaitlist: () => request('GET', '/api/admin/waitlist'),
+    exportMyData: () => request('GET', '/api/account/export'),
+    deleteMyAccount: (input) => request('DELETE', '/api/account', input),
     publicCv: (slug) => request('GET', `/api/public/cv/${encodeURIComponent(slug)}`),
     publicJob: (id) => request('GET', `/api/public/jobs/${encodeURIComponent(id)}`),
     requestConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/request`, {}),

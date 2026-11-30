@@ -6,7 +6,7 @@ import { roomTitle } from '../format';
 import { useCall } from '../hooks/useCall';
 import type { LocalMedia } from '../hooks/useLocalMedia';
 import { usePresence } from '../presence';
-import { Aperture } from './Aperture';
+import { BrandMark } from './Brand';
 import { ChatPanel } from './ChatPanel';
 import { CamIcon, CamOffIcon, ChatIcon, CloseIcon, LinkIcon, MicIcon, MicOffIcon, PeopleIcon, PhoneOffIcon, ScreenIcon } from './Icons';
 import { ModeToggle } from './ModeToggle';
@@ -267,7 +267,7 @@ export function CallRoom({ roomId, auth, media, onLeave }: Props) {
     <div className={`meeting${panel ? ' meeting--panel' : ''}`}>
       <header className="meeting__bar">
         <div className="meeting__title">
-          <Aperture open={status === 'joined' ? 0.55 : 0.15} className="mark mark--small" />
+          <BrandMark className="mark mark--small" />
           <div>
             <strong>{roomTitle(roomId)}</strong>
             <span className="meeting__meta">

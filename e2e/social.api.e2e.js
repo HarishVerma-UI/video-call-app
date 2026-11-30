@@ -151,7 +151,7 @@ test.describe('Auth flow', () => {
     };
 
     // Register
-    const regRes = await request.post('/api/auth/register', { data: creds });
+    const regRes = await request.post('/api/auth/register', { data: { consent: true, ...creds } });
     expect(regRes.status()).toBe(201);
     const { token, user } = await regRes.json();
     expect(user.name).toBe('Auth Test');
@@ -177,10 +177,10 @@ test.describe('Auth flow', () => {
   test('duplicate email rejected', async ({ request }) => {
     const email = `dup-${Date.now()}@example.com`;
     await request.post('/api/auth/register', {
-      data: { name: 'First', email, password: 'pass-word-123' },
+      data: { consent: true,  name: 'First', email, password: 'pass-word-123' },
     });
     const res = await request.post('/api/auth/register', {
-      data: { name: 'Second', email, password: 'pass-word-456' },
+      data: { consent: true,  name: 'Second', email, password: 'pass-word-456' },
     });
     expect(res.status()).toBe(409);
   });

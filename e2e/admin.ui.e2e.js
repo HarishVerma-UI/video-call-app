@@ -49,7 +49,7 @@ test.describe('UI: Admin dashboard', () => {
     const user = { name: `Managed User ${stamp}`, email: `managed-${stamp}@example.test`, password: 'managed-user-1234' };
     const updatedName = `Updated User ${stamp}`;
     // Step 1: a member signs up (API)
-    expect((await request.post('/api/auth/register', { data: user })).status()).toBe(201);
+    expect((await request.post('/api/auth/register', { data: { consent: true, ...user } })).status()).toBe(201);
 
     // Step 2: admin searches the Users table
     await signInAsAdmin(page);

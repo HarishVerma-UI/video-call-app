@@ -11,6 +11,8 @@
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "5.2.8",
+    "@fontsource-variable/plus-jakarta-sans": "5.2.8",
     "@vca/shared": "*",
     "fflate": "0.8.3",
     "html-to-image": "1.11.13",

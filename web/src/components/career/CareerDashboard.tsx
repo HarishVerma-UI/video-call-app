@@ -1,7 +1,7 @@
 // Resume studio screens built on masterCV: the status bar, the Career Dashboard
 // (CV upload + optical laser scan, Live Skill & ATS Analyzer, toolkit) and
 // My Profile & Sync.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { cvErrorText } from '../../profile/ProfileContext';
 import { atsTone } from './ats';
 import { PERSONAS, READY_GATE, SCAN_STAGES, useMasterCv } from './MasterCv';
@@ -24,7 +24,6 @@ export const P = {
 export const I = ({ d, size = 16 }: { d: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d.split('|').map((p, i) => <path key={i} d={p} />)}</svg>
 );
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never');
 
 /* ================= status bar (top) ================= */
 export function StudioStatus({ go }: { go: (s: StudioSection) => void }) {
@@ -36,9 +35,9 @@ export function StudioStatus({ go }: { go: (s: StudioSection) => void }) {
         <span className="st-chip__text">{meta.fileName || 'No CV file'}</span>
         {meta.dirty && <em className="st-dot" title="Unsaved changes">Unsaved</em>}
       </button>
-      <span className={`st-badge st-badge--${atsTone(ats.score)}`} data-testid="status-ats" title="Live ATS score">ATS <b>{ats.score}</b></span>
-      <span className={`st-badge st-badge--${ready ? 'good' : readiness >= 50 ? 'warn' : 'crit'}`} data-testid="status-ready" title={`Job readiness: apply needs ${READY_GATE}% and a CV file`}>
-        Ready <b>{readiness}%</b><small>/ {READY_GATE}%</small>
+      <span className={`st-badge st-badge--${atsTone(ats.score)}`} data-testid="status-ats" title="CV strength: how well an applicant-tracking system can read and rank your CV (0 to 100)">CV strength <b>{ats.score}</b></span>
+      <span className={`st-badge st-badge--${ready ? 'good' : readiness >= 50 ? 'warn' : 'crit'}`} data-testid="status-ready" title={`Ready to apply: your profile must be ${READY_GATE}% complete with a CV file to apply to Huddle jobs`}>
+        Ready to apply <b>{readiness}%</b><small>/ {READY_GATE}%</small>
       </span>
     </div>
   );
@@ -161,89 +160,3 @@ export function SkillEditor({ compact = false }: { compact?: boolean }) {
 }
 
 export { StudioDashboard } from './JdMatcher';
-
-/* ================= MY PROFILE & SYNC ================= */
-function Row({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return <label className={`aa-field${wide ? ' aa-field--wide' : ''}`}><span>{label}</span>{children}</label>;
-}
-export function ProfileSyncPage({ go }: { go: (s: StudioSection) => void }) {
-  const { cv, meta, setCv, saveToProfile, pullFromProfile, readiness, ats } = useMasterCv();
-  const { scan, setScan, scanFile } = useScanRunner();
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<'' | 'save' | 'pull'>('');
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const set = (k: 'name' | 'title' | 'email' | 'phone' | 'location' | 'summary', v: string) => setCv((c) => ({ ...c, [k]: v }));
-
-  const save = async () => {
-    setBusy('save'); setMsg(null);
-    try { await saveToProfile(); setMsg({ ok: true, text: 'Saved. Your profile, Jobs, applications and every Resume tool now use this CV.' }); }
-    catch (e) { setMsg({ ok: false, text: cvErrorText(e) }); }
-    finally { setBusy(''); }
-  };
-  const pull = async () => {
-    if (meta.dirty && !confirm('Discard your unsaved changes and reload your saved profile?')) return;
-    setBusy('pull'); setMsg(null);
-    try { await pullFromProfile(); setMsg({ ok: true, text: 'Reloaded from your saved profile.' }); }
-    catch (e) { setMsg({ ok: false, text: cvErrorText(e) }); }
-    finally { setBusy(''); }
-  };
-
-  return (
-    <div className="st-sync">
-      <div className="st-sync__main">
-        <section className="aa-card aa-form st-card">
-          <div className="st-card__head"><div><h3>Profile details</h3><p>These fields are your CV everywhere in Huddle.</p></div></div>
-          <div className="aa-form__grid">
-            <Row label="Name on CV"><input value={cv.name} onChange={(e) => set('name', e.target.value)} data-testid="sync-name" /></Row>
-            <Row label="Headline / target role"><input value={cv.title} onChange={(e) => set('title', e.target.value)} data-testid="sync-title" /></Row>
-            <Row label="Email on CV"><input type="email" value={cv.email} onChange={(e) => set('email', e.target.value)} /></Row>
-            <Row label="Mobile"><input value={cv.phone} onChange={(e) => set('phone', e.target.value)} /></Row>
-            <Row label="Location"><input value={cv.location} onChange={(e) => set('location', e.target.value)} /></Row>
-          </div>
-          <Row label="Professional summary" wide><textarea rows={4} value={cv.summary} onChange={(e) => set('summary', e.target.value)} data-testid="sync-summary" /></Row>
-          <p className="st-muted">Name and email on CV are used in downloads and public links but aren’t saved to your profile, after a reload they show your account name and email (change those in Huddle Settings). Everything else here is saved by “Save &amp; sync”.</p>
-        </section>
-        <section className="aa-card st-card">
-          <div className="st-card__head"><div><h3>Skills</h3><p>ATS score {ats.score}, updates as you edit.</p></div></div>
-          <SkillEditor />
-        </section>
-        <section className="aa-card st-card">
-          <div className="st-card__head">
-            <div><h3>Experience &amp; education</h3><p>{cv.experience.length} role{cv.experience.length === 1 ? '' : 's'} · {cv.education.length} qualification{cv.education.length === 1 ? '' : 's'}</p></div>
-            <button className="aa-btn aa-btn--sm" onClick={() => go('editor')}>Edit in New CV</button>
-          </div>
-          <ul className="st-facts">
-            {cv.experience.map((e, i) => <li key={`e${i}`}><span>{[e.start, e.end].filter(Boolean).join(' – ') || 'Role'}</span><b>{e.title}{e.company ? ` · ${e.company}` : ''}</b></li>)}
-            {cv.education.map((e, i) => <li key={`d${i}`}><span>{e.year || 'Education'}</span><b>{e.degree}{e.school ? ` · ${e.school}` : ''}</b></li>)}
-            {!cv.experience.length && !cv.education.length && <li><span>-</span><b>Nothing yet</b></li>}
-          </ul>
-        </section>
-      </div>
-      <aside className="st-sync__side">
-        <section className="aa-card st-card st-sync__panel" data-testid="sync-panel">
-          <h3>Sync status</h3>
-          <ul className="st-facts">
-            <li><span>Status</span><b className={meta.dirty ? 'st-warn' : 'st-ok'} data-testid="sync-state">{meta.dirty ? 'Unsaved changes' : 'In sync'}</b></li>
-            <li><span>Source</span><b>{{ empty: 'Empty', profile: 'Your profile', upload: 'Uploaded CV', sample: 'Demo sample', ai: 'AI CV Builder', edited: 'Your edits' }[meta.source]}</b></li>
-            <li><span>Last synced</span><b>{when(meta.lastSyncedAt)}</b></li>
-            <li><span>Job readiness</span><b>{readiness}% / {READY_GATE}%</b></li>
-            <li><span>ATS score</span><b>{ats.score}</b></li>
-          </ul>
-          <button className="aa-btn aa-btn--primary st-sync__save" onClick={() => void save()} disabled={!!busy || !meta.dirty} data-testid="sync-save">
-            <I d={P.sync} size={14} /> {busy === 'save' ? 'Saving…' : meta.dirty ? 'Save & sync everywhere' : 'Everything is saved'}
-          </button>
-          <button className="aa-btn aa-btn--sm" onClick={() => void pull()} disabled={!!busy}>{busy === 'pull' ? 'Reloading…' : 'Reload from saved profile'}</button>
-          {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status">{msg.text}</p>}
-        </section>
-        <section className="aa-card st-card">
-          <h3>CV file</h3>
-          <p className="st-muted">{meta.hasUploadedCV ? meta.fileName : 'No CV file attached yet.'}</p>
-          {scan ? <ScanPanel scan={scan} onClose={() => setScan(null)} /> : (
-            <button className="aa-btn aa-btn--sm" onClick={() => input.current?.click()}><I d={P.upload} size={13} /> {meta.hasUploadedCV ? 'Replace CV file' : 'Upload CV file'}</button>
-          )}
-          <input ref={input} type="file" accept=".pdf,.doc,.docx,.txt" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) scanFile(f); e.target.value = ''; }} />
-        </section>
-      </aside>
-    </div>
-  );
-}

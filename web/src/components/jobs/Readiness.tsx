@@ -60,11 +60,14 @@ const SCAN_MS = 3400;
  * Progress 0→100 over SCAN_MS each time `runId` changes (instant with reduced motion).
  * `startPending` holds it at 0% from the first frame while waiting for the first run.
  */
+const SCAN_INSTANT = true;
 export function useScan(runId: number, startPending = false) {
   const [progress, setProgress] = useState(startPending ? 0 : 100);
   useEffect(() => {
     if (runId === 0) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setProgress(100); return; }
+    // Results show straight away: a replaying progress bar read like a score (people saw "46%"
+    // next to a 0% profile), so the scan is now instant on every visit.
+    if (SCAN_INSTANT || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setProgress(100); return; }
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
@@ -247,7 +250,7 @@ export function ReadinessBlocker({ job, r, onClose, uploadCv, uploading, uploadE
               <span>{r.completion >= READY_GATE ? t('scan.complete') : profileFixes.slice(0, 3).map((f) => t(`scan.items.${f.id}`)).join(' · ')}</span>
             </div>
             {r.completion < READY_GATE && (
-              <a className="rbtn rbtn--ghost" href={profileHref} target="_blank" rel="noopener" data-testid="blocker-profile">{t('scan.completeProfile')} ↗</a>
+              <a className="rbtn rbtn--ghost" href={profileHref} data-testid="blocker-profile">{t('scan.completeProfile')}</a>
             )}
           </li>
         </ul>

@@ -72,7 +72,7 @@ export function createMemoryUserStore() {
   const byEmail = new Map();
   return {
     kind: 'memory',
-    async create({ name, email, passwordHash, role = 'member', provider = null, providerId = null, recruiterApplication = null }) {
+    async create({ name, email, passwordHash, role = 'member', provider = null, providerId = null, recruiterApplication = null, consentAt = null }) {
       if (email && byEmail.has(email)) throw new DuplicateEmailError();
       const now = new Date();
       const user = {
@@ -84,6 +84,7 @@ export function createMemoryUserStore() {
         provider,
         providerId,
         recruiterApplication,
+        consentAt,
         passwordReset: null,
         tokenVersion: 0,
         createdAt: now,
@@ -219,7 +220,7 @@ export function mongoUserStoreFromCollection(users, ObjectId, extra = {}) {
 
   return {
     kind: 'mongodb',
-    async create({ name, email, passwordHash, role = 'member', provider = null, providerId = null, recruiterApplication = null }) {
+    async create({ name, email, passwordHash, role = 'member', provider = null, providerId = null, recruiterApplication = null, consentAt = null }) {
       const now = new Date();
       const doc = {
         name,
@@ -229,6 +230,7 @@ export function mongoUserStoreFromCollection(users, ObjectId, extra = {}) {
         provider,
         providerId,
         recruiterApplication,
+        consentAt,
         tokenVersion: 0,
         createdAt: now,
         updatedAt: now,

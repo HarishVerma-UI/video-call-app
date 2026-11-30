@@ -45,7 +45,7 @@ let counter = 0;
 /** Create an account and return { token, user }. */
 export async function registerUser(base, name = 'Test User') {
   counter++;
-  const res = await api(base, 'POST', '/api/auth/register', {
+  const res = await api(base, 'POST', '/api/auth/register', { consent: true,
     name,
     email: `user${counter}-${Date.now()}@example.com`,
     password: 'correct-horse-1',

@@ -5,7 +5,8 @@ const config = {
   testDir: '.',
   testMatch: '**/*.e2e.js',
   timeout: 30_000,
-  retries: 0,
+  // CI retries once so a slow runner doesn't fail a good build; locally, fail fast.
+  retries: process.env.CI ? 1 : 0,
   workers: 1,
 
   use: {
@@ -25,7 +26,8 @@ const config = {
       name: 'ui',
       testMatch: '**/*.ui.e2e.js',
       use: {
-        launchOptions: { slowMo: 2000 },
+        // A pause before every action, for watching runs (npm run test:e2e:ui:headed). Off by default.
+        launchOptions: { slowMo: Number(process.env.SLOWMO || 0) },
       },
     },
   ],

@@ -26,6 +26,7 @@ async function registerViaUI(page, creds) {
   await page.getByLabel(/password/i).fill(creds.password);
   await page.getByTestId('password-submit').click();
   await expect(page.getByRole('heading', { name: 'Professional profile' })).toBeVisible();
+  await page.getByTestId('register-consent').check(); // 18+ and Terms / Privacy
   await page.getByTestId('password-submit').click();
   // Wait for the app shell to load (feed is the default view)
   await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 5000 });
@@ -36,7 +37,7 @@ async function registerAndLogin(page, request, name) {
   const creds = freshCreds(name);
 
   // Register via API (faster, avoids flaky form interactions for setup)
-  const res = await request.post('/api/auth/register', { data: creds });
+  const res = await request.post('/api/auth/register', { data: { consent: true, ...creds } });
   expect(res.status()).toBe(201);
   const body = await res.json();
 
@@ -75,7 +76,7 @@ test.describe('UI: Account journey', () => {
 test.describe('UI: Profile photo upload', () => {
   test('uploads and displays a profile photo', async ({ page, request }) => {
     const user = freshCreds('Photo Upload');
-    const registered = await request.post('/api/auth/register', { data: user });
+    const registered = await request.post('/api/auth/register', { data: { consent: true, ...user } });
     expect(registered.status()).toBe(201);
 
     await page.goto('/login');
@@ -141,8 +142,8 @@ test.describe('UI: Feed visibility', () => {
     const alice = freshCreds('Alice');
     const bob = freshCreds('Bob');
 
-    const aliceRes = await (await request.post('/api/auth/register', { data: alice })).json();
-    await request.post('/api/auth/register', { data: bob });
+    const aliceRes = await (await request.post('/api/auth/register', { data: { consent: true, ...alice } })).json();
+    await request.post('/api/auth/register', { data: { consent: true, ...bob } });
 
     // Alice creates a post via API (unique text, so reruns on the same server don't collide)
     const postText = `Hello from the UI test! ${Date.now()}`;
@@ -168,8 +169,8 @@ test.describe('UI: People search', () => {
     const target = freshCreds('Searchable Person');
     const searcher = freshCreds('Searcher');
 
-    await request.post('/api/auth/register', { data: target });
-    await request.post('/api/auth/register', { data: searcher });
+    await request.post('/api/auth/register', { data: { consent: true, ...target } });
+    await request.post('/api/auth/register', { data: { consent: true, ...searcher } });
 
     await page.goto('/login');
     await page.getByLabel(/email/i).fill(searcher.email);
@@ -182,11 +183,12 @@ test.describe('UI: People search', () => {
 
   test('legacy /people URL redirects to Home', async ({ page, request }) => {
     const user = freshCreds('LegacyRouteUser');
-    await request.post('/api/auth/register', { data: user });
+    await request.post('/api/auth/register', { data: { consent: true, ...user } });
     await page.goto('/login');
     await page.getByLabel(/email/i).fill(user.email);
     await page.getByLabel(/password/i).fill(user.password);
     await page.getByRole('button', { name: /sign in|log in/i }).click();
+    await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 10_000 });
 
     await page.goto('/people');
     await expect(page).toHaveURL('/');
@@ -197,7 +199,7 @@ test.describe('UI: People search', () => {
 test.describe('UI: Navigation', () => {
   test('rail navigates between views', async ({ page, request }) => {
     const user = freshCreds('NavUser');
-    await request.post('/api/auth/register', { data: user });
+    await request.post('/api/auth/register', { data: { consent: true, ...user } });
 
     await page.goto('/login');
     await page.getByLabel(/email/i).fill(user.email);

@@ -1,4 +1,5 @@
 import { ApiError, JOB_CATEGORIES, type ApplicationStatus, type Job, type JobApplication, type JobInput, type RecruiterDashboard as Dash } from '@vca/shared';
+import { STATUS_OPTIONS } from '../applicationStatus';
 import { useCallback, useEffect, useState, type FormEvent, type MouseEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { BriefcaseIcon, CloseIcon, PencilIcon, PlusIcon, TrashIcon } from './Icons';
@@ -17,9 +18,7 @@ const salaryText = (j: Pick<Job, 'salaryMin' | 'salaryMax' | 'salaryCurrency'>) 
 function StatusSelect({ value, onChange }: { value: ApplicationStatus; onChange: (s: ApplicationStatus) => void }) {
   return (
     <select className={`rec-status rec-status--${value}`} value={value} onChange={(e) => onChange(e.target.value as ApplicationStatus)} aria-label="Application status">
-      <option value="applied">Applied</option>
-      <option value="shortlisted">Shortlisted</option>
-      <option value="rejected">Not selected</option>
+{STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
 }
@@ -166,7 +165,7 @@ export function RecruiterDashboard() {
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api.recruiterDashboard().then(setData).catch(() => setData({ jobCount: 0, funnel: { total: 0, applied: 0, shortlisted: 0, rejected: 0 }, jobs: [], recentApplicants: [] }));
+    api.recruiterDashboard().then(setData).catch(() => setData({ jobCount: 0, funnel: { total: 0, applied: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0 }, jobs: [], recentApplicants: [] }));
   }, [api]);
   useEffect(() => load(), [load]);
 

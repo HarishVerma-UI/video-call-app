@@ -1,9 +1,11 @@
+import { BrandMark } from '../Brand';
 // Standalone Recruiter Control Center — a full-screen app (its own shell, the same
 // isolated .admin-app / aa- design as the super-admin console) scoped entirely to
 // the recruiter's own pipeline: Dashboard, My Jobs, Candidates (every applicant
 // across their jobs, searchable + status-filterable), and Post a Job (form + JSON
 // import). Every endpoint it calls is caller-scoped on the server, so a recruiter
 // only ever sees jobs they posted and the people who applied to them.
+import { STATUS_OPTIONS, statusLabel, statusPill } from '../../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   jobCategoryLabel, JOB_CATEGORIES, profileCompletion,
@@ -138,8 +140,6 @@ const ICON = {
   reset: 'M3 12a9 9 0 1 0 3-6.7M3 4v4h4',
   eye: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
 };
-const STATUS_PILL: Record<string, string> = { shortlisted: 'recruiter', rejected: 'crit', applied: 'muted' };
-const STATUS_LABEL: Record<string, string> = { shortlisted: 'Shortlisted', rejected: 'Not selected', applied: 'Applied' };
 
 /* ================= DASHBOARD ================= */
 function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; goTalent: () => void }) {
@@ -161,8 +161,9 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
   const kpis = [
     { label: 'Jobs posted', val: data.jobCount, icon: ICON.jobs, c: '--aa-s4' },
     { label: 'Total applicants', val: funnel.total, icon: ICON.apps, c: '--aa-s1' },
-    { label: 'Shortlisted', val: funnel.shortlisted, icon: ICON.users, c: '--aa-s7' },
-    { label: 'Ready talent (70%+)', val: dir ? ready.length : '—', icon: ICON.check, c: '--aa-good' },
+    { label: 'In interviews', val: funnel.interview, icon: ICON.users, c: '--aa-s7' },
+    { label: 'Hired', val: funnel.hired, icon: ICON.check, c: '--aa-s3' },
+    { label: 'Ready talent (70%+)', val: dir ? ready.length : '-', icon: ICON.check, c: '--aa-good' },
   ];
   return (
     <>
@@ -180,7 +181,7 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
       {/* Pre-vetted talent — real members at 70%+ readiness you can source even before posting */}
       <div className="aa-card">
         <div className="aa-card__head">
-          <div><h3>Pre-vetted talent ready now</h3><span className="aa-sub">members at 70%+ profile readiness — source them before you even post a role</span></div>
+          <div><h3>Pre-vetted talent ready now</h3><span className="aa-sub">members ready to apply (70%+), source them before you even post a role</span></div>
           <button className="aa-btn aa-btn--sm" onClick={goTalent}>Browse all talent →</button>
         </div>
         {!dir ? <div className="aa-skeleton" /> : topReady.length === 0 ? (
@@ -194,7 +195,7 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
                   <span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}</span>
                   <div className="aa-feed-main">
                     <p><b>{u.name}</b> <span className={`aa-pill aa-pill--${readyClass(score)} aa-tnum`}>{score}% ready</span> <span className="aa-pill aa-pill--muted">{d.label}</span></p>
-                    <span className="aa-t">{u.profile?.headline || (u.profile?.skills?.slice(0, 3).join(' · ')) || '—'}{u.profile?.location ? ` · ${u.profile.location}` : ''}</span>
+                    <span className="aa-t">{u.profile?.headline || (u.profile?.skills?.slice(0, 3).join(' · ')) || '-'}{u.profile?.location ? ` · ${u.profile.location}` : ''}</span>
                   </div>
                   {u.profile?.cvUrl && <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a>}
                 </div>
@@ -208,9 +209,11 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
         <div className="aa-card">
           <div className="aa-card__head"><h3>Applications funnel</h3><span className="aa-sub">across your roles</span></div>
           <Funnel stages={[
-            { name: 'Applied', value: funnel.applied, color: 'var(--aa-s1)' },
-            { name: 'Shortlisted', value: funnel.shortlisted, color: 'var(--aa-s7)' },
-            { name: 'Not selected', value: funnel.rejected, color: 'var(--aa-crit)' },
+            { name: 'Applied', value: funnel.total, color: 'var(--aa-s1)' },
+            { name: 'Shortlisted+', value: funnel.shortlisted + funnel.interview + funnel.offer + funnel.hired, color: 'var(--aa-s7)' },
+            { name: 'Interview+', value: funnel.interview + funnel.offer + funnel.hired, color: 'var(--aa-s4)' },
+            { name: 'Offer+', value: funnel.offer + funnel.hired, color: 'var(--aa-s3)' },
+            { name: 'Hired', value: funnel.hired, color: 'var(--aa-good)' },
           ]} />
         </div>
         <div className="aa-card">
@@ -222,7 +225,7 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
                   <span className="aa-u__av" style={{ background: avColor(a.userName) }}>{initials(a.userName)}</span>
                   <div className="aa-feed-main">
                     <p><b>{a.userName}</b> applied{a.job ? <> to <b>{a.job.title}</b></> : ''}</p>
-                    <span className="aa-t">{a.createdAt ? ago(new Date(a.createdAt).getTime()) : ''} · <span className={`aa-pill aa-pill--${STATUS_PILL[a.status] || 'muted'}`}>{STATUS_LABEL[a.status] || a.status}</span></span>
+                    <span className="aa-t">{a.createdAt ? ago(new Date(a.createdAt).getTime()) : ''} · <span className={`aa-pill aa-pill--${statusPill(a.status)}`}>{statusLabel(a.status)}</span></span>
                   </div>
                 </div>
               ))}
@@ -310,7 +313,7 @@ function CandidatesPage() {
       <div className="aa-toolbar">
         <SearchBox value={search} onChange={setSearch} placeholder="Search candidates by name…" />
         <FilterSelect value={status} onChange={(v) => setStatus(v as ApplicationStatus | '')} label="Filter by status"
-          options={[['', 'All statuses'], ['applied', 'Applied'], ['shortlisted', 'Shortlisted'], ['rejected', 'Not selected']]} />
+          options={[['', 'All statuses'], ...STATUS_OPTIONS]} />
         <span className="aa-spacer" />
         <button className="aa-btn aa-btn--sm" onClick={exportAll} disabled={applicants.length === 0}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
@@ -333,14 +336,13 @@ function CandidatesPage() {
                     </div>
                   </td>
                   <td>{a.job ? <><div className="aa-u__name">{a.job.title}</div><div className="aa-u__mail">{a.job.company}</div></> : '-'}</td>
-                  <td><span className={`aa-pill aa-pill--${STATUS_PILL[a.status] || 'muted'}`}>{STATUS_LABEL[a.status] || a.status}</span></td>
+                  <td><span className={`aa-pill aa-pill--${statusPill(a.status)}`}>{statusLabel(a.status)}</span></td>
                   <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(a.createdAt)}</td>
                   <td>
-                    <div className="aa-rowact">
-                      <button className="aa-iconbtn" title="Shortlist" disabled={busyId === a.id || a.status === 'shortlisted'} onClick={() => setStatusOf(a, 'shortlisted')}><Ic d={ICON.check} size={15} /></button>
-                      <button className="aa-iconbtn aa-iconbtn--danger" title="Not selected" disabled={busyId === a.id || a.status === 'rejected'} onClick={() => setStatusOf(a, 'rejected')}><Ic d={ICON.x} size={15} /></button>
-                      {a.status !== 'applied' && <button className="aa-iconbtn" title="Reset to applied" disabled={busyId === a.id} onClick={() => setStatusOf(a, 'applied')}><Ic d={ICON.reset} size={15} /></button>}
-                    </div>
+                    <select className="aa-status-select" aria-label={`Status for ${a.userName}`} value={a.status} disabled={busyId === a.id}
+                      onChange={(e) => void setStatusOf(a, e.target.value as ApplicationStatus)} data-testid="applicant-status">
+                      {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
                   </td>
                 </tr>
               ))}
@@ -409,7 +411,7 @@ function PeoplePage() {
               {rows.map(({ u, score, dom }) => (
                 <tr key={u.id} onClick={() => setDetail(u)} style={{ cursor: 'pointer' }}>
                   <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}</span><div><div className="aa-u__name">{u.name}</div><div className="aa-u__mail">{u.email}</div></div></div></td>
-                  <td><span className={`aa-pill aa-pill--${readyClass(score)} aa-tnum`} title="Profile readiness — the same 0–100 score as the 70% apply gate">{score}%</span></td>
+                  <td><span className={`aa-pill aa-pill--${readyClass(score)} aa-tnum`} title="Ready to apply: the same 0 to 100 score as the 70% apply rule">{score}%</span></td>
                   <td><span className="aa-pill aa-pill--muted">{dom.label}</span></td>
                   <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 190 }}>{u.profile?.headline || '-'}</div></td>
                   <td style={{ color: 'var(--aa-text-2)' }}>{u.profile?.location || '-'}</td>
@@ -652,7 +654,7 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
       <div className="aa-shell">
         <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Recruiter sections">
           <div className="aa-brand">
-            <span className="aa-brand__mark"><Ic d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v8M8 12h8" size={20} /></span>
+            <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
             <div><div className="aa-brand__name">Huddle Recruiter</div><div className="aa-brand__sub">Talent Center</div></div>
           </div>
           <nav className="aa-nav">
