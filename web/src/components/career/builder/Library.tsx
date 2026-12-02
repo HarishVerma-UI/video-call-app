@@ -6,7 +6,7 @@ import { useAuth } from '../../../auth/AuthContext';
 import { useMasterCv } from '../MasterCv';
 import { useBuilder } from './ctx';
 import {
-  TRASH_DAYS, fromCvData, fromJsonResume, fromLinkedIn, isJsonResume, newLetter, newResume, now, uid,
+  MASTER_TAG, TRASH_DAYS, fromCvData, fromJsonResume, fromLinkedIn, isJsonResume, newLetter, newResume, now, uid,
   type Doc, type ResumeBody, type ResumeDoc,
 } from './model';
 import { LetterPage, ResumePage } from './Page';
@@ -62,7 +62,7 @@ async function importFiles(files: File[], parse: (f: File) => Promise<ParsedCv>)
 }
 
 export function Library({ trash = false }: { trash?: boolean }) {
-  const { store, setStore, updateDoc, addDoc, nav, toast } = useBuilder();
+  const { store, setStore, updateDoc, addDoc, nav, toast, mainId, makeMain } = useBuilder();
   const { api } = useAuth();
   const { cv } = useMasterCv();
   const [q, setQ] = useState('');
@@ -77,7 +77,7 @@ export function Library({ trash = false }: { trash?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
 
   const setModeSaved = (m: 'grid' | 'list') => { setMode(m); try { localStorage.setItem('rb.libMode', m); } catch { /* ignore */ } };
-  const allTags = useMemo(() => [...new Set(store.docs.filter((d) => !d.deletedAt).flatMap((d) => d.tags))].sort(), [store.docs]);
+  const allTags = useMemo(() => [...new Set(store.docs.filter((d) => !d.deletedAt).flatMap((d) => d.tags).filter((t) => t !== MASTER_TAG))].sort(), [store.docs]);
   const docs = useMemo(() => {
     const t = q.trim().toLowerCase();
     return store.docs
@@ -116,6 +116,11 @@ export function Library({ trash = false }: { trash?: boolean }) {
   const toTrash = (d: Doc) => {
     updateDoc(d.id, (x) => ({ ...x, deletedAt: now() }));
     toast(`Moved “${d.name}” to Trash.`, () => updateDoc(d.id, (x) => ({ ...x, deletedAt: null })));
+  };
+  const setMain = async (d: Doc) => {
+    if (d.kind !== 'resume' || d.id === mainId) return;
+    if (mainId && !confirm(`Make “${d.name}” your main CV? Job match, Templates, your profile and job applications will use it instead.`)) return;
+    toast((await makeMain(d.id)) ? `“${d.name}” is now your main CV. Job match, Templates, your profile and Jobs use it.` : 'Couldn’t save it to your profile. Please try again.');
   };
   const restore = (d: Doc) => { updateDoc(d.id, (x) => ({ ...x, deletedAt: null })); toast(`Restored “${d.name}”.`); };
   const purge = (d: Doc) => {
@@ -185,7 +190,7 @@ export function Library({ trash = false }: { trash?: boolean }) {
       ) : (
         <div className={mode === 'grid' ? 'rb-lib__grid' : 'rb-lib__list'}>
           {docs.map((d) => (
-            <article key={d.id} className="aa-card rb-doc" data-testid="rb-doc" data-doc-kind={d.kind}>
+            <article key={d.id} className={`aa-card rb-doc${d.id === mainId ? ' is-main' : ''}`} data-testid="rb-doc" data-doc-kind={d.kind} data-main={d.id === mainId || undefined}>
               <button className="rb-doc__open" onClick={() => !trash && nav({ v: 'doc', id: d.id })} disabled={trash} aria-label={`Open ${d.name}`}>
                 {mode === 'grid' && <Thumb d={d} />}
               </button>
@@ -199,9 +204,10 @@ export function Library({ trash = false }: { trash?: boolean }) {
                 )}
                 <div className="rb-doc__meta">
                   <span className={`aa-pill ${d.kind === 'resume' ? 'aa-pill--member' : 'aa-pill--recruiter'}`}>{d.kind === 'resume' ? 'Resume' : 'Cover letter'}</span>
+                  {d.id === mainId && !trash && <span className="rb-main-badge" data-testid="rb-main-badge" title="Synced to Job match, Templates, your profile and Jobs"><Ic d={I.star} size={12} /> Main CV</span>}
                   <span>{trash ? `${daysLeft(d)} days left` : `Edited ${timeAgo(d.updatedAt)}`}</span>
                 </div>
-                {d.tags.length > 0 && <div className="rb-doc__tags">{d.tags.map((t) => <span key={t}>#{t}</span>)}</div>}
+                {d.tags.some((t) => t !== MASTER_TAG) && <div className="rb-doc__tags">{d.tags.filter((t) => t !== MASTER_TAG).map((t) => <span key={t}>#{t}</span>)}</div>}
               </div>
               <div className="rb-doc__acts">
                 {trash ? (
@@ -211,6 +217,9 @@ export function Library({ trash = false }: { trash?: boolean }) {
                   </>
                 ) : (
                   <>
+                    {d.kind === 'resume' && d.id !== mainId && (
+                      <button className="aa-iconbtn" title="Make this my main CV (synced everywhere)" aria-label={`Make ${d.name} my main CV`} onClick={() => void setMain(d)} data-testid="rb-make-main"><Ic d={I.star} /></button>
+                    )}
                     <button className="aa-iconbtn" title="Rename" aria-label={`Rename ${d.name}`} onClick={() => setRenaming(d.id)}><Ic d="M12 20h9|M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></button>
                     <button className="aa-iconbtn" title="Tags" aria-label={`Tags for ${d.name}`} onClick={() => editTags(d)}><Ic d={I.tag} /></button>
                     <button className="aa-iconbtn" title="Duplicate" aria-label={`Duplicate ${d.name}`} onClick={() => duplicate(d)} data-testid="rb-duplicate"><Ic d={I.copy} /></button>

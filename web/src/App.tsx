@@ -9,7 +9,7 @@ import { PublicCvPage, publicCvSlug } from './components/career/PublicCvPage';
 import { LegalPage, isLegalPath } from './components/LegalPage';
 import { PublicJobPage, publicJobId } from './components/jobs/PublicJobPage';
 import Landing from './components/landing/Landing.jsx';
-import { isLandingPath } from './components/landing/routes.js';
+import { appWhenSignedIn, isLandingPath } from './components/landing/routes.js';
 import { ProfileProvider } from './profile/ProfileContext';
 import { AuthPage } from './components/AuthPage';
 import { BrandMark } from './components/Brand';
@@ -31,7 +31,8 @@ export function App() {
   // Public website: the home page for visitors (signed-in members at "/" get the app),
   // and the marketing pages (/for-job-seekers, /for-recruiters, …) for everyone.
   const path = location.pathname.replace(/\/+$/, '') || '/';
-  if (isLandingPath(path) && (path !== '/' || status === 'signed-out')) return <Landing initialPath={path} />;
+  // Signed-in members at / and /jobs get the app; everyone else gets the public page.
+  if (isLandingPath(path) && (!appWhenSignedIn(path) || status === 'signed-out')) return <Landing initialPath={path} />;
   if (status === 'checking') {
     return (
       <div className="splash" role="status" aria-busy="true" aria-label="Loading Huddle">

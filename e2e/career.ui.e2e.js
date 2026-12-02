@@ -6,7 +6,7 @@
 
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo, cvPreviewText } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 90_000 });
@@ -39,15 +39,19 @@ test.describe('Resume studio: Job match & upload', () => {
     await openStudio(page);
     const before = await statusAts(page);
     await loadDemo(page, 'callcenter');
-    await expect(page.getByTestId('cv-text')).toHaveValue(/EXPERIENCE/); // read-only preview in file mode
+    // the CV file is used as-is: the text box stays empty and locked, the drop zone names the example
+    await expect(page.getByTestId('cv-text')).toHaveValue('');
     await expect(page.getByTestId('cv-text')).toBeDisabled();
+    await expect(page.getByTestId('cv-text')).toHaveAttribute('placeholder', /is selected and used for the match/);
+    await expect(page.getByTestId('cv-drop')).toContainText('Example · Call Center');
     await expect(page.locator('.st-dot')).toHaveText('Unsaved');
     expect(await statusAts(page)).toBeGreaterThan(before);
     // switching to Paste text empties the box; back to Upload file shows the CV again
     await page.getByTestId('cv-mode-text').click();
     await expect(page.getByTestId('cv-text')).toHaveValue('');
     await page.getByTestId('cv-mode-file').click();
-    await expect(page.getByTestId('cv-text')).toHaveValue(/EXPERIENCE/);
+    await expect(page.getByTestId('cv-text')).toHaveValue('');
+    expect(await cvPreviewText(page)).toMatch(/EXPERIENCE|Experience/);
     // pasting a job description re-targets the score
     await page.getByTestId('jd-text').fill('Requirements: Zendesk, CSAT, Escalation Handling, Workforce Management');
     await page.getByTestId('jd-analyze').click();
@@ -70,7 +74,8 @@ test.describe('Resume studio: Job match & upload', () => {
     expect(profile.skills).toEqual(expect.arrayContaining(['Zendesk']));
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByTestId('cv-drop')).toContainText('rahul-cv.txt');
-    await expect(page.getByTestId('cv-text')).toHaveValue(/Zendesk/);
+    await expect(page.getByTestId('cv-text')).toHaveValue('');
+    expect(await cvPreviewText(page)).toContain('Zendesk');
   });
 
   test('drag & drop upload works, and an unsupported file shows a scan error with Try again', async ({ page, request }) => {

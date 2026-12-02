@@ -5,8 +5,9 @@
 import { renderToString } from 'react-dom/server';
 import Landing, { FAQ_ITEMS } from './Landing.jsx';
 import { LANDING_ROUTES } from './routes.js';
+import { TOPIC_PAGES } from './TopicPages.jsx';
 
-export { FAQ_ITEMS, LANDING_ROUTES };
+export { FAQ_ITEMS, LANDING_ROUTES, TOPIC_PAGES };
 
 export function render(path) {
   return renderToString(<Landing initialPath={path} />);

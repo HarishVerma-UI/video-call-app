@@ -186,6 +186,16 @@ export function createSocial(deps) {
 
   // Public, no-auth view of a single job so a shared link works for anyone. No
   // personalised fields (match score, appliedByMe) — those need an account.
+  // Public, no-auth list of open jobs for the /jobs page (newest first, capped). Same
+  // public fields as a shared job link, without the poster's account details.
+  async function listPublicJobs(req, res, url) {
+    if (!jobs) return sendJson(res, 200, { jobs: [], total: 0 });
+    const q = (url.searchParams.get('q') ?? '').trim().slice(0, 80);
+    const list = (await jobs.list({ activeOnly: true, q })).slice(0, 60);
+    const out = list.map((j) => { const { postedBy: _p, postedByName: _n, ...rest } = publicJob(j); return rest; });
+    sendJson(res, 200, { jobs: out, total: out.length });
+  }
+
   async function getPublicJob(req, res, id) {
     if (!jobs) throw new HttpError(404, 'Job not found.');
     const job = await jobs.byId(id);
@@ -637,6 +647,7 @@ export function createSocial(deps) {
     if ((mm = pathname.match(/^\/api\/dm\/([^/]+)$/)) && m === 'GET') return (await dmThread(req, res, decodeURIComponent(mm[1]), url), true);
     if ((mm = pathname.match(/^\/api\/dm\/([^/]+)$/)) && m === 'POST') return (await dmSend(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/call\/([^/]+)\/invite$/)) && m === 'POST') return (await startCall(req, res, decodeURIComponent(mm[1])), true);
+    if (pathname === '/api/public/jobs' && m === 'GET') return (await listPublicJobs(req, res, url), true);
     if ((mm = pathname.match(/^\/api\/public\/jobs\/([^/]+)$/)) && m === 'GET') return (await getPublicJob(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/jobs\/([^/]+)\/apply$/)) && m === 'POST') return (await applyJob(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/jobs\/([^/]+)$/)) && m === 'GET') return (await getJob(req, res, decodeURIComponent(mm[1])), true);

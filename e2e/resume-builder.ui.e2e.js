@@ -12,6 +12,11 @@ test.describe.configure({ timeout: 120_000 });
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
+/** Open "Personal details" in the editor if it is collapsed. */
+async function openDetails(page) {
+  if (!(await page.getByTestId('rb-name').isVisible())) await page.getByRole('button', { name: /Personal details/ }).click();
+}
+
 async function newBlank(page) {
   await page.getByTestId('rb-new').click();
   await page.getByTestId('rb-new-blank').click();
@@ -270,5 +275,48 @@ test.describe('New CV: resume builder', () => {
     await page.getByTestId('rb-job-tailor').click();
     await expect(page.getByTestId('rb-jobmatch')).toBeVisible();
     await expect(page.getByTestId('rb-posting')).toHaveValue(/Kubernetes/);
+  });
+
+  test('make one CV the main CV: it replaces the master CV and its edits keep syncing everywhere', async ({ page, request }) => {
+    const { token } = await signUpAndSignIn(page, request, 'Main Person');
+    await openStudio(page, '/career/builder');
+    // two resumes
+    await newBlank(page);
+    await openDetails(page);
+    await page.getByTestId('rb-name').fill('Main Person');
+    await page.getByTestId('rb-headline').fill('Data Analyst');
+    await page.getByRole('button', { name: /Documents/ }).first().click();
+    await newBlank(page);
+    await openDetails(page);
+    await page.getByTestId('rb-name').fill('Main Person');
+    await page.getByTestId('rb-headline').fill('Product Manager');
+    await page.getByRole('button', { name: /Documents/ }).first().click();
+    await expect(page.getByTestId('rb-doc')).toHaveCount(2);
+    await expect(page.getByTestId('rb-main-badge')).toHaveCount(0);
+
+    // make the "Data Analyst" CV the main one → profile follows at once
+    const analyst = page.getByTestId('rb-doc').filter({ has: page.getByText('Data Analyst') });
+    await analyst.getByTestId('rb-make-main').click();
+    await expect(analyst.getByTestId('rb-main-badge')).toBeVisible();
+    await expect(page.getByText(/is now your main CV/)).toBeVisible();
+    expect((await savedProfile(request, token)).headline).toBe('Data Analyst');
+    await expect(page.getByTestId('rb-main-badge')).toHaveCount(1);
+
+    // editing the main CV syncs on its own (no button) to the profile and the studio
+    await analyst.locator('.rb-doc__name').click();
+    await openDetails(page);
+    await page.getByTestId('rb-headline').fill('Senior Data Analyst');
+    await expect.poll(async () => (await savedProfile(request, token)).headline, { timeout: 15_000 }).toBe('Senior Data Analyst');
+    await studioNav(page, 'Templates');
+    await expect(page.locator('.tg__card.is-center')).toContainText('Senior Data Analyst');
+
+    // switching the main CV asks first, and moves the badge
+    await studioNav(page, 'My CVs');
+    const pm = page.getByTestId('rb-doc').filter({ has: page.getByText('Product Manager') });
+    page.once('dialog', (d) => d.accept());
+    await pm.getByTestId('rb-make-main').click();
+    await expect(pm.getByTestId('rb-main-badge')).toBeVisible();
+    await expect(page.getByTestId('rb-main-badge')).toHaveCount(1);
+    expect((await savedProfile(request, token)).headline).toBe('Product Manager');
   });
 });

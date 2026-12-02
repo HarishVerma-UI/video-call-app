@@ -165,7 +165,18 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
   const tone = atsTone(result.score);
   const requiredYears = Number(YEARS_RE.exec(jd)?.[1] ?? 0);
   const years = cvYears(cv);
-  const addKeyword = (k: string) => setCv((c) => (c.skills.some((s) => lc(s) === lc(k)) ? c : { ...c, skills: [...c.skills, k] }));
+  // Add a missing keyword to the CV. A CV with grouped skills shows the groups, not the flat
+  // list, so the keyword also goes into an "Additional skills" group to appear on the CV itself.
+  const addKeyword = (k: string) => setCv((c) => {
+    if (c.skills.some((s) => lc(s) === lc(k))) return c;
+    const groups = c.skillGroups?.length ? [...c.skillGroups] : undefined;
+    if (groups) {
+      const i = groups.findIndex((g) => /^additional skills$/i.test(g.category.trim()));
+      if (i >= 0) groups[i] = { ...groups[i], items: groups[i].items.trim() ? `${groups[i].items}, ${k}` : k };
+      else groups.push({ category: 'Additional skills', items: k });
+    }
+    return { ...c, skills: [...c.skills, k], ...(groups ? { skillGroups: groups } : {}) };
+  });
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true); setMsg(null);
@@ -208,16 +219,17 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
           <input ref={fileInput} type="file" accept=".pdf,.doc,.docx,.txt" hidden data-testid="cv-file-input"
             onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadFile(f); e.target.value = ''; }} />
           {mode === 'file' ? (
-            // File mode: show what we read, read-only. Switch to "Paste text" to edit it.
-            <textarea className="cd-text cd-text--readonly" value={cvEmpty ? '' : text} readOnly disabled aria-label="What we read from your CV" data-testid="cv-text"
-              placeholder="Upload your CV and its text appears here." />
+            // File mode: the uploaded file is the CV, so the text box stays empty.
+            // Switch to "Paste text" to use different text instead.
+            <textarea className="cd-text cd-text--readonly" value="" readOnly disabled aria-label="CV text (not used while a file is selected)" data-testid="cv-text"
+              placeholder={cvEmpty ? 'Upload your CV file above, we read it for you.' : `${meta.fileName || 'Your CV'} is selected and used for the match. Switch to Paste text to use different text.`} />
           ) : (
             <textarea ref={textRef} className="cd-text" value={text} spellCheck={false} aria-label="Your CV as text" data-testid="cv-text"
               placeholder="Paste your CV here: name, headline, SUMMARY, SKILLS, EXPERIENCE, EDUCATION…"
               onChange={(e) => { setText(e.target.value); setTextEdited(true); }} />
           )}
           <div className="cd-card__foot">
-            <span>{textEdited && text.trim() ? <b className="cd-edited">Analyze reads this into your CV</b> : mode === 'text' ? <>Paste your CV, then press Analyze</> : !cvEmpty ? <>Read-only here · or <button type="button" className="cd-linkbtn" onClick={pasteText}>paste CV text</button> instead</> : <><I d={P.check} size={12} /> Same CV as your profile tools · {meta.dirty ? 'not saved yet' : 'in sync'}</>}</span>
+            <span>{textEdited && text.trim() ? <b className="cd-edited">Analyze reads this into your CV</b> : mode === 'text' ? <>Paste your CV, then press Analyze</> : !cvEmpty ? <>Using your CV file · or <button type="button" className="cd-linkbtn" onClick={pasteText}>paste CV text</button> instead</> : <><I d={P.check} size={12} /> Same CV as your profile tools · {meta.dirty ? 'not saved yet' : 'in sync'}</>}</span>
             <span className="cd-mono">{wordsCount} words</span>
           </div>
         </section>

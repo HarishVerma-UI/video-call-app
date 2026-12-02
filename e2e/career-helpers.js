@@ -61,14 +61,22 @@ async function studioNav(page, label) {
   if (vp) await page.mouse.move(Math.round(vp.width * 0.6), Math.round(vp.height * 0.6));
 }
 
-/** Load a demo CV into masterCV (from the Templates page's "Demo CV" menu), then open `then`. */
+/** Load an example CV into masterCV (from the Templates page's "Examples by industry" menu), then open `then`. */
 const DEMO_LABEL = { tech: /Tech/, healthcare: /Healthcare/, civil: /Civil/, callcenter: /Call Center/, hr: /^HR/, finance: /Finance/ };
 async function loadDemo(page, id, then = '/career') {
   await openStudio(page, '/career/cv');
   await page.getByTestId('demo-menu').click();
   await page.getByRole('menuitem', { name: DEMO_LABEL[id] }).click();
-  await expect(page.locator('.aa-msg--ok')).toContainText('Demo loaded');
+  await expect(page.locator('.aa-msg--ok')).toContainText('Example loaded');
   if (then) await openStudio(page, then);
+}
+
+/** The CV as the Templates page shows it (the same masterCV every studio page uses), then back to `back`. */
+async function cvPreviewText(page, back = 'Job match') {
+  await studioNav(page, 'Templates');
+  const text = await page.locator('.tg__card.is-center').innerText();
+  if (back) await studioNav(page, back);
+  return text;
 }
 
 /** Live ATS score from the status bar. */
@@ -94,4 +102,4 @@ function textCv({ name = 'Rahul Verma', phone = '+91 98111 22334' } = {}) {
   ].join('\n'), 'utf8');
 }
 
-module.exports = { freshMember, freshPhone, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo };
+module.exports = { freshMember, freshPhone, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo, cvPreviewText };

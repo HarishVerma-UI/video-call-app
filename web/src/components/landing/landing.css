@@ -13,6 +13,7 @@
 @import "tailwindcss/theme.css" layer(theme);
 @tailwind utilities source(none);
 @source "./Landing.jsx";
+@source "./TopicPages.jsx";
 @source not inline("grid");
 
 /* Dark mode follows the landing's toggle (a `.dark` class on the root, set from
@@ -113,3 +114,19 @@
 
 /* Dark mode: the brand blue (#1E6BFF) is too dark to read as text on navy; lift it. */
 .hl.dark .text-\[\#1E6BFF\] { color: #6b9dff; }
+
+/* space-y-*: Tailwind's version has zero specificity, so the app's global
+ * "p, h1, h2, h3 { margin: 0 }" resets wiped it out and stacked text had no gaps.
+ * Same spacing, scoped to the landing root so it wins. */
+.hl .space-y-1 > :not(:last-child) { margin-block-end: calc(0.25rem * 1); }
+.hl .space-y-1\\.5 > :not(:last-child) { margin-block-end: calc(0.25rem * 1.5); }
+.hl .space-y-2 > :not(:last-child) { margin-block-end: calc(0.25rem * 2); }
+.hl .space-y-2\\.5 > :not(:last-child) { margin-block-end: calc(0.25rem * 2.5); }
+.hl .space-y-3 > :not(:last-child) { margin-block-end: calc(0.25rem * 3); }
+.hl .space-y-3\\.5 > :not(:last-child) { margin-block-end: calc(0.25rem * 3.5); }
+.hl .space-y-4 > :not(:last-child) { margin-block-end: calc(0.25rem * 4); }
+.hl .space-y-5 > :not(:last-child) { margin-block-end: calc(0.25rem * 5); }
+.hl .space-y-6 > :not(:last-child) { margin-block-end: calc(0.25rem * 6); }
+.hl .space-y-8 > :not(:last-child) { margin-block-end: calc(0.25rem * 8); }
+.hl .space-y-10 > :not(:last-child) { margin-block-end: calc(0.25rem * 10); }
+.hl .space-y-14 > :not(:last-child) { margin-block-end: calc(0.25rem * 14); }

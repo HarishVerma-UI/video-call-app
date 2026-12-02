@@ -19,7 +19,7 @@ test.describe('Public CV link', () => {
     // Step 1: load a demo CV so there's something to share
     await page.getByTestId('demo-menu').click();
     await page.getByRole('menuitem', { name: /Healthcare/ }).click();
-    await expect(page.locator('.aa-msg--ok')).toContainText('Demo loaded');
+    await expect(page.locator('.aa-msg--ok')).toContainText('Example loaded');
 
     // Step 2: open the panel: handle suggested from the name, contact hidden by default
     await page.getByTestId('cv-public-link').click();

@@ -21,6 +21,11 @@ export interface BuilderCtx {
   toast: (text: string, undo?: () => void) => void;
   /** Go to a studio page outside the builder (dashboard, editor…). */
   goStudio: (s: 'dashboard' | 'role' | 'sync') => void;
+  /** The resume that is the member's main CV (masterCV, profile, Jobs), if one is chosen. */
+  mainId: string | null;
+  /** Make a resume the main CV: it replaces the master CV and the profile now, and its
+   *  later edits keep syncing there. Resolves false if the save failed. */
+  makeMain: (id: string) => Promise<boolean>;
 }
 export const Ctx = createContext<BuilderCtx | null>(null);
 export function useBuilder(): BuilderCtx {

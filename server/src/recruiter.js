@@ -5,7 +5,7 @@
 //
 //   GET    /api/recruiter/dashboard             → funnel + my jobs + recent applicants
 //   GET    /api/recruiter/applicants           → every applicant across my jobs (paged/searchable)
-//   GET    /api/recruiter/users                 → read-only directory of all members (paged/searchable)
+//   GET    /api/recruiter/users                 → read-only directory of job seekers (no staff accounts)
 //   GET    /api/recruiter/jobs                  → my jobs (+ applicant counts)
 //   POST   /api/recruiter/jobs                  → create a job I own
 //   PATCH  /api/recruiter/jobs/:id              → edit my job
@@ -142,8 +142,9 @@ export function createRecruiter(opts) {
   async function listPeople(req, res) {
     await requireStaff(req);
     const { page, limit, search } = pageParams(req, 25, 100);
-    const roleRaw = new URL(req.url, 'http://x').searchParams.get('role') ?? '';
-    const role = ['member', 'recruiter', 'super_admin'].includes(roleRaw) ? roleRaw : '';
+    // The talent directory lists job seekers only: never other recruiters or admins,
+    // whatever ?role= asks for (admins manage staff accounts in the admin console).
+    const role = 'member';
     const empty = { users: [], total: 0, page, limit };
     if (!store) return sendJson(res, 200, empty);
     const skip = (page - 1) * limit;

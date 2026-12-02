@@ -257,7 +257,7 @@ export function MasterCvProvider({ children }: { children: ReactNode }) {
     if (!p) return;
     setState((s) => ({
       cv: structuredClone(p.cv),
-      meta: { fileName: `Sample · ${p.label}`, hasUploadedCV: false, lastSyncedAt: s?.meta.lastSyncedAt ?? null, source: 'sample', dirty: true, roleId: p.roleId },
+      meta: { fileName: `Example · ${p.label}`, hasUploadedCV: false, lastSyncedAt: s?.meta.lastSyncedAt ?? null, source: 'sample', dirty: true, roleId: p.roleId },
     }));
   }, []);
   const uploadCv = useCallback(async (file: File) => {

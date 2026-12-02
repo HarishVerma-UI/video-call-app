@@ -141,10 +141,13 @@ test('people directory lists all members for staff, read-only, searchable and ro
   const search = await api(t.base, 'GET', '/api/recruiter/users?search=Directory%20Candidate', null, rec1.token);
   assert.ok(search.body.users.every((u) => u.name.includes('Directory')));
 
-  // Role filter returns only recruiters.
-  const recs = await api(t.base, 'GET', '/api/recruiter/users?role=recruiter', null, rec1.token);
-  assert.ok(recs.body.users.length >= 1);
-  assert.ok(recs.body.users.every((u) => u.role === 'recruiter'));
+  // Staff accounts never show: not by default, and not when ?role= asks for them.
+  assert.ok(list.body.users.every((u) => u.role === 'member'));
+  for (const role of ['recruiter', 'super_admin', '']) {
+    const r = await api(t.base, 'GET', `/api/recruiter/users?role=${role}`, null, rec1.token);
+    assert.ok(r.body.users.length >= 1);
+    assert.ok(r.body.users.every((u) => u.role === 'member'), `role=${role} leaked a staff account`);
+  }
 
   // View-only: there is no recruiter route to delete a user.
   assert.equal((await api(t.base, 'DELETE', `/api/recruiter/users/${seeker.user.id}`, null, rec1.token)).status, 404);
