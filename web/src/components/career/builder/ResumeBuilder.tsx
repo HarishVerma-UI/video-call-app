@@ -9,7 +9,7 @@ import { Applications } from './Applications';
 import { Ctx, useBuilder, type BuilderCtx, type View } from './ctx';
 import { LetterEditor } from './LetterEditor';
 import { Library } from './Library';
-import { MASTER_TAG, defaultDesign, fromCvData, newResume, now, pushVersionOf, tplFromCvPaper, type Doc, type ResumeDoc } from './model';
+import { MASTER_TAG, defaultDesign, fromCvData, newResume, now, pushVersionOf, toCvData, tplFromCvPaper, type Doc, type ResumeDoc } from './model';
 import { ResumeEditor } from './ResumeEditor';
 import { I, Ic, syncText, useBuilderStore } from './tools';
 import './builder.css';
@@ -65,8 +65,38 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
 
   // /career/builder?from=master[&tpl=<studio template>]: open the master CV here. One
   // "Master CV" document is reused; refreshing it saves the old content as a version first.
-  const { cv: master } = useMasterCv();
+  const { cv: master, saveToProfile } = useMasterCv();
   const handledFrom = useRef(false);
+
+  // The main CV: the resume tagged MASTER_TAG. Choosing it pushes it to masterCV + profile;
+  // after that, its edits sync there too (debounced), so every page uses the same CV.
+  const mainDoc = store.docs.find((d): d is ResumeDoc => d.kind === 'resume' && !d.deletedAt && d.tags.includes(MASTER_TAG)) ?? null;
+  const mainId = mainDoc?.id ?? null;
+  const pushed = useRef<{ id: string | null; key: string }>({ id: null, key: '' });
+  const makeMain = useCallback(async (id: string) => {
+    const d = store.docs.find((x): x is ResumeDoc => x.id === id && x.kind === 'resume');
+    if (!d) return false;
+    setStore((s) => ({ ...s, docs: s.docs.map((x) => (x.kind !== 'resume' ? x : {
+      ...x, tags: x.id === id ? [MASTER_TAG, ...x.tags.filter((t) => t !== MASTER_TAG)] : x.tags.filter((t) => t !== MASTER_TAG),
+    })) }));
+    const cv = toCvData(d);
+    pushed.current = { id, key: JSON.stringify(cv) };
+    try { await saveToProfile(cv); return true; } catch { return false; }
+  }, [store.docs, setStore, saveToProfile]);
+  useEffect(() => {
+    if (!mainDoc) return;
+    const cv = toCvData(mainDoc);
+    const key = JSON.stringify(cv);
+    // First sight of this main CV (page load, or it was just made main): nothing to push yet.
+    if (pushed.current.id !== mainDoc.id) { pushed.current = { id: mainDoc.id, key }; return; }
+    if (key === pushed.current.key) return;
+    const t = setTimeout(() => {
+      pushed.current = { id: mainDoc.id, key };
+      saveToProfile(cv).catch(() => toast('Couldn’t sync your main CV to your profile. It will try again on your next edit.'));
+    }, 1500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainDoc?.id, mainDoc?.updatedAt]);
   useEffect(() => {
     if (handledFrom.current) return;
     const q = new URLSearchParams(location.search);
@@ -93,6 +123,8 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
     if (existing) {
       const body = fromCvData(master, tpl ? { ...existing.design, ...defaultDesign(tpl), page: existing.design.page } : existing.design);
       updateDoc(existing.id, (d) => ({ ...pushVersionOf(d as ResumeDoc, 'Before refresh from master CV'), basics: { ...body.basics, photo: (d as ResumeDoc).basics.photo, website: (d as ResumeDoc).basics.website }, sections: body.sections, design: body.design }));
+      // This refresh came FROM the master CV; don't echo it back.
+      pushed.current = { id: existing.id, key: JSON.stringify(toCvData({ ...existing, basics: { ...body.basics, photo: existing.basics.photo, website: existing.basics.website }, sections: body.sections, design: body.design })) };
       history.replaceState(null, '', `${BASE}/${existing.id}`);
       setView({ v: 'doc', id: existing.id });
     } else {
@@ -105,8 +137,8 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ctx = useMemo<BuilderCtx>(() => ({ store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio }),
-    [store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio]);
+  const ctx = useMemo<BuilderCtx>(() => ({ store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio, mainId, makeMain }),
+    [store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio, mainId, makeMain]);
 
   const doc = view.v === 'doc' ? store.docs.find((d) => d.id === view.id && !d.deletedAt) : undefined;
   const counts = { docs: store.docs.filter((d) => !d.deletedAt).length, trash: store.docs.filter((d) => d.deletedAt).length, apps: store.apps.length };

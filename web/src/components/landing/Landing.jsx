@@ -7,6 +7,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { LANDING_ROUTES, applyRouteMeta, pathForRoute, routeFromPath } from './routes';
 import { HuddleLogo } from '../Brand';
+import { TOPIC_PAGES, TopicPage } from './TopicPages';
 import { setMode, useMode } from '../../theme';
 import './landing.css';
 
@@ -973,15 +974,16 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
   };
 
   // 4. Permanent Public CV Link Interactive Controls (Auto-cycles template & share pulse)
-  const [publicMobile, setPublicMobile] = useState('9876543210');
+  const [publicHandle, setPublicHandle] = useState('priya-sharma');
   const [isPublicPublished, setIsPublicPublished] = useState(true);
   const [hasUnpublishedEdit, setHasUnpublishedEdit] = useState(false);
   const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
   const [selectedTemplateIdx, setSelectedTemplateIdx] = useState(0);
   const [whatsappPulseActive, setWhatsappPulseActive] = useState(true);
 
-  const sanitizedMobile = publicMobile.replace(/[^0-9]/g, '') || '9876543210';
-  const publicShareUrl = `huddle.app/${sanitizedMobile}`;
+  // Public CV links use a name handle (never a phone number), like the real feature.
+  const cleanHandle = publicHandle.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'your-name';
+  const publicShareUrl = `huddlex.io/cv/${cleanHandle}`;
 
   useEffect(() => {
     if (!globalAutoPlay || reducedMotion) return;
@@ -1212,8 +1214,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               For Recruiters
             </a>
             <a
- href={pathForRoute('home') + '#community-network'}
- onClick={(e) => { e.preventDefault(); navigateTo('home', 'community-network'); }}
+ href={pathForRoute('community')}
+ onClick={(e) => { e.preventDefault(); navigateTo('community'); }}
               className={`${mutedText} hover:text-[#1E6BFF] transition-colors cursor-pointer`}
             >
               Community
@@ -1369,8 +1371,8 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               For Recruiters
             </a>
             <a
- href={pathForRoute('home') + '#community-network'}
- onClick={(e) => { e.preventDefault(); navigateTo('home', 'community-network'); }}
+ href={pathForRoute('community')}
+ onClick={(e) => { e.preventDefault(); navigateTo('community'); }}
               className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
               Community &amp; Feed
@@ -2667,7 +2669,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       2
                     </span>
                     <span>
-                      Make sure your mobile number is on the CV; it becomes your link.
+                      Pick a short handle, like your name. Your phone and email stay hidden unless you choose to show them.
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
@@ -2684,26 +2686,26 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       4
                     </span>
                     <span>
-                      Your link is ready: <strong>huddle.app/&lt;your mobile number&gt;</strong>. Copy it with one click.
+                      Your link is ready: <strong>huddlex.io/cv/&lt;your-handle&gt;</strong>. Copy it with one click.
                     </span>
                   </li>
                 </ol>
 
-                {/* Interactive Mobile Number -> Live Link Simulator */}
+                {/* Interactive handle -> live link simulator */}
                 <div className={`p-4 rounded-2xl border space-y-3 ${subtleSurface}`}>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <label
-                      htmlFor="public-mobile-input"
+                      htmlFor="public-handle-input"
                       className="text-xs font-bold"
                     >
-                      Try your mobile number:
+                      Try a handle:
                     </label>
                     <input
-                      id="public-mobile-input"
+                      id="public-handle-input"
                       type="text"
-                      value={publicMobile}
+                      value={publicHandle}
                       onChange={(e) => {
-                        setPublicMobile(e.target.value);
+                        setPublicHandle(e.target.value);
                         setHasUnpublishedEdit(true);
                       }}
                       className={`px-3 py-1.5 rounded-xl border text-xs font-mono ${
@@ -3319,6 +3321,12 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
         </main>
       )}
 
+      {/* Topic pages: /cv-builder, /ats-checker, /experts, /mock-interviews, /jobs, /community */}
+      {TOPIC_PAGES[activeRoute] && (
+        <TopicPage id={activeRoute} cardSurface={cardSurface} subtleSurface={subtleSurface} mutedText={mutedText}
+          navigateTo={navigateTo} pathForRoute={pathForRoute} />
+      )}
+
       {/* ======================================================================
           ROUTE 4: /public-cv-link (FULL STEP-BY-STEP PERMANENT LINK GUIDE)
          ====================================================================== */}
@@ -3355,9 +3363,9 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 </p>
               </div>
               <div className={`p-4 rounded-2xl border space-y-1.5 ${subtleSurface}`}>
-                <div className="font-extrabold text-[#1E6BFF]">Step 2 • Add your mobile number</div>
+                <div className="font-extrabold text-[#1E6BFF]">Step 2 • Choose your handle</div>
                 <p className={mutedText}>
-                  Your mobile number becomes your unique URL: huddle.app/919876543210. Each number belongs to one member only.
+                  Your handle becomes your link: huddlex.io/cv/priya-sharma. Each handle belongs to one member, and contact details stay hidden by default.
                 </p>
               </div>
               <div className={`p-4 rounded-2xl border space-y-1.5 ${subtleSurface}`}>
@@ -3401,10 +3409,15 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="space-y-2">
               <div className="font-bold text-slate-900 dark:text-white">Product</div>
               <ul className="space-y-1.5">
+                {[['cv-builder', 'AI CV builder'], ['ats-checker', 'ATS resume checker'], ['jobs', 'Jobs'], ['community', 'Community'], ['experts', 'Experts & mentors (soon)'], ['mock-interviews', 'Mock interviews (soon)']].map(([r, label]) => (
+                  <li key={r}>
+                    <a href={pathForRoute(r)} onClick={(e) => { e.preventDefault(); navigateTo(r); }} className="hover:text-[#1E6BFF] cursor-pointer">{label}</a>
+                  </li>
+                ))}
                 <li>
                   <a
- href={pathForRoute('home') + '#community-network'}
- onClick={(e) => { e.preventDefault(); navigateTo('home', 'community-network'); }}
+ href={pathForRoute('community')}
+ onClick={(e) => { e.preventDefault(); navigateTo('community'); }}
                     className="hover:text-[#1E6BFF] cursor-pointer"
                   >
                     Community &amp; Feed

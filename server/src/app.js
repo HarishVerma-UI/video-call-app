@@ -49,6 +49,12 @@ const LANDING_PAGES = {
   '/for-job-seekers': 'job-seekers',
   '/for-recruiters': 'recruiters',
   '/public-cv-link': 'public-cv-link',
+  '/cv-builder': 'cv-builder',
+  '/ats-checker': 'ats-checker',
+  '/experts': 'experts',
+  '/mock-interviews': 'mock-interviews',
+  '/jobs': 'jobs',
+  '/community': 'community',
 };
 // Old addresses that moved: permanent redirects (keep shared links working).
 const REDIRECTS = { '/beta': '/register' };
@@ -290,7 +296,31 @@ export function createApp(
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
+    if (path === '/sitemap.xml') return void (await serveSitemap(req, res));
     serveStatic(res, config.webDist, decodeURIComponent(path));
+  }
+
+  // sitemap.xml = the build's static pages (dist/sitemap.xml) + every open job posting
+  // (/jobs/<id>, public and indexable), so search engines and Google for Jobs find them.
+  async function serveSitemap(req, res) {
+    let xml;
+    try { xml = await fs.promises.readFile(path.join(config.webDist, 'sitemap.xml'), 'utf8'); }
+    catch { throw new HttpError(404, 'Not found'); }
+    try {
+      // APP_URL in production; otherwise the address this request came in on.
+      const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || 'http';
+      const base = (config.appUrl || (req.headers.host ? `${proto}://${req.headers.host}` : '')).replace(/\/+$/, '');
+      const open = base && social.jobs ? (await social.jobs.list({ activeOnly: true })).slice(0, 5000) : [];
+      const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+      const urls = open.map((j) => {
+        const mod = new Date(j.updatedAt || j.createdAt || Date.now());
+        const last = Number.isNaN(mod.getTime()) ? '' : `<lastmod>${mod.toISOString().slice(0, 10)}</lastmod>`;
+        return `  <url><loc>${esc(`${base}/jobs/${encodeURIComponent(j.id)}`)}</loc>${last}<priority>0.6</priority></url>`;
+      });
+      if (urls.length) xml = xml.replace('</urlset>', `${urls.join('\n')}\n</urlset>`);
+    } catch (err) { log('sitemap: could not list jobs', err); }
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    res.end(xml);
   }
 
   const server = http.createServer((req, res) => {

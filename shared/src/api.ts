@@ -573,6 +573,8 @@ export interface ApiClient {
   deleteMyAccount(input: { confirm: 'DELETE'; password?: string }): Promise<{ deleted: true }>;
   /** A shared job, viewable without an account. */
   publicJob(id: string): Promise<{ job: Job }>;
+  /** Open jobs for the public /jobs page (no sign-in). */
+  publicJobs(q?: string): Promise<{ jobs: Job[]; total: number }>;
   getProfile(userId: string): Promise<{ profile: Profile; posts: Post[] }>;
   searchPeople(opts?: { q?: string; role?: string }): Promise<{ people: Profile[] }>;
   uploadUrl(input: { kind: 'photo' | 'cv' | 'post'; contentType: string }): Promise<{ uploadUrl: string; key: string }>;
@@ -784,6 +786,7 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     deleteMyAccount: (input) => request('DELETE', '/api/account', input),
     publicCv: (slug) => request('GET', `/api/public/cv/${encodeURIComponent(slug)}`),
     publicJob: (id) => request('GET', `/api/public/jobs/${encodeURIComponent(id)}`),
+    publicJobs: (q = '') => request('GET', `/api/public/jobs${q ? `?q=${encodeURIComponent(q)}` : ''}`),
     requestConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/request`, {}),
     acceptConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/accept`, {}),
     declineConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/decline`, {}),

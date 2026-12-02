@@ -356,6 +356,15 @@ const visible = (r: ResumeBody) => r.sections.filter((s) => !s.hidden);
 const itemsOf = (r: ResumeBody, kind: SectionKind) => visible(r).filter((s) => s.kind === kind).flatMap((s) => s.items.filter((i) => !i.hidden));
 export const summaryOf = (r: ResumeBody) => visible(r).find((s) => s.kind === 'summary')?.text ?? '';
 
+const splitList = (s: string) => s.split(/[,;•\n]/).map((x) => x.trim()).filter(Boolean);
+function skillsOf(items: Item[]): Pick<CvData, 'skills' | 'skillGroups'> {
+  const grouped = items.some((i) => i.keywords?.trim());
+  if (!grouped) return { skills: items.map((i) => i.title).filter(Boolean) };
+  const skillGroups = items.filter((i) => i.title || i.keywords).map((i) => ({ category: i.title, items: i.keywords ?? '' }));
+  const skills = [...new Set(items.flatMap((i) => (i.keywords?.trim() ? splitList(i.keywords) : i.title ? [i.title] : [])))];
+  return { skills, skillGroups };
+}
+
 /** Resume → the studio's CvData (masterCV, public link, ATS engine). */
 export function toCvData(r: ResumeBody): CvData {
   const f = r.design.dateFormat;
@@ -364,7 +373,9 @@ export function toCvData(r: ResumeBody): CvData {
   return {
     name: r.basics.name, title: r.basics.headline, email: r.basics.email, phone: r.basics.phone, location: r.basics.location,
     summary: stripRich(summaryOf(r)),
-    skills: itemsOf(r, 'skills').map((s) => s.title).filter(Boolean),
+    // Grouped skills (title = category, keywords = the skills) come back as skill groups,
+    // with the individual skills (not the category names) in the flat list.
+    ...skillsOf(itemsOf(r, 'skills')),
     experience: itemsOf(r, 'experience').map((e) => ({
       title: e.title, company: e.subtitle, start: fmtDate(e.start, f), end: e.current ? 'Present' : fmtDate(e.end, f),
       description: stripRich(e.description), ...(e.keywords ? { stack: e.keywords } : {}),

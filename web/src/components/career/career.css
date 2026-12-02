@@ -932,3 +932,4 @@
 .cd-text--readonly { opacity: .75; cursor: not-allowed; resize: none; }
 .cd-linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--aa-accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
 @media (max-width: 640px) { .cd-card__head { flex-wrap: wrap; } .cd-card__head > .cd-mode { flex: 1 0 100%; order: 3; } .cd-mode button { flex: 1; justify-content: center; } }
+.cp-stage-ctas { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 8px; }

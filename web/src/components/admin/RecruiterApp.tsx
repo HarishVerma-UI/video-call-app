@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import {
   jobCategoryLabel, JOB_CATEGORIES, profileCompletion,
   type ApiClient, type ApplicationStatus, type DirectoryUser, type Job, type JobApplication,
-  type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard, type UserRole,
+  type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard,
 } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
 import '../../admin.css';
@@ -355,17 +355,16 @@ function CandidatesPage() {
   );
 }
 
-/* ================= PEOPLE (read-only directory of all members) ================= */
+/* ================= PEOPLE (read-only directory of job seekers; no staff accounts) ================= */
 function PeoplePage() {
   const { api } = useAuth();
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search, 300);
-  const [role, setRole] = useState<UserRole | ''>('member');
   const [minReady, setMinReady] = useState('');   // '', '70', '80', '90'
   const [skill, setSkill] = useState('');
   const [domain, setDomain] = useState('');        // ATS role id
   // Fetch a generous page; readiness/skill/domain are computed and filtered client-side.
-  const { data, loading } = usePage(() => api.recruiterListUsers({ page: 1, limit: 100, search: debounced, role }), [debounced, role]);
+  const { data, loading } = usePage(() => api.recruiterListUsers({ page: 1, limit: 100, search: debounced, role: 'member' }), [debounced]);
   const [detail, setDetail] = useState<DirectoryUser | null>(null);
 
   const all = data?.users ?? [];
@@ -393,8 +392,6 @@ function PeoplePage() {
         <FilterSelect value={minReady} onChange={setMinReady} label="Readiness"
           options={[['', 'Any readiness'], ['70', '70%+ ready'], ['80', '80%+ ready'], ['90', '90%+ ready']]} />
         <FilterSelect value={domain} onChange={setDomain} label="Domain" options={domainOpts} />
-        <FilterSelect value={role} onChange={(v) => setRole(v as UserRole | '')} label="Role"
-          options={[['member', 'Members'], ['', 'All roles'], ['recruiter', 'Recruiters'], ['super_admin', 'Admins']]} />
       </div>
       <div className="aa-toolbar" style={{ marginTop: -6 }}>
         <SearchBox value={skill} onChange={setSkill} placeholder="Filter by skill (e.g. React, Figma, SQL, CRM)…" />

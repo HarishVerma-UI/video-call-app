@@ -169,7 +169,7 @@ export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?:
         onRestore={(v) => { change(() => structuredClone(v.data)); say(`Restored “${v.name}”`); }}
         onDelete={(id) => updateDoc(doc.id, (d) => ({ ...(d as ResumeDoc), versions: (d as ResumeDoc).versions.filter((x) => x.id !== id) }))}
         render={(v) => <ResumePage body={v.data} docId={`v-${v.id}`} />} pageW={P.w} />;
-      case 'export': return <ExportPanel body={body} exportAs={exportAs} busy={busy} />;
+      case 'export': return <ExportPanel docId={doc.id} body={body} exportAs={exportAs} busy={busy} />;
       case 'notes': return <NotesPanel doc={doc} />;
       default: return <ContentPanel body={body} change={change} setSection={setSection} setItem={setItem} addSection={addSection} open={open} setOpen={setOpen} sel={sel} />;
     }
@@ -621,9 +621,10 @@ export function VersionsPanel<T>({ versions, onSave, onRestore, onDelete, render
 
 /* ================= export & share ================= */
 type ExportKind = 'pdf' | 'docx' | 'md' | 'json' | 'jsonresume' | 'txt' | 'csv';
-function ExportPanel({ body, exportAs, busy }: { body: ResumeBody; exportAs: (k: ExportKind) => Promise<void>; busy: string }) {
-  const { saveToProfile, cv: master } = useMasterCv();
-  const { goStudio } = useBuilder();
+function ExportPanel({ docId, body, exportAs, busy }: { docId: string; body: ResumeBody; exportAs: (k: ExportKind) => Promise<void>; busy: string }) {
+  const { cv: master } = useMasterCv();
+  const { goStudio, mainId, makeMain } = useBuilder();
+  const isMain = mainId === docId;
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const cv = useMemo(() => toCvData(body), [body]);
@@ -639,19 +640,21 @@ function ExportPanel({ body, exportAs, busy }: { body: ResumeBody; exportAs: (k:
   const save = async () => {
     if (master.name && body.basics.name && master.name !== body.basics.name && !confirm(`Your profile CV is for “${master.name}”. Replace it with this resume (${body.basics.name})?`)) return;
     setSaving(true); setMsg(null);
-    try {
-      await saveToProfile(cv);
-      setMsg({ ok: true, text: 'Saved to your profile. Jobs, applications, recruiters and the studio now use this resume.' });
-    } catch { setMsg({ ok: false, text: 'Could not save to your profile. Please try again.' }); }
-    finally { setSaving(false); }
+    const ok = await makeMain(docId);
+    setMsg(ok
+      ? { ok: true, text: 'Saved to your profile. This is now your main CV: Jobs, applications, recruiters and the studio use it, and your edits here keep syncing.' }
+      : { ok: false, text: 'Could not save to your profile. Please try again.' });
+    setSaving(false);
   };
   return (
     <div className="rb-export">
       <section className="aa-card rb-card" data-testid="rb-share">
         <h3>Use on Huddle</h3>
-        <p className="rb-hint">Make this resume your <strong>profile CV</strong>: the one recruiters see, used for job applications and every Resume tool.</p>
+        {isMain
+          ? <p className="rb-hint"><strong>This is your main CV.</strong> Edits here sync to Job match, Templates, your profile and job applications automatically.</p>
+          : <p className="rb-hint">Make this resume your <strong>main CV</strong>: the one recruiters see, used for job applications and every Resume tool. Later edits keep syncing.</p>}
         <div className="rb-inline">
-          <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void save()} disabled={saving} data-testid="rb-save-profile">{saving ? 'Saving…' : 'Save to my profile'}</button>
+          {!isMain && <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void save()} disabled={saving} data-testid="rb-save-profile">{saving ? 'Saving…' : 'Make this my main CV'}</button>}
           {msg?.ok && <button className="aa-btn aa-btn--sm" onClick={() => goStudio('sync')}>View my profile →</button>}
         </div>
         {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status">{msg.text}</p>}

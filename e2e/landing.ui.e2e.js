@@ -7,10 +7,16 @@ const { test, expect } = require('@playwright/test');
 test.use({ launchOptions: { slowMo: 0 } });
 
 const PAGES = [
-  { path: '/', title: /Upload your CV once/, h1: 'More than a job board. Where careers feel human.' },
-  { path: '/for-job-seekers', title: /For job seekers/, h1: /Upload once\. Build a stronger CV/ },
-  { path: '/for-recruiters', title: /For recruiters/, h1: /Complete, ATS-scored candidates/ },
-  { path: '/public-cv-link', title: /one permanent link/, h1: 'One link for your CV. Share it anywhere.' },
+  { path: '/', title: /Free AI CV Builder, ATS Resume Checker/, h1: 'More than a job board. Where careers feel human.' },
+  { path: '/for-job-seekers', title: /ATS CV Checker for Job Seekers/, h1: /Upload once\. Build a stronger CV/ },
+  { path: '/for-recruiters', title: /Post Jobs Free/, h1: /Complete, ATS-scored candidates/ },
+  { path: '/public-cv-link', title: /Online CV Link/, h1: 'One link for your CV. Share it anywhere.' },
+  { path: '/cv-builder', title: /Free AI Resume (&|&amp;) CV Builder/, h1: 'Free AI resume & CV builder with ATS-ready templates' },
+  { path: '/ats-checker', title: /Free ATS Resume Checker/, h1: 'Free ATS resume checker: score your CV against any job' },
+  { path: '/experts', title: /Career Mentors \(Coming Soon\)/, h1: 'Expert CV reviews and 1:1 career mentors, coming soon' },
+  { path: '/mock-interviews', title: /Mock Interviews in Your Browser \(Coming Soon\)/, h1: 'Live mock interviews in your browser, coming soon' },
+  { path: '/jobs', title: /Tech Jobs (&|&amp;) Direct Recruiter Video Connect/, h1: 'Jobs where you can talk to the hiring team' },
+  { path: '/community', title: /Career Community, CV Tips/, h1: 'A career community where people actually talk' },
 ];
 
 test.describe('Public website: SEO (no JavaScript)', () => {
@@ -26,7 +32,7 @@ test.describe('Public website: SEO (no JavaScript)', () => {
       expect(html.match(/<meta name="description"/g)).toHaveLength(1);
       // Step 2: canonical, robots, Open Graph, Twitter, structured data
       expect(html).toMatch(new RegExp(`<link rel="canonical" href="https?://[^"]+${p.path === '/' ? '/' : p.path}"`));
-      expect(html).toContain('<meta name="robots" content="index, follow"');
+      expect(html).toContain('<meta name="robots" content="index, follow');
       expect(html).toContain('<meta property="og:title"');
       expect(html).toContain('<meta name="twitter:card"');
       expect(html).toContain('application/ld+json');
@@ -61,13 +67,84 @@ test.describe('Public website: SEO (no JavaScript)', () => {
     for (const p of PAGES) expect(xml).toContain(`${p.path === '/' ? '/</loc>' : `${p.path}</loc>`}`);
   });
 
+  test('share previews and keywords: large image card, keywords, app + breadcrumb data', async ({ request }) => {
+    const html = await (await request.get('/for-job-seekers')).text();
+    expect(html).toMatch(/<meta name="keywords" content="[^"]*ATS CV checker/);
+    expect(html).toMatch(/<meta property="og:image" content="https?:\/\/[^"]+\/og-image\.png"/);
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image"');
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].flatMap((m) => JSON.parse(m[1]));
+    expect(blocks.map((b) => b['@type'])).toEqual(expect.arrayContaining(['WebApplication', 'BreadcrumbList']));
+    expect(blocks.find((b) => b['@type'] === 'WebApplication').offers.price).toBe('0');
+    const img = await request.get('/og-image.png');
+    expect(img.headers()['content-type']).toContain('image/png');
+  });
+
+  test('public job postings are crawlable: allowed in robots.txt, in the sitemap, with JobPosting data', async ({ request, page }) => {
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).not.toMatch(/^Disallow: \/jobs/m); // /jobs and /jobs/<id> are public
+    const login = await (await request.post('/api/auth/login', { data: { email: 'admin@example.test', password: 'admin-test-1234' } })).json();
+    const created = await request.post('/api/recruiter/jobs', {
+      headers: { Authorization: `Bearer ${login.token}` },
+      data: { title: `SEO Data Analyst ${Date.now().toString(36)}`, company: 'Acme Analytics', country: 'India', type: 'full-time', experience: 'mid', description: 'Analyse product data.', requirements: ['SQL'], skills: ['SQL', 'Excel'] },
+    });
+    expect(created.status()).toBe(201);
+    const { job } = await created.json();
+    expect(await (await request.get('/sitemap.xml')).text()).toContain(`/jobs/${job.id}</loc>`);
+    await page.goto(`/jobs/${job.id}`);
+    await expect(page).toHaveTitle(new RegExp(`${job.title} at Acme Analytics`));
+    const ld = JSON.parse(await page.locator('script[data-testid="job-ld"]').textContent());
+    expect(ld['@type']).toBe('JobPosting');
+    expect(ld.hiringOrganization.name).toBe('Acme Analytics');
+    expect(ld.employmentType).toBe('FULL_TIME');
+    expect(ld.jobLocation.address.addressCountry).toBe('India');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/jobs/${job.id}$`));
+  });
+
+  test('every page title names huddlex, and coming-soon pages say so', async ({ request }) => {
+    for (const p of PAGES) {
+      const html = await (await request.get(p.path)).text();
+      expect(html).toMatch(/<title>[^<]*huddlex[^<]*<\/title>/);
+      expect(html).toContain('<meta property="og:site_name" content="huddlex"');
+    }
+    for (const path of ['/experts', '/mock-interviews']) {
+      const html = await (await request.get(path)).text();
+      expect(html).toContain('coming soon');
+      expect(html).toContain('href="/career/expert"'); // the waitlist
+    }
+  });
+
   test('app pages are not the landing page (the app shell is served)', async ({ request }) => {
-    const html = await (await request.get('/jobs')).text();
+    const html = await (await request.get('/career')).text();
     expect(html).toContain('<div id="root"></div>');
   });
 });
 
 test.describe('Public website: in the browser', () => {
+  test('/jobs: visitors see open jobs (searchable, linked); signed-in members get the app Jobs page', async ({ page, request }) => {
+    const login = await (await request.post('/api/auth/login', { data: { email: 'admin@example.test', password: 'admin-test-1234' } })).json();
+    const title = `Public List Role ${Date.now().toString(36)}`;
+    const made = await request.post('/api/recruiter/jobs', { headers: { Authorization: `Bearer ${login.token}` }, data: { title, company: 'ListCo', country: 'India', skills: ['Go'] } });
+    expect(made.status()).toBe(201);
+    const { job } = await made.json();
+    // the public API hides who posted it
+    const pub = await (await request.get('/api/public/jobs')).json();
+    const row = pub.jobs.find((j) => j.id === job.id);
+    expect(row.title).toBe(title);
+    expect(row).not.toHaveProperty('postedBy');
+    // visitor
+    await page.goto('/jobs');
+    await expect(page.locator('.hl h1')).toHaveText('Jobs where you can talk to the hiring team');
+    const list = page.getByTestId('public-jobs');
+    await list.getByRole('searchbox').fill(title);
+    await expect(list.getByRole('link', { name: new RegExp(title) })).toHaveAttribute('href', `/jobs/${job.id}`);
+    // signed-in member at /jobs → the app's Jobs page, not the public page
+    const { signUpAndSignIn } = require('./career-helpers');
+    await signUpAndSignIn(page, request, 'Jobs Member');
+    await page.goto('/jobs');
+    await expect(page.getByTestId('rail-jobs')).toBeVisible();
+    await expect(page.locator('.hl')).toHaveCount(0);
+  });
+
   test('navigation between pages updates the URL, title and canonical; Back works', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -79,7 +156,7 @@ test.describe('Public website: in the browser', () => {
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
     await nav.getByRole('link', { name: 'For Recruiters' }).click();
     await expect(page).toHaveURL(/\/for-recruiters$/);
-    await expect(page).toHaveTitle(/For recruiters/);
+    await expect(page).toHaveTitle(PAGES[2].title);
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/for-recruiters$/);
     await expect(page.locator('.hl h1')).toHaveText(PAGES[2].h1);
     await nav.getByRole('link', { name: 'Public CV link' }).click();

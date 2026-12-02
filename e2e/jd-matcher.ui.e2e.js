@@ -4,7 +4,7 @@
 // save & sync → upload a CV file.
 
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, savedProfile, textCv, loadDemo } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, savedProfile, textCv, loadDemo, cvPreviewText } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -35,11 +35,11 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     await expect(page.getByTestId('jd-text')).toHaveValue(''); // nothing picked for you
     await expect(page.getByTestId('jd-text')).toHaveAttribute('placeholder', 'Add your job description');
 
-    // Step 1: a demo CV (from Templates) → shown read-only here in Upload file mode
+    // Step 1: an example CV (from Templates) → used as the CV file; the text box stays empty
     await loadDemo(page, 'tech');
-    await expect(page.getByTestId('cv-text')).toHaveValue(/Harish Kumar Verma/);
+    await expect(page.getByTestId('cv-drop')).toContainText('Example · Tech');
     await expect(page.getByTestId('cv-text')).toBeDisabled();
-    await expect(page.getByTestId('cv-text')).toHaveValue(/EXPERIENCE/);
+    await expect(page.getByTestId('cv-text')).toHaveValue('');
 
     // Step 2: search the live Huddle roles and pick one → its job description fills in
     await page.getByTestId('jd-search').fill(`Angular Lead ${TAG}`);
@@ -61,7 +61,7 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     await missing.getByRole('button', { name: /Storybook/ }).click();
     await expect(missing.getByRole('button', { name: /Storybook/ })).toHaveCount(0);
     await expect(results.locator('.cd-chip.is-hit', { hasText: 'Storybook' })).toBeVisible();
-    await expect(page.getByTestId('cv-text')).toHaveValue(/Storybook/);
+    expect(await cvPreviewText(page)).toContain('Storybook');
     expect(Number(await page.getByTestId('ats-score').textContent())).toBeGreaterThanOrEqual(Number(before));
 
     // Step 5: paste any job description (Spanish) → Analyze → accented skills are matched/missing
@@ -78,13 +78,17 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     // Step 7: switch to Paste text, edit the CV → Analyze re-reads it via the server CV parser
     await page.getByTestId('jd-text').fill('Requirements: Kubernetes, Angular');
     const cvText = page.getByTestId('cv-text');
-    const lines = (await cvText.inputValue()).split('\n'); // what the read-only preview shows
     await page.getByTestId('cv-mode-text').click();
     await expect(page.getByTestId('cv-drop')).toHaveCount(0);
     await expect(cvText).toBeEditable();
     await expect(cvText).toHaveValue(''); // Paste text starts empty
-    lines[1] = 'Principal Front-End Engineer'; // the headline line
-    await cvText.fill(lines.join('\n').replace(/\nSKILLS\n/, '\nSKILLS\nKubernetes, '));
+    await cvText.fill([
+      'Harish Kumar Verma', 'Principal Front-End Engineer', 'harish.verma@example.com | +91 90000 00001 | Bengaluru', '',
+      'SUMMARY', 'Front-end architect with 10+ years building Angular platforms, micro frontends and design systems.', '',
+      'SKILLS', 'Kubernetes, Angular, TypeScript, Storybook, Module Federation, RxJS, NgRx', '',
+      'EXPERIENCE', 'Senior UI Developer - Acme Tech (2015 - Present)', 'Led a 12-person UI team and cut bundle size by 40%', '',
+      'EDUCATION', 'B.Tech - Computer Science - 2014', '',
+    ].join('\n'));
     await expect(page.locator('.cd-edited')).toBeVisible();
     await page.getByTestId('jd-analyze').click();
     await expect(page.locator('.cd-edited')).toHaveCount(0);
@@ -109,7 +113,8 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     await page.getByTestId('cv-file-input').setInputFiles({ name: 'rahul.txt', mimeType: 'text/plain', buffer: textCv() });
     await expect(page.getByTestId('cv-scan')).toContainText('Scan complete', { timeout: 20_000 });
     await expect(page.getByTestId('cv-mode-file')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('cv-text')).toHaveValue(/Rahul Verma|Customer Support Executive/);
+    await expect(page.getByTestId('cv-text')).toHaveValue('');
+    expect(await cvPreviewText(page)).toMatch(/Rahul Verma|Customer Support Executive/);
   });
 
   test('a LaTeX (CID-font) PDF CV is read as real text, never as font garbage', async ({ page, request }) => {
@@ -118,12 +123,13 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     const pdf = require('node:path').join(__dirname, '../server/test/fixtures/java-cv-latex.pdf');
     await page.getByTestId('cv-file-input').setInputFiles(pdf);
     await expect(page.getByTestId('cv-scan')).toContainText('Scan complete', { timeout: 30_000 });
-    const text = page.getByTestId('cv-text');
+    await page.getByRole('button', { name: 'Done' }).click();
     // (the name stays the account's; upload fills the empty profile fields from the PDF)
-    await expect(text).toHaveValue(/Java/);
-    await expect(text).toHaveValue(/Spring Boot/);
-    await expect(text).toHaveValue(/Kubernetes/);
-    expect(await text.inputValue()).not.toMatch(/CIDInit|LMSans|LMRoman|FontAwesome|TeX users/);
+    const text = await cvPreviewText(page);
+    expect(text).toMatch(/Java/);
+    expect(text).toMatch(/Spring Boot/);
+    expect(text).toMatch(/Kubernetes/);
+    expect(text).not.toMatch(/CIDInit|LMSans|LMRoman|FontAwesome|TeX users/);
   });
 
   test('state survives a reload; no open roles still works with a pasted JD', async ({ page, request }) => {

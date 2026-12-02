@@ -96,9 +96,9 @@ function CvToolbar({ tpl, middle }: { tpl: TemplateId; middle?: ReactNode }) {
       <div className="cp-toolbar aa-toolbar cp-noprint">
         <button className="aa-btn cp-iconbtn" onClick={syncFromProfile} disabled={syncing} aria-label="Sync from my profile" title="Sync from my profile"><Ic d={ICON.sync} size={15} />{syncing && <span>Syncing…</span>}</button>
         <DemoMenu onPick={(p) => {
-          if (meta.dirty && !confirm('Replace your unsaved changes with this demo CV?')) return;
+          if (meta.dirty && !confirm('Replace your unsaved changes with this example CV?')) return;
           loadSample(p.id);
-          setMsg(`Demo loaded: ${p.label}. It's an editable copy; your profile isn't changed.`);
+          setMsg(`Example loaded: ${p.label}. It's an editable copy; your profile isn't changed.`);
         }} />
         {middle}
         <span className="aa-spacer" />
@@ -110,7 +110,7 @@ function CvToolbar({ tpl, middle }: { tpl: TemplateId; middle?: ReactNode }) {
   );
 }
 
-/** "Start from a demo CV": recruiter-grade demo personas in one compact dropdown. */
+/** "Start from an example": recruiter-grade example CVs by industry in one compact dropdown. */
 function DemoMenu({ onPick }: { onPick: (p: (typeof PERSONAS)[number]) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -123,12 +123,12 @@ function DemoMenu({ onPick }: { onPick: (p: (typeof PERSONAS)[number]) => void }
   }, [open]);
   return (
     <div className="cp-demo" ref={ref}>
-      <button className="aa-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" title="Start from a recruiter-grade demo CV" data-testid="demo-menu">
-        <Ic d={ICON.spark} size={15} /> Demo CV <Ic d="M6 9l6 6 6-6" size={14} />
+      <button className="aa-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" title="Start from a recruiter-grade example CV" data-testid="demo-menu">
+        <Ic d={ICON.spark} size={15} /> Examples by industry <Ic d="M6 9l6 6 6-6" size={14} />
       </button>
       {open && (
         <div className="cp-demo__menu" role="menu">
-          <p className="cp-demo__hint">Recruiter-grade demos. Loads an editable copy, your profile isn't changed.</p>
+          <p className="cp-demo__hint">Recruiter-grade example CVs. Loads an editable copy, your profile isn't changed.</p>
           {PERSONAS.map((p) => {
             const [industry, role] = p.label.split(': ');
             return (
@@ -144,7 +144,7 @@ function DemoMenu({ onPick }: { onPick: (p: (typeof PERSONAS)[number]) => void }
 }
 
 /** 3D Template Stage — browse every template pre-filled with the member's real CV. */
-function TemplateStagePage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: StudioSection) => void }) {
+function TemplateStagePage({ tpl, setTpl, go, aiOn }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: StudioSection) => void; aiOn: boolean }) {
   const { cv } = useMasterCv();
   const [cat, setCat] = useState<TemplateFilter>('All');
   return (
@@ -158,7 +158,14 @@ function TemplateStagePage({ tpl, setTpl, go }: { tpl: TemplateId; setTpl: (id: 
       <div className="aa-card cp-card cp-noprint cp-stage-card">
         <TemplateGallery
           templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={CV_LABELS} cat={cat} onCat={setCat}
-          cta={<button className="aa-btn aa-btn--primary" onClick={() => go('editor')} data-testid="stage-use">Use this template &amp; edit <Ic d={ICON.next} size={15} /></button>}
+          cta={(
+            <div className="cp-stage-ctas">
+              {aiOn && <button className="aa-btn" onClick={() => go('role')} data-testid="stage-ai">
+                <Ic d={ICON.wand} size={15} /> Write it with AI
+              </button>}
+              <button className="aa-btn aa-btn--primary" onClick={() => go('editor')} data-testid="stage-use">Use this template &amp; edit <Ic d={ICON.next} size={15} /></button>
+            </div>
+          )}
         />
       </div>
     </div>
@@ -469,7 +476,7 @@ function CareerStudio({ exit, openProfile }: { exit: () => void; openProfile: ()
   const body = (() => {
     switch (section) {
       case 'builder': return <ResumeBuilder goStudio={go} />;
-      case 'cv': return <TemplateStagePage tpl={tpl} setTpl={setTpl} go={go} />;
+      case 'cv': return <TemplateStagePage tpl={tpl} setTpl={setTpl} go={go} aiOn={!!aiOn} />;
       case 'role': return <AiCvChatPage go={go} />;
       case 'expert': return <ExpertHelpPage go={go} aiOn={!!aiOn} />;
       default: return <StudioDashboard go={go} aiOn={!!aiOn} />;

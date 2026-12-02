@@ -74,10 +74,10 @@ export function useScanRunner() {
   const scanSample = (id: string) => {
     const p = PERSONAS.find((x) => x.id === id);
     // A sample has nothing to upload: it lands in masterCV as the "Syncing" stage runs.
-    if (p) run('sample', `Sample · ${p.label}`, async () => {
+    if (p) run('sample', `Example · ${p.label}`, async () => {
       await new Promise((r) => { timers.current.push(window.setTimeout(r, (SCAN_STAGES.length - 1) * STAGE_MS + 250)); });
       loadSample(id);
-      return 'Sample loaded into the studio, not saved to your profile.';
+      return 'Example loaded into the studio, not saved to your profile.';
     });
   };
   return { scan, setScan, scanFile, scanSample };

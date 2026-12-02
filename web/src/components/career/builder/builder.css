@@ -362,3 +362,5 @@
 .rb-letter-body .rb-date { opacity: .75; }
 .rb-letter-body .rb-desc p + p { margin-top: .8em; }
 .rb-letter-close { margin-top: .6em !important; }
+.rb-doc.is-main { border-color: color-mix(in srgb, var(--aa-accent) 55%, var(--aa-border)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--aa-accent) 14%, transparent); }
+.rb-main-badge { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--aa-accent-soft); color: var(--aa-accent); font-size: 11px; font-weight: 700; }
