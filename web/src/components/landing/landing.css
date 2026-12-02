@@ -15,6 +15,12 @@
 @source "./Landing.jsx";
 @source not inline("grid");
 
+/* Dark mode follows the landing's OWN toggle (a `.dark` class on the root),
+ * not the device's prefers-color-scheme. Without this, Tailwind's default media
+ * strategy turns every `dark:` utility on for a phone in system dark mode while
+ * the page itself is still in light mode — which washed out cards on mobile. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @utility hl-grid {
   display: grid;
 }

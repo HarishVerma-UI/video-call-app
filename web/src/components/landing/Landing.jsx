@@ -1071,7 +1071,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
   const mutedText = darkMode ? 'text-slate-400' : 'text-slate-600';
 
   return (
-    <div className={`hl min-h-screen font-sans antialiased transition-colors ${pageSurface}`}>
+    <div className={`hl ${darkMode ? 'dark' : ''} min-h-screen font-sans antialiased transition-colors ${pageSurface}`}>
       {/* Custom Optical Laser & Auto-Motion Keyframes (Respects prefers-reduced-motion) */}
       <style>{`
         @keyframes huddleLaserScan {
