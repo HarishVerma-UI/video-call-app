@@ -7,6 +7,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { LANDING_ROUTES, applyRouteMeta, pathForRoute, routeFromPath } from './routes';
 import { HuddleLogo } from '../Brand';
+import { setMode, useMode } from '../../theme';
 import './landing.css';
 
 // ============================================================================
@@ -712,7 +713,9 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
   }, []);
   // Title, description, canonical and Open Graph follow the visible page.
   useEffect(() => { applyRouteMeta(activeRoute); }, [activeRoute]);
-  const [darkMode, setDarkMode] = useState(false);
+  // One light/dark setting for the whole site (same as the app's toggle).
+  const darkMode = useMode() === 'dark';
+  const setDarkMode = (on) => setMode(on ? 'dark' : 'light');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -1478,35 +1481,35 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 <div
                   className={`relative overflow-hidden border rounded-2xl p-5 sm:p-6 shadow-sm space-y-5 ${cardSurface}`}
                 >
-                  {/* Indigo Optical Laser Line Sweeping Document */}
+                  {/* Mint scan line sweeping the document */}
                   {heroScanning && (
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
                     >
-                      <div className="absolute left-0 right-0 h-14 bg-gradient-to-b from-transparent via-[#1E6BFF]/12 to-[#1E6BFF]/25 border-b-2 border-[#1E6BFF] shadow-[0_6px_22px_rgba(79,70,229,0.4)] huddle-laser-beam" />
+                      <div className="absolute left-0 right-0 h-9 bg-gradient-to-b from-transparent to-[#00D4A8]/12 border-b-2 border-[#00D4A8] shadow-[0_4px_14px_rgba(0,212,168,0.35)] huddle-laser-beam" />
                     </div>
                   )}
 
                   {/* Top Card Header & Re-Scan Button */}
-                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200/60 dark:border-slate-800">
-                    <div className="flex items-center gap-2">
-                      <FileText className="w-4 h-4 text-[#1E6BFF]" />
-                      <span className="text-xs font-bold">
+                  <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-slate-800">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 shrink-0 text-[#1E6BFF]" />
+                      <span className="text-xs font-bold truncate">
                         Harish-Kumar-Verma-CV.docx
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={runHeroLaserDemo}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EFF6FF] text-[#1E6BFF] text-[11px] font-bold hover:bg-[#DBE8FF] transition-colors cursor-pointer"
+                      className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EFF6FF] dark:bg-blue-950/60 text-[#1E6BFF] dark:text-blue-300 text-[11px] font-bold hover:bg-[#DBE8FF] dark:hover:bg-blue-950 transition-colors cursor-pointer"
                     >
                       <RefreshCw
                         className={`w-3 h-3 ${
                           heroScanning && !reducedMotion ? 'animate-spin' : ''
                         }`}
                       />
-                      <span>{heroScanning ? 'Scanning CV...' : 'Replay Scan'}</span>
+                      <span>{heroScanning ? 'Scanning…' : 'Replay scan'}</span>
                     </button>
                   </div>
 
@@ -1520,7 +1523,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                           key={step.id}
                           className={`p-2.5 rounded-xl border text-xs transition-all flex items-start gap-2 ${
                             isDone
-                              ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-semibold'
+                              ? 'bg-[#E6FBF6] dark:bg-[#00D4A8]/10 border-[#9FEBDA] dark:border-[#00D4A8]/40 text-[#00684F] dark:text-[#7EE8D2] font-semibold'
                               : isCurrent
                               ? 'bg-[#EFF6FF] dark:bg-blue-950/50 border-[#1E6BFF] text-[#1E6BFF] font-bold'
                               : `${subtleSurface} ${mutedText}`
