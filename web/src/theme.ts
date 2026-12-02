@@ -26,12 +26,13 @@ function savedMode(): Mode | null {
 }
 
 export function currentMode(): Mode {
+  if (typeof document === 'undefined') return 'light'; // build-time prerender of the landing pages
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
 function apply(mode: Mode) {
   document.documentElement.dataset.theme = mode;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#ebebf2' : '#0c0b11');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', mode === 'light' ? '#ffffff' : '#060d26');
   window.dispatchEvent(new CustomEvent('huddle:mode', { detail: mode }));
 }
 

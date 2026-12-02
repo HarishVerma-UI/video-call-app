@@ -13,7 +13,9 @@ RUN node -e "const f='package.json',p=require('./'+f);p.workspaces=['shared','we
  && npm install --no-audit --no-fund
 COPY shared shared
 COPY web web
-RUN npm exec -w @vca/web -- vite build
+# Public address for canonical links, Open Graph and the sitemap (compose passes https://$DOMAIN).
+ARG SITE_URL=https://huddlex.io
+RUN SITE_URL=$SITE_URL npm exec -w @vca/web -- vite build
 
 # ---------- 2. server dependencies ----------
 FROM node:22-alpine AS server-deps

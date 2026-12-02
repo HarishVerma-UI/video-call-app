@@ -9,7 +9,7 @@ import { build, defineConfig, type Plugin } from 'vite';
 // These proxies make /ws and /api look same-origin, so no CORS or URL juggling.
 const SERVER = process.env.VITE_DEV_SERVER ?? 'http://localhost:3001';
 // Public address used in canonical links, Open Graph and the sitemap.
-const SITE_URL = (process.env.SITE_URL ?? 'https://harish007.duckdns.org').replace(/\/+$/, '');
+const SITE_URL = (process.env.SITE_URL ?? 'https://huddlex.io').replace(/\/+$/, '');
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 

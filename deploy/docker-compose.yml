@@ -12,7 +12,10 @@ name: huddle
 
 services:
   app:
-    build: ..
+    build:
+      context: ..
+      args:
+        SITE_URL: https://${DOMAIN}
     restart: unless-stopped
     depends_on:
       mongo:
@@ -89,6 +92,7 @@ services:
       - "443:443/udp"
     environment:
       DOMAIN: ${DOMAIN}
+      REDIRECT_DOMAINS: ${REDIRECT_DOMAINS:-www.${DOMAIN}}
       ACME_EMAIL: ${ACME_EMAIL}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

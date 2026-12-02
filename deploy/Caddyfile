@@ -18,3 +18,10 @@
 	# Web app, REST API and the /ws WebSocket all go to the Node server.
 	reverse_proxy app:3001
 }
+
+# www and old addresses send people to the main domain (each gets its own certificate).
+# REDIRECT_DOMAINS in deploy/.env, comma-separated (defaults to www.$DOMAIN in docker-compose.yml),
+# e.g. "www.huddlex.io, harish007.duckdns.org".
+{$REDIRECT_DOMAINS} {
+	redir https://{$DOMAIN}{uri} permanent
+}

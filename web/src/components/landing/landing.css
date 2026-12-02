@@ -15,8 +15,8 @@
 @source "./Landing.jsx";
 @source not inline("grid");
 
-/* Dark mode follows the landing's OWN toggle (a `.dark` class on the root),
- * not the device's prefers-color-scheme. Without this, Tailwind's default media
+/* Dark mode follows the landing's toggle (a `.dark` class on the root, set from
+ * the site-wide light/dark mode in theme.ts), not the device's prefers-color-scheme. Without this, Tailwind's default media
  * strategy turns every `dark:` utility on for a phone in system dark mode while
  * the page itself is still in light mode — which washed out cards on mobile. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -110,3 +110,6 @@
   width: 24px;
   height: 22px;
 }
+
+/* Dark mode: the brand blue (#1E6BFF) is too dark to read as text on navy; lift it. */
+.hl.dark .text-\[\#1E6BFF\] { color: #6b9dff; }
