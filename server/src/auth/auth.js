@@ -234,14 +234,14 @@ export function createAuth(opts) {
     if (mode === 'recruiter' && !isRecruiter(user.role) && !isSuperAdmin(user.role)) {
       const status = user.recruiterApplication?.status;
       const message = status === 'pending'
-        ? 'Your recruiter application is awaiting admin approval.'
+        ? 'Your talent partner application is awaiting admin approval.'
         : status === 'rejected'
-          ? 'Your recruiter application was declined. Contact an administrator if you need help.'
-          : 'This account does not have approved recruiter access.';
+          ? 'Your talent partner application was declined. Contact an administrator if you need help.'
+          : 'This account does not have approved talent partner access.';
       throw new HttpError(403, message, { code: status === 'pending' ? 'recruiter-pending' : 'recruiter-not-approved' });
     }
     if (mode === 'user' && isRecruiter(user.role)) {
-      throw new HttpError(403, 'This account has recruiter access. Choose recruiter to sign in.', { code: 'recruiter-mode-mismatch' });
+      throw new HttpError(403, 'This account has talent partner access. Choose talent partner to sign in.', { code: 'recruiter-mode-mismatch' });
     }
   }
 

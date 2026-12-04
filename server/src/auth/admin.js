@@ -130,7 +130,7 @@ export function createAdmin(opts) {
       if (!['approved', 'rejected'].includes(body.recruiterApplicationStatus)) {
         fields.recruiterApplicationStatus = 'Choose approved or rejected.';
       } else if (target.recruiterApplication?.status !== 'pending') {
-        throw new HttpError(409, 'This recruiter application is no longer pending.');
+        throw new HttpError(409, 'This talent partner application is no longer pending.');
       } else {
         patch.recruiterApplication = {
           ...target.recruiterApplication,

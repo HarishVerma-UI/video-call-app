@@ -1,0 +1,103 @@
+// Small pieces shared by the Mentors directory and the Mentor Studio.
+import { MENTOR_CATEGORIES, type MentorCategory, type MentorSession, type MentorSessionStatus } from '@vca/shared';
+import { useEffect, useState, type ReactNode } from 'react';
+
+export const CAT_ICON: Record<MentorCategory, string> = { cv: '📄', ai: '🤖', frontend: '🎨', backend: '⚙️' };
+export const catLabel = (c: MentorCategory) => `${CAT_ICON[c]} ${MENTOR_CATEGORIES[c]}`;
+
+/** "Tue 9 Dec, 7:30 pm" in the viewer's own time zone. */
+export function fmtWhen(iso: string, opts: { day?: boolean } = {}): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const tomorrow = new Date(); tomorrow.setDate(today.getDate() + 1);
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (opts.day === false) return time;
+  if (d.toDateString() === today.toDateString()) return `Today, ${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `Tomorrow, ${time}`;
+  return `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+export function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+}
+
+export const STATUS_LABEL: Record<MentorSessionStatus, string> = {
+  pending: 'Awaiting mentor', confirmed: 'Confirmed', declined: 'Declined', cancelled: 'Cancelled', completed: 'Done', expired: 'Expired',
+};
+export function StatusPill({ status }: { status: MentorSessionStatus }) {
+  return <span className={`mn-status mn-status--${status}`}>{STATUS_LABEL[status]}</span>;
+}
+
+export function Stars({ value, count }: { value: number | null; count?: number }) {
+  if (value == null) return <span className="mn-stars mn-stars--none">New</span>;
+  return (
+    <span className="mn-stars" aria-label={`Rated ${value} out of 5${count != null ? ` from ${count} reviews` : ''}`}>
+      ★ {value.toFixed(1)}{count != null && <small> ({count})</small>}
+    </span>
+  );
+}
+
+export function Modal({ title, onClose, children, wide, testId }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; testId?: string }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="mn-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`mn-modal${wide ? ' mn-modal--wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
+        <button type="button" className="mn-modal__x" onClick={onClose} aria-label="Close">✕</button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Rate the other side of a finished session (1–5 stars + optional comment). */
+export function RatingModal({ session, onClose, onRate }: { session: MentorSession; onClose: () => void; onRate: (stars: number, comment: string) => Promise<void> }) {
+  const [stars, setStars] = useState(0);
+  const [hover, setHover] = useState(0);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const other = session.as === 'mentor' ? session.menteeName : session.mentorName;
+  const submit = async () => {
+    if (!stars) { setError('Choose 1 to 5 stars.'); return; }
+    setBusy(true); setError('');
+    try { await onRate(stars, comment.trim()); } catch (e) { setError(e instanceof Error && e.message ? e.message : 'Could not save your rating.'); setBusy(false); }
+  };
+  return (
+    <Modal title={`Rate ${other}`} onClose={onClose} testId="rate-modal">
+      <span className="mn-badge">{catLabel(session.category)}</span>
+      <h3 className="mn-modal__title">How was your 1:1 with {other}?</h3>
+      <p className="mn-muted">{fmtWhen(session.startAt)} · Your rating helps everyone choose well.</p>
+      <div className="mn-rate" role="radiogroup" aria-label="Stars" onMouseLeave={() => setHover(0)}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n} star${n > 1 ? 's' : ''}`}
+            className={`mn-rate__star${(hover || stars) >= n ? ' is-on' : ''}`} onMouseEnter={() => setHover(n)} onClick={() => setStars(n)} data-testid={`rate-star-${n}`}>★</button>
+        ))}
+      </div>
+      <label className="mn-label" htmlFor="rate-comment">A few words (optional)</label>
+      <textarea id="rate-comment" className="mn-input" rows={3} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={session.as === 'mentor' ? 'e.g. Came well prepared' : 'e.g. Clear, practical CV feedback'} />
+      {error && <p className="mn-error" role="alert">{error}</p>}
+      <button type="button" className="btn btn--primary btn--wide" onClick={() => void submit()} disabled={busy} data-testid="rate-submit">{busy ? 'Saving…' : 'Submit rating'}</button>
+    </Modal>
+  );
+}
+
+export function useToast(): [string, (msg: string) => void] {
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    if (!msg) return;
+    const t = setTimeout(() => setMsg(''), 3200);
+    return () => clearTimeout(t);
+  }, [msg]);
+  return [msg, setMsg];
+}
+export function Toast({ msg }: { msg: string }) {
+  return msg ? <div className="mn-toast" role="status" data-testid="mn-toast">{msg}</div> : null;
+}
+
+export function errText(e: unknown, fallback: string): string {
+  return e instanceof Error && e.message ? e.message : fallback;
+}

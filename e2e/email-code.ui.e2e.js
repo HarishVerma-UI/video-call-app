@@ -102,7 +102,7 @@ test.describe('Passwordless sign-in and onboarding', () => {
     await expect(page.getByTestId('role-recruiter')).toHaveAttribute('aria-checked', 'true');
     await page.getByLabel('Your name').fill('Rita Recruiter');
     await page.getByLabel('Company or organization').fill('Acme Hiring');
-    await page.getByLabel('Why do you need recruiter access?').fill('We hire frontend engineers every month.');
+    await page.getByLabel('Why do you need talent partner access?').fill('We hire frontend engineers every month.');
     await page.getByTestId('code-consent').check();
     await page.getByTestId('code-create').click();
     await expect(page.getByTestId('otp-welcome')).toContainText('pending review');

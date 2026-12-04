@@ -4,7 +4,7 @@
 // applications tracker. Everything is saved to this browser at once and synced to
 // the member's account (GET/PUT /api/career/workspace), so it follows them across
 // devices. "Save to my profile" makes a resume the master CV that the profile, Jobs
-// and recruiters use; a resume can also be published at /cv/<handle>.
+// and talent partners use; a resume can also be published at /cv/<handle>.
 import type { CvData, TemplateId } from '../CvPaper';
 
 /* ================= types ================= */
@@ -211,7 +211,7 @@ export const newApplication = (patch: Partial<Application> = {}): Application =>
   };
 };
 
-/** Tag on the document that mirrors the studio's master CV (profile / recruiters). */
+/** Tag on the document that mirrors the studio's master CV (profile / talent partners). */
 export const MASTER_TAG = 'master-cv';
 /** Closest New CV template for a studio (CvPaper) template, and back. */
 const PAPER_TO_TPL: Record<string, TplId> = {
@@ -675,10 +675,10 @@ export function readabilityChecks(r: ResumeBody): Finding[] {
   const b = r.basics;
   const add = (f: Omit<Finding, 'id'>) => out.push({ id: `${out.length}`, ...f });
   if (!b.name.trim()) add({ severity: 'error', text: 'Add your full name at the top.' });
-  if (!b.email.trim()) add({ severity: 'error', text: 'Add an email address so recruiters can reply.' });
+  if (!b.email.trim()) add({ severity: 'error', text: 'Add an email address so talent partners can reply.' });
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) add({ severity: 'error', text: `"${b.email}" doesn't look like a valid email address.` });
   if (!b.phone.trim()) add({ severity: 'warn', text: 'Add a phone number. It also becomes your public CV link.' });
-  if (!b.headline.trim()) add({ severity: 'warn', text: 'Add a headline (the role you want), it is the first thing ATS and recruiters match on.' });
+  if (!b.headline.trim()) add({ severity: 'warn', text: 'Add a headline (the role you want), it is the first thing ATS and talent partners match on.' });
   const vis = visible(r);
   const sum = vis.find((s) => s.kind === 'summary');
   const sw = words(stripRich(sum?.text ?? ''));

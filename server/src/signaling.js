@@ -314,6 +314,8 @@ export function attachSignaling(httpServer, options) {
     wss,
     notifyUser,
     isOnline,
+    /** Everyone signed in with the app open right now (one entry per person, not per tab). */
+    onlineUsers: () => [...presence.entries()].map(([userId, set]) => ({ userId, name: [...set][0]?.name ?? '' })),
     stats: () => ({
       rooms: rooms.size,
       participants: [...rooms.values()].reduce((n, r) => n + r.size, 0),

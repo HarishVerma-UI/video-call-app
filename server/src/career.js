@@ -29,7 +29,7 @@ const wlKey = (userId, feature) => `waitlist.${userId}.${feature}`;
  * and by the admin console.
  */
 export async function purgeUserData(userId, { users, social = {}, media, log = () => {} }) {
-  const { profiles, connections, posts, dms, jobs, notifications, publicCvs, settings } = social;
+  const { profiles, connections, posts, dms, jobs, notifications, publicCvs, settings, mentorSessions } = social;
   const profile = await profiles?.get?.(userId).catch(() => null);
   await Promise.all([
     media?.deleteFile?.(profile?.photoKey),
@@ -45,6 +45,8 @@ export async function purgeUserData(userId, { users, social = {}, media, log = (
     publicCvs?.removeByUser?.(userId),
     settings?.remove?.(wsKey(userId)),
     settings?.removeByPrefix?.(`waitlist.${userId}.`),
+    settings?.remove?.(`mentor.${userId}`),
+    mentorSessions?.removeByUser?.(userId),
   ].filter(Boolean));
   await users.remove(userId);
   log(`account ${userId}: all data deleted`);

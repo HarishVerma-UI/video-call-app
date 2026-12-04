@@ -76,14 +76,14 @@ export function AuthPage() {
             <h1 className="auth__title" id="public-page-title">{infoPage === 'about' ? 'About Huddle' : 'Privacy'}</h1>
             {infoPage === 'about' ? (
               <>
-                <p>Huddle brings people together for video calls and helps members connect around professional opportunities.</p>
-                <p>Members can build a profile and connect with others. Recruiter tools and job requirements are available only to accounts approved by an administrator.</p>
-                <p>Recruiter applications are reviewed by the Huddle administrators. Choosing recruiter at sign-in does not grant access by itself.</p>
+                <p>Huddle brings people together for video calls and helps job seekers, talent partners and mentors connect around professional opportunities.</p>
+                <p>Job seekers and mentors can build a profile and connect with others. Talent Partner tools and job requirements are available only to accounts approved by an administrator.</p>
+                <p>Talent Partner applications are reviewed by the Huddle administrators. Choosing talent partner at sign-in does not grant access by itself.</p>
               </>
             ) : (
               <>
                 <p>Huddle uses account information such as your name and email to provide sign-in and account services. Profile details you add, including work history, skills, location, and education, are used to support professional features.</p>
-                <p>If you apply for recruiter access, the company, website, and explanation you submit are visible to administrators who review the application. Approved recruiters can use the recruiter features allowed by their account role.</p>
+                <p>If you apply for talent partner access, the company, website, and explanation you submit are visible to administrators who review the application. Approved talent partners can use the talent partner features allowed by their account role.</p>
                 <p>Video calls and messaging are provided as part of the service. Avoid adding sensitive information that is not needed for your profile. The operator of this Huddle deployment is responsible for configuring data retention and publishing any additional legal disclosures required for its users.</p>
               </>
             )}

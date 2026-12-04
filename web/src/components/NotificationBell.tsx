@@ -5,7 +5,7 @@ import { ago } from '../format';
 import { usePresence, type PresenceMessage } from '../presence';
 
 /** Top-bar bell: live like/comment/call notifications with an unread badge. */
-export function NotificationBell({ onOpenPost, onJoinCall, onOpenApplications }: { onOpenPost?: (postId: string) => void; onJoinCall?: (roomId: string) => void; onOpenApplications?: () => void }) {
+export function NotificationBell({ onOpenPost, onJoinCall, onOpenApplications, onOpenMentors }: { onOpenPost?: (postId: string) => void; onJoinCall?: (roomId: string) => void; onOpenApplications?: () => void; onOpenMentors?: () => void }) {
   const { api } = useAuth();
   const { subscribe } = usePresence();
   const [items, setItems] = useState<Notification[]>([]);
@@ -54,7 +54,7 @@ export function NotificationBell({ onOpenPost, onJoinCall, onOpenApplications }:
     }
   };
 
-  const text = (n: Notification) => (n.kind === 'application' ? n.text : n.kind === 'like' ? 'liked your post' : n.kind === 'call' ? 'is calling you' : 'commented on your post');
+  const text = (n: Notification) => (n.kind === 'application' || n.kind === 'mentor' ? n.text : n.kind === 'like' ? 'liked your post' : n.kind === 'call' ? 'is calling you' : 'commented on your post');
 
   return (
     <div className="notif" ref={ref}>
@@ -63,33 +63,39 @@ export function NotificationBell({ onOpenPost, onJoinCall, onOpenApplications }:
         {unread > 0 && <span className="titlebar__badge">{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
-        <div className="notif__pop" role="menu">
-          <div className="notif__head">Notifications</div>
-          {items.length === 0 ? (
-            <p className="notif__empty">No notifications yet.</p>
-          ) : (
-            <ul className="notif__list">
-              {items.map((n) => (
-                <li key={n.id} className={`notif__item${n.read ? '' : ' is-unread'}`}>
-                  <button className="notif__row" onClick={() => { setOpen(false); if (n.kind === 'application') onOpenApplications?.(); else if (n.kind !== 'call' && n.postId && onOpenPost) onOpenPost(n.postId); }}>
-                    <span className={`notif__dot notif__dot--${n.kind}`} aria-hidden="true">{n.kind === 'like' ? '♥' : n.kind === 'call' ? '📞' : n.kind === 'application' ? '✓' : '💬'}</span>
-                    <span className="notif__text">
-                      <strong>{n.actorName || 'Someone'}</strong> {text(n)}
-                      {n.text && n.kind !== 'application' && <span className="notif__snippet">“{n.text}”</span>}
-                      <time className="notif__time">{ago(n.ts)}</time>
-                      {n.kind === 'call' && n.roomId && (
-                        <button className="btn btn--primary btn--small notif__join" onClick={(e) => { e.stopPropagation(); setOpen(false); onJoinCall?.(n.roomId as string); }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>
-                          Join call
-                        </button>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <>
+          <div className="notif__scrim" aria-hidden="true" onClick={() => setOpen(false)} />
+          <div className="notif__pop" role="dialog" aria-label="Notifications" data-testid="notif-panel">
+            <div className="notif__head">
+              <span>Notifications</span>
+              <button type="button" className="notif__close" onClick={() => setOpen(false)} aria-label="Close notifications">×</button>
+            </div>
+            {items.length === 0 ? (
+              <p className="notif__empty">No notifications yet.</p>
+            ) : (
+              <ul className="notif__list">
+                {items.map((n) => (
+                  <li key={n.id} className={`notif__item${n.read ? '' : ' is-unread'}`}>
+                    <button type="button" className="notif__row" onClick={() => { setOpen(false); if (n.kind === 'application') onOpenApplications?.(); else if (n.kind === 'mentor') onOpenMentors?.(); else if (n.kind !== 'call' && n.postId && onOpenPost) onOpenPost(n.postId); }}>
+                      <span className={`notif__dot notif__dot--${n.kind}`} aria-hidden="true">{n.kind === 'like' ? '♥' : n.kind === 'call' ? '📞' : n.kind === 'application' ? '✓' : n.kind === 'mentor' ? '★' : '💬'}</span>
+                      <span className="notif__text">
+                        <span><strong>{n.actorName || 'Someone'}</strong> {text(n)}</span>
+                        {n.text && n.kind !== 'application' && n.kind !== 'mentor' && <span className="notif__snippet">“{n.text}”</span>}
+                        <time className="notif__time">{ago(n.ts)}</time>
+                      </span>
+                    </button>
+                    {(n.kind === 'call' || n.kind === 'mentor') && n.roomId && (
+                      <button type="button" className="btn btn--primary btn--small notif__join" onClick={() => { setOpen(false); onJoinCall?.(n.roomId as string); }}>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" ry="2" /></svg>
+                        {n.kind === 'mentor' ? 'Join Meet' : 'Join call'}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
       )}
     </div>
   );

@@ -57,7 +57,7 @@ test.describe('UI: Admin dashboard', () => {
     const row = userRow(page, user.email);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(user.name);
-    await expect(row).toContainText('Member');
+    await expect(row).toContainText('Job Seeker');
 
     // Step 3: view details
     await row.getByTitle('View details').click();
@@ -78,7 +78,7 @@ test.describe('UI: Admin dashboard', () => {
     await expect(drawer.locator('.aa-msg--ok')).toHaveText('Saved.');
     await drawer.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(row).toContainText(updatedName);
-    await expect(row).toContainText('Recruiter');
+    await expect(row).toContainText('Talent Partner');
 
     // Step 5: the role filter finds them as a recruiter
     await page.getByLabel('Filter by role').selectOption('recruiter');

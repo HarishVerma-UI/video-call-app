@@ -127,6 +127,25 @@ export function createMedia(s3 = {}, log = () => {}) {
     );
   }
 
+  /** Write bytes straight to storage (server-side uploads, e.g. an admin attaching a CV
+   *  to an account they created). Same type and size checks as a browser upload. */
+  async function putFile({ userId, kind, contentType, data }) {
+    if (!configured) throw new MediaError('File uploads are not set up on this server yet.', 503);
+    const key = keyFor(kind, userId, contentType);
+    const body = validateUploadBuffer(kind, contentType, data);
+    if (localDirectory) {
+      const filePath = path.resolve(localDirectory, key);
+      if (!filePath.startsWith(`${localDirectory}${path.sep}`)) throw new MediaError('Invalid upload path.');
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await fs.writeFile(filePath, body, { flag: 'wx' });
+    } else {
+      const client = await getClient(s3);
+      const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+      await client.send(new PutObjectCommand({ Bucket: s3.bucket, Key: key, Body: body, ContentType: contentType }));
+    }
+    return key;
+  }
+
   async function hasFile(key) {
     if (!MEDIA_KEY.test(key)) return false;
     if (localDirectory) {
@@ -243,7 +262,7 @@ export function createMedia(s3 = {}, log = () => {}) {
     }
   }
 
-  return { configured, presignUpload, viewUrl, deleteFile, hasFile, handleLocal };
+  return { configured, presignUpload, putFile, viewUrl, deleteFile, hasFile, handleLocal };
 }
 
 export class MediaError extends Error {

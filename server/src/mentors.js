@@ -1,0 +1,601 @@
+// Mentors: a directory of mentors, 1:1 session booking, the Mentor Studio, emails,
+// reminders, ratings and the admin view of every session.
+//
+//   GET    /api/mentors?category=&q=                 mentors taking bookings, with open slots   [signed in]
+//   POST   /api/mentors/book-session                 { mentorId, category, startAt, goal, ats, tz }
+//                                                   → pending session + unique meet link; emails both  [signed in]
+//   GET    /api/mentors/sessions                     your sessions (as mentee and as mentor)    [signed in]
+//   POST   /api/mentors/sessions/:id/accept|decline  mentor answers a request                   [the mentor]
+//   POST   /api/mentors/sessions/:id/cancel          either side, before it starts              [participant]
+//   POST   /api/mentors/sessions/:id/complete        either side, after it starts               [participant]
+//   POST   /api/mentors/sessions/:id/rate            { stars 1-5, comment } once each side      [participant]
+//   GET    /api/mentor/studio                        settings, sessions, stats                  [mentor]
+//   PUT    /api/mentor/studio/settings               { tracks, accepting, slots, tz }           [mentor]
+//   GET    /api/mentor/sessions/:id/mentee           the mentee's profile and CV link           [the mentor]
+//   GET    /api/admin/mentor-sessions                every session, filters, summary            [super admin]
+//
+// A background tick (every minute) emails both sides a reminder before a confirmed
+// session, closes sessions once they are over (and emails both a "rate your session"
+// link), and expires requests the mentor never answered.
+import { randomBytes } from 'node:crypto';
+import { HttpError, readJson, sendJson } from './http.js';
+import { isSuperAdmin } from './auth/roles.js';
+import { createRateLimiter } from './auth/rateLimit.js';
+import { recordAudit, actorOf } from './audit.js';
+import { publicNotification } from './db/socialStore.js';
+import { escapeHtml as esc, layout } from './mailer.js';
+
+export const MENTOR_CATEGORIES = { cv: 'CV Builder', ai: 'AI Coach', frontend: 'Frontend', backend: 'Backend' };
+const CATEGORY_IDS = Object.keys(MENTOR_CATEGORIES);
+export const SESSION_MINUTES = 30;
+const MAX_SLOTS = 60;
+const MAX_DAYS_AHEAD = 60;
+const settingsKey = (userId) => `mentor.${userId}`;
+
+/* ---------------- time + calendar helpers ---------------- */
+function validTz(tz) {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return 'UTC';
+  try { new Intl.DateTimeFormat('en', { timeZone: tz }); return tz; } catch { return 'UTC'; }
+}
+export function formatWhen(iso, tz = 'UTC') {
+  const d = new Date(iso);
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: validTz(tz), weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
+  }).format(d);
+}
+const icsDate = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsText = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+function fold(line) {
+  const out = [];
+  let rest = line;
+  while (rest.length > 74) { out.push(rest.slice(0, 74)); rest = ` ${rest.slice(74)}`; }
+  out.push(rest);
+  return out.join('\r\n');
+}
+/** A calendar invite (.ics) for one session, with a 15-minute alarm. */
+export function sessionIcs(s, { cancelled = false } = {}) {
+  const start = new Date(s.startAt);
+  const end = new Date(start.getTime() + (s.durationMin ?? SESSION_MINUTES) * 60_000);
+  const title = `huddlex 1:1 · ${MENTOR_CATEGORIES[s.category] ?? 'Mentoring'} · ${s.mentorName} & ${s.menteeName}`;
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//huddlex//Mentor sessions//EN', 'CALSCALE:GREGORIAN', `METHOD:${cancelled ? 'CANCEL' : 'PUBLISH'}`,
+    'BEGIN:VEVENT',
+    `UID:${s.id}@huddlex.io`,
+    `DTSTAMP:${icsDate(Date.now())}`,
+    `DTSTART:${icsDate(start)}`,
+    `DTEND:${icsDate(end)}`,
+    `SUMMARY:${icsText(title)}`,
+    `DESCRIPTION:${icsText(`Join the video call: ${s.joinUrl}${s.goal ? `\nFocus: ${s.goal}` : ''}`)}`,
+    `LOCATION:${icsText(s.joinUrl)}`,
+    `URL:${s.joinUrl}`,
+    `STATUS:${cancelled ? 'CANCELLED' : s.status === 'confirmed' ? 'CONFIRMED' : 'TENTATIVE'}`,
+    'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:huddlex 1:1 starts in 15 minutes', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR',
+  ];
+  return { filename: 'huddlex-session.ics', content: `${lines.map(fold).join('\r\n')}\r\n`, contentType: `text/calendar; charset=utf-8; method=${cancelled ? 'CANCEL' : 'PUBLISH'}` };
+}
+
+/* ---------------- email templates ---------------- */
+const button = (href, label) => `<a href="${esc(href)}" style="display:inline-block;padding:11px 20px;background:#1e6bff;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">${esc(label)}</a>`;
+const ghost = (href, label) => `<a href="${esc(href)}" style="display:inline-block;padding:10px 18px;border:1px solid #cbd5e1;color:#0a194e;border-radius:10px;text-decoration:none;font-weight:700">${esc(label)}</a>`;
+function facts(rows) {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;margin:0 0 16px;border:1px solid #e2e8f0;border-radius:12px">${rows
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `<tr><td style="padding:8px 12px;color:#7d89a6;font-size:13px;width:38%;vertical-align:top">${esc(k)}</td><td style="padding:8px 12px;font-size:14px;font-weight:600">${esc(v)}</td></tr>`)
+    .join('')}</table>`;
+}
+const joinBlock = (url) => `<p style="margin:0 0 6px">${button(url, 'Join Meet →')}</p><p style="margin:0 0 16px;font-size:12px;color:#7d89a6">Or open: <a href="${esc(url)}" style="color:#1e6bff">${esc(url)}</a></p>`;
+const plainFacts = (rows) => rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}: ${v}`).join('\n');
+const atsText = (s) => (typeof s.ats === 'number' ? `${s.ats}/100` : 'not scored yet');
+
+/** Each template returns { subject, text, html } (and the caller adds the .ics). */
+export const mentorEmails = {
+  requestToMentee(s, { sessionsUrl }) {
+    const cat = MENTOR_CATEGORIES[s.category];
+    const when = formatWhen(s.startAt, s.menteeTz);
+    const rows = [['Mentor', s.mentorName], ['Track', cat], ['When', `${when} · ${s.durationMin} min`], ['Your focus', s.goal], ['Status', 'Waiting for the mentor to accept']];
+    return {
+      subject: `Request sent: ${cat} 1:1 with ${s.mentorName}, ${when}`,
+      text: `Hi ${s.menteeName},\n\nYour 1:1 request is with ${s.mentorName}. We'll email you when they accept.\n\n${plainFacts(rows)}\n\nJoin link (works at the session time): ${s.joinUrl}\nYour sessions: ${sessionsUrl}\n\nThe calendar invite is attached.\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(s.menteeName)},</p><p style="margin:0 0 16px">Your 1:1 request is with <strong>${esc(s.mentorName)}</strong>. We'll email you as soon as they accept.</p>${facts(rows)}${joinBlock(s.joinUrl)}<p style="margin:0 0 8px">${ghost(sessionsUrl, 'My sessions')}</p><p style="margin:0;font-size:13px;color:#7d89a6">The calendar invite is attached.</p>`),
+    };
+  },
+  requestToMentor(s, { acceptUrl, studioUrl }) {
+    const cat = MENTOR_CATEGORIES[s.category];
+    const when = formatWhen(s.startAt, s.mentorTz);
+    const rows = [['Mentee', s.menteeName], ['Headline', s.menteeHeadline], ['Track', cat], ['When', `${when} · ${s.durationMin} min`], ['Focus', s.goal || 'Not given'], ['Smart CV ATS score', atsText(s)], ['Top skills', (s.menteeSkills ?? []).slice(0, 8).join(', ')]];
+    return {
+      subject: `New 1:1 request: ${s.menteeName} · ${cat} · ${when}`,
+      text: `Hi ${s.mentorName},\n\n${s.menteeName} asked for a 1:1 session.\n\n${plainFacts(rows)}\n\nAccept: ${acceptUrl}\nMentor Studio: ${studioUrl}\nJoin link: ${s.joinUrl}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(s.mentorName)},</p><p style="margin:0 0 16px"><strong>${esc(s.menteeName)}</strong> asked for a 1:1 session. Their Smart CV summary is below.</p>${facts(rows)}<p style="margin:0 0 16px">${button(acceptUrl, 'Accept request')} &nbsp; ${ghost(studioUrl, 'View in Mentor Studio')}</p><p style="margin:0 0 6px;font-size:13px;color:#475273">Join link for the session:</p><p style="margin:0;font-size:13px"><a href="${esc(s.joinUrl)}" style="color:#1e6bff">${esc(s.joinUrl)}</a></p>`),
+    };
+  },
+  confirmed(s, who) {
+    const other = who === 'mentee' ? s.mentorName : s.menteeName;
+    const name = who === 'mentee' ? s.menteeName : s.mentorName;
+    const when = formatWhen(s.startAt, who === 'mentee' ? s.menteeTz : s.mentorTz);
+    const rows = [[who === 'mentee' ? 'Mentor' : 'Mentee', other], ['Track', MENTOR_CATEGORIES[s.category]], ['When', `${when} · ${s.durationMin} min`], ['Focus', s.goal]];
+    return {
+      subject: `Confirmed: 1:1 with ${other}, ${when}`,
+      text: `Hi ${name},\n\nYour 1:1 session is confirmed.\n\n${plainFacts(rows)}\n\nJoin: ${s.joinUrl}\n\nThe calendar invite is attached. We'll remind you before it starts.\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your 1:1 session is <strong>confirmed</strong>.</p>${facts(rows)}${joinBlock(s.joinUrl)}<p style="margin:0;font-size:13px;color:#7d89a6">The calendar invite is attached. We'll remind you before it starts.</p>`),
+    };
+  },
+  reminder(s, who, minutes) {
+    const other = who === 'mentee' ? s.mentorName : s.menteeName;
+    const name = who === 'mentee' ? s.menteeName : s.mentorName;
+    const when = formatWhen(s.startAt, who === 'mentee' ? s.menteeTz : s.mentorTz);
+    const soon = minutes <= 1 ? 'now' : `in ${minutes} minutes`;
+    return {
+      subject: `Starts ${soon}: 1:1 with ${other}`,
+      text: `Hi ${name},\n\nYour ${MENTOR_CATEGORIES[s.category]} 1:1 with ${other} starts ${soon} (${when}).\n\nJoin: ${s.joinUrl}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your <strong>${esc(MENTOR_CATEGORIES[s.category])}</strong> 1:1 with <strong>${esc(other)}</strong> starts ${esc(soon)} (${esc(when)}).</p>${joinBlock(s.joinUrl)}<p style="margin:0;font-size:13px;color:#7d89a6">Tip: open the link a minute early to check your camera and mic.</p>`),
+    };
+  },
+  completed(s, who, rateUrl) {
+    const other = who === 'mentee' ? s.mentorName : s.menteeName;
+    const name = who === 'mentee' ? s.menteeName : s.mentorName;
+    return {
+      subject: `How was your 1:1 with ${other}? Rate the session`,
+      text: `Hi ${name},\n\nYour ${MENTOR_CATEGORIES[s.category]} 1:1 with ${other} is done. Thank you!\n\nPlease rate ${other} (1 to 5 stars). It takes ten seconds and helps everyone choose well:\n${rateUrl}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your <strong>${esc(MENTOR_CATEGORIES[s.category])}</strong> 1:1 with <strong>${esc(other)}</strong> is done. Thank you!</p><p style="margin:0 0 16px">Please rate ${esc(other)} from 1 to 5 stars. It takes ten seconds and helps everyone choose well.</p><p style="margin:0 0 8px">${button(rateUrl, `Rate ${other} ★`)}</p>`),
+    };
+  },
+  closed(s, who, kind) {
+    // kind: declined | cancelled | expired
+    const other = who === 'mentee' ? s.mentorName : s.menteeName;
+    const name = who === 'mentee' ? s.menteeName : s.mentorName;
+    const when = formatWhen(s.startAt, who === 'mentee' ? s.menteeTz : s.mentorTz);
+    const line = kind === 'declined' ? `${other} can't take your 1:1 request for ${when}.`
+      : kind === 'expired' ? `${other} didn't answer your 1:1 request for ${when} in time, so it was closed.`
+      : `${other} cancelled the 1:1 session on ${when}.`;
+    return {
+      subject: kind === 'cancelled' ? `Cancelled: 1:1 with ${other}, ${when}` : `Your 1:1 request with ${other} was not confirmed`,
+      text: `Hi ${name},\n\n${line}${who === 'mentee' ? ' You can book another mentor or another time on huddlex.' : ''}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">${esc(line)}</p>${who === 'mentee' ? '<p style="margin:0;color:#475273">You can book another mentor or another time on huddlex.</p>' : ''}`),
+    };
+  },
+};
+
+/* ---------------- shaping ---------------- */
+function publicSession(s, viewerId) {
+  if (!s) return null;
+  const as = s.mentorId === viewerId ? 'mentor' : s.menteeId === viewerId ? 'mentee' : 'admin';
+  const out = {
+    id: s.id,
+    as,
+    status: s.status,
+    category: s.category,
+    categoryLabel: MENTOR_CATEGORIES[s.category] ?? s.category,
+    startAt: new Date(s.startAt).toISOString(),
+    durationMin: s.durationMin ?? SESSION_MINUTES,
+    goal: s.goal ?? '',
+    roomId: s.roomId,
+    joinUrl: s.joinUrl,
+    mentorId: s.mentorId,
+    mentorName: s.mentorName,
+    mentorHeadline: s.mentorHeadline ?? '',
+    menteeId: s.menteeId,
+    menteeName: s.menteeName,
+    menteeHeadline: s.menteeHeadline ?? '',
+    menteeSkills: s.menteeSkills ?? [],
+    ats: typeof s.ats === 'number' ? s.ats : null,
+    createdAt: s.createdAt ? new Date(s.createdAt).toISOString() : null,
+    completedAt: s.completedAt ? new Date(s.completedAt).toISOString() : null,
+    cancelledBy: s.cancelledBy ?? null,
+    // ratings.mentor = the mentee's rating of the mentor; ratings.mentee = the mentor's rating of the mentee
+    ratings: {
+      mentor: s.ratings?.mentor ? { stars: s.ratings.mentor.stars, comment: s.ratings.mentor.comment ?? '' } : null,
+      mentee: s.ratings?.mentee ? { stars: s.ratings.mentee.stars, comment: s.ratings.mentee.comment ?? '' } : null,
+    },
+  };
+  return out;
+}
+
+function cleanSettings(v = {}) {
+  return {
+    tracks: Array.isArray(v.tracks) ? v.tracks.filter((t) => CATEGORY_IDS.includes(t)) : [],
+    accepting: v.accepting !== false,
+    slots: Array.isArray(v.slots) ? v.slots.filter((x) => typeof x === 'string') : [],
+    tz: validTz(v.tz),
+  };
+}
+const avg = (xs) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+
+export function createMentors({ users, social = {}, media, requireUser, notify = () => 0, mailer, appUrl = '', trustProxy = false, log = () => {}, reminderLeadMin = 60, completeGraceMin = 15, tickMs = 60_000 }) {
+  const { profiles, settings, mentorSessions: sessions, notifications } = social;
+  const bookLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 60_000 });
+
+  const baseFrom = (req) => {
+    if (appUrl) return appUrl.replace(/\/+$/, '');
+    const proto = (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim()) || 'http';
+    return req.headers.host ? `${proto}://${req.headers.host}` : '';
+  };
+  const linksFor = (s) => {
+    const base = s.baseUrl || appUrl || '';
+    return {
+      sessionsUrl: `${base}/mentors`,
+      studioUrl: `${base}/mentor/studio`,
+      acceptUrl: `${base}/mentor/studio?accept=${encodeURIComponent(s.id)}`,
+      rateUrl: `${base}/mentors?rate=${encodeURIComponent(s.id)}`,
+    };
+  };
+
+  async function getSettings(userId) {
+    const d = await settings?.get(settingsKey(userId));
+    return cleanSettings(d?.value ?? {});
+  }
+  async function requireMentor(req) {
+    const user = await requireUser(req);
+    const p = await profiles.get(user.id);
+    if (!p?.mentor) throw new HttpError(403, 'Mentor Studio is for mentors. Turn on “I’m available as a mentor” in your profile.', { code: 'not-mentor' });
+    return { user, profile: p };
+  }
+  /** Taken = a pending or confirmed session at that time. */
+  async function openSlots(mentorId, st, nowMs = Date.now()) {
+    const { items } = await sessions.find({ mentorId, status: ['pending', 'confirmed'], startAfter: new Date(nowMs - 60_000) });
+    const taken = new Set(items.map((s) => new Date(s.startAt).toISOString()));
+    return st.slots
+      .map((x) => new Date(x))
+      .filter((d) => !Number.isNaN(d.getTime()) && d.getTime() > nowMs + 5 * 60_000)
+      .map((d) => d.toISOString())
+      .filter((iso) => !taken.has(iso))
+      .sort();
+  }
+
+  async function sendMail(userId, mail, attachments) {
+    if (!mailer?.configured) return false;
+    try {
+      const u = await users.findById(userId);
+      if (!u?.email || !/@/.test(u.email)) return false;
+      const r = await mailer.send({ to: u.email, ...mail, attachments });
+      return r.delivered;
+    } catch (e) { log(`mentor email failed for ${userId}: ${e?.message || e}`); return false; }
+  }
+  async function inApp(userId, { actorId = null, actorName = '', text, roomId = null }) {
+    try {
+      const n = await notifications?.add({ userId, kind: 'mentor', actorId, actorName, roomId, text });
+      if (n) notify(userId, { type: 'notification', notification: publicNotification(n), unread: await notifications.unreadCount(userId) });
+    } catch (e) { log(`mentor in-app alert failed for ${userId}: ${e?.message || e}`); }
+  }
+  const push = (userId, session) => notify(userId, { type: 'mentor-session', session: publicSession(session, userId) });
+
+  /* ---------- directory ---------- */
+  async function listMentors(req, res, url) {
+    const me = await requireUser(req);
+    const category = url.searchParams.get('category') || '';
+    const q = (url.searchParams.get('q') || '').slice(0, 80);
+    const { items } = await profiles.search({ role: 'mentor', limit: 200 });
+    const done = (await sessions.find({ status: 'completed', limit: 5000 })).items;
+    const needle = q.trim().toLowerCase();
+    const out = [];
+    for (const p of items) {
+      const st = await getSettings(p.userId);
+      if (!st.accepting) continue;
+      const tracks = st.tracks;
+      if (category && !tracks.includes(category)) continue;
+      if (needle && ![p.name, p.headline, ...(p.skills ?? []), ...tracks.map((t) => MENTOR_CATEGORIES[t])].join(' ').toLowerCase().includes(needle)) continue;
+      const mine = done.filter((s) => s.mentorId === p.userId);
+      const stars = mine.map((s) => s.ratings?.mentor?.stars).filter(Boolean);
+      out.push({
+        userId: p.userId,
+        name: p.name ?? '',
+        headline: p.headline ?? '',
+        location: p.location ?? '',
+        skills: (p.skills ?? []).slice(0, 6),
+        hasPhoto: !!p.photoKey,
+        photoUrl: p.photoKey && media?.viewUrl ? await media.viewUrl(p.photoKey).catch(() => null) : null,
+        tracks,
+        rating: { avg: avg(stars), count: stars.length },
+        sessionsDone: mine.length,
+        nextSlots: (await openSlots(p.userId, st)).slice(0, 8),
+        isMe: p.userId === me.id,
+      });
+    }
+    // Bookable first, then best rated.
+    out.sort((a, b) => (b.nextSlots.length > 0) - (a.nextSlots.length > 0) || (b.rating.avg ?? 0) - (a.rating.avg ?? 0) || a.name.localeCompare(b.name));
+    sendJson(res, 200, { mentors: out, categories: MENTOR_CATEGORIES });
+  }
+
+  /* ---------- booking ---------- */
+  async function book(req, res) {
+    const user = await requireUser(req);
+    const limited = bookLimiter.hit(user.id);
+    if (!limited.ok) throw new HttpError(429, 'Too many booking requests. Try again later.', { retryAfterSec: limited.retryAfterSec });
+    const body = await readJson(req);
+    const mentorId = String(body.mentorId ?? '');
+    if (!mentorId) throw new HttpError(400, 'Choose a mentor.');
+    if (mentorId === user.id) throw new HttpError(400, 'You can’t book a session with yourself.');
+    const mentor = await profiles.get(mentorId);
+    if (!mentor?.mentor) throw new HttpError(404, 'This mentor isn’t available.');
+    const st = await getSettings(mentorId);
+    if (!st.accepting) throw new HttpError(409, 'This mentor has paused new bookings.', { code: 'paused' });
+    const category = String(body.category ?? '');
+    if (!CATEGORY_IDS.includes(category) || (st.tracks.length && !st.tracks.includes(category))) throw new HttpError(400, 'Choose one of this mentor’s tracks.', { fields: { category: 'Choose a track.' } });
+    const start = new Date(String(body.startAt ?? ''));
+    if (Number.isNaN(start.getTime())) throw new HttpError(400, 'Choose a time slot.', { fields: { startAt: 'Choose a time slot.' } });
+    const startIso = start.toISOString();
+    if (!(await openSlots(mentorId, st)).includes(startIso)) throw new HttpError(409, 'That time was just taken or is no longer open. Pick another slot.', { code: 'slot-taken' });
+    const clash = await sessions.find({ userId: user.id, status: ['pending', 'confirmed'], startAfter: new Date(start.getTime() - SESSION_MINUTES * 60_000), startBefore: new Date(start.getTime() + SESSION_MINUTES * 60_000) });
+    if (clash.total) throw new HttpError(409, 'You already have a session at that time.', { code: 'mentee-clash' });
+    const goal = typeof body.goal === 'string' ? body.goal.trim().slice(0, 300) : '';
+    const ats = Number.isFinite(Number(body.ats)) && body.ats !== null && body.ats !== '' ? Math.max(0, Math.min(100, Math.round(Number(body.ats)))) : null;
+    const mentee = (await profiles.get(user.id)) ?? {};
+    const mentorUser = await users.findById(mentorId);
+    const roomId = `session-${randomBytes(9).toString('hex')}`;
+    const baseUrl = baseFrom(req);
+    const s = await sessions.create({
+      mentorId, menteeId: user.id,
+      mentorName: mentorUser?.name || mentor.name || 'Mentor',
+      mentorHeadline: mentor.headline ?? '',
+      menteeName: user.name || mentee.name || 'Member',
+      menteeHeadline: mentee.headline ?? '',
+      menteeSkills: (mentee.skills ?? []).slice(0, 12),
+      ats, category, goal,
+      startAt: startIso, durationMin: SESSION_MINUTES,
+      menteeTz: validTz(body.tz), mentorTz: st.tz,
+      roomId, joinUrl: `${baseUrl}/r/${roomId}`, baseUrl,
+      status: 'pending',
+    });
+    const links = linksFor(s);
+    const ics = sessionIcs(s);
+    // Both emails go out together; neither failing blocks the booking.
+    const [menteeMailed, mentorMailed] = await Promise.all([
+      sendMail(s.menteeId, mentorEmails.requestToMentee(s, links), [ics]),
+      sendMail(s.mentorId, mentorEmails.requestToMentor(s, links), [ics]),
+    ]);
+    await inApp(s.mentorId, { actorId: user.id, actorName: s.menteeName, text: `requested a ${MENTOR_CATEGORIES[category]} 1:1 on ${formatWhen(startIso, s.mentorTz)}` });
+    push(s.mentorId, s);
+    recordAudit({ ...actorOf(user), action: 'booked a 1:1 mentor session', category: 'mentors', target: `${s.mentorName} · ${MENTOR_CATEGORIES[category]}`, meta: s.id });
+    log(`mentor session ${s.id} requested (${user.id} → ${mentorId}); emails: mentee=${menteeMailed} mentor=${mentorMailed}`);
+    sendJson(res, 201, { session: publicSession(s, user.id), emailed: { mentee: menteeMailed, mentor: mentorMailed } });
+  }
+
+  /* ---------- session actions ---------- */
+  async function loadFor(req, id) {
+    const user = await requireUser(req);
+    const s = await sessions.get(id);
+    if (!s || (s.mentorId !== user.id && s.menteeId !== user.id)) throw new HttpError(404, 'Session not found.');
+    return { user, s, role: s.mentorId === user.id ? 'mentor' : 'mentee' };
+  }
+  const changed = (s, by) => { push(s.mentorId, s); push(s.menteeId, s); recordAudit({ ...actorOf(by), action: `mentor session ${s.status}`, category: 'mentors', target: `${s.mentorName} & ${s.menteeName}`, meta: s.id }); };
+
+  async function finish(s) {
+    // "Done" emails to both, once.
+    const marked = await sessions.update(s.id, { doneMailSentAt: new Date() });
+    const { rateUrl } = linksFor(s);
+    await Promise.all([
+      sendMail(s.menteeId, mentorEmails.completed(s, 'mentee', rateUrl)),
+      sendMail(s.mentorId, mentorEmails.completed(s, 'mentor', rateUrl)),
+      inApp(s.menteeId, { actorId: s.mentorId, actorName: s.mentorName, text: 'Your 1:1 is done. Rate your mentor.' }),
+      inApp(s.mentorId, { actorId: s.menteeId, actorName: s.menteeName, text: 'Your 1:1 is done. Rate your mentee.' }),
+    ]);
+    return marked;
+  }
+
+  async function act(req, res, id, action) {
+    const { user, s, role } = await loadFor(req, id);
+    const nowMs = Date.now();
+    const startMs = new Date(s.startAt).getTime();
+    let next;
+    if (action === 'accept' || action === 'decline') {
+      if (role !== 'mentor') throw new HttpError(403, 'Only the mentor can answer this request.');
+      if (action === 'accept' && startMs < nowMs) throw new HttpError(409, 'This request’s time has passed.');
+      next = await sessions.transition(id, 'pending', { status: action === 'accept' ? 'confirmed' : 'declined', decidedAt: new Date() });
+      if (!next) throw new HttpError(409, 'This request was already answered.', { code: 'not-pending' });
+      if (action === 'accept') {
+        const ics = sessionIcs(next);
+        await Promise.all([
+          sendMail(next.menteeId, mentorEmails.confirmed(next, 'mentee'), [ics]),
+          sendMail(next.mentorId, mentorEmails.confirmed(next, 'mentor'), [ics]),
+          inApp(next.menteeId, { actorId: user.id, actorName: next.mentorName, roomId: next.roomId, text: `accepted your 1:1 on ${formatWhen(next.startAt, next.menteeTz)}` }),
+        ]);
+      } else {
+        await Promise.all([
+          sendMail(next.menteeId, mentorEmails.closed(next, 'mentee', 'declined')),
+          inApp(next.menteeId, { actorId: user.id, actorName: next.mentorName, text: 'couldn’t take your 1:1 request' }),
+        ]);
+      }
+    } else if (action === 'cancel') {
+      if (startMs < nowMs) throw new HttpError(409, 'This session has already started.');
+      next = await sessions.transition(id, ['pending', 'confirmed'], { status: 'cancelled', cancelledBy: role });
+      if (!next) throw new HttpError(409, 'This session can’t be cancelled now.');
+      const otherId = role === 'mentor' ? next.menteeId : next.mentorId;
+      const otherWho = role === 'mentor' ? 'mentee' : 'mentor';
+      await Promise.all([
+        sendMail(otherId, mentorEmails.closed(next, otherWho, 'cancelled'), [sessionIcs(next, { cancelled: true })]),
+        inApp(otherId, { actorId: user.id, actorName: user.name, text: 'cancelled your 1:1 session' }),
+      ]);
+    } else if (action === 'complete') {
+      if (startMs > nowMs) throw new HttpError(409, 'You can mark it done once the session has started.');
+      next = await sessions.transition(id, 'confirmed', { status: 'completed', completedAt: new Date() });
+      if (!next) throw new HttpError(409, 'Only a confirmed session can be marked done.');
+      next = await finish(next);
+    }
+    changed(next, user);
+    sendJson(res, 200, { session: publicSession(next, user.id) });
+  }
+
+  async function rate(req, res, id) {
+    const { user, s, role } = await loadFor(req, id);
+    if (s.status !== 'completed') throw new HttpError(409, 'You can rate a session once it’s done.');
+    const body = await readJson(req);
+    const stars = Number(body.stars);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) throw new HttpError(400, 'Choose 1 to 5 stars.', { fields: { stars: 'Choose 1 to 5 stars.' } });
+    const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, 500) : '';
+    // The mentee rates the mentor; the mentor rates the mentee.
+    const target = role === 'mentee' ? 'mentor' : 'mentee';
+    if (s.ratings?.[target]) throw new HttpError(409, 'You already rated this session.', { code: 'already-rated' });
+    const next = await sessions.update(id, { ratings: { ...(s.ratings ?? {}), [target]: { stars, comment, by: user.id, at: new Date().toISOString() } } });
+    recordAudit({ ...actorOf(user), action: `rated their ${target} ${stars}★`, category: 'mentors', target: target === 'mentor' ? s.mentorName : s.menteeName, meta: s.id });
+    push(role === 'mentee' ? s.mentorId : s.menteeId, next);
+    sendJson(res, 200, { session: publicSession(next, user.id) });
+  }
+
+  /* ---------- your sessions + studio ---------- */
+  async function mySessions(req, res) {
+    const user = await requireUser(req);
+    const { items } = await sessions.find({ userId: user.id, limit: 200 });
+    sendJson(res, 200, { sessions: items.map((s) => publicSession(s, user.id)) });
+  }
+
+  async function studio(req, res) {
+    const { user } = await requireMentor(req);
+    const st = await getSettings(user.id);
+    const { items } = await sessions.find({ mentorId: user.id, limit: 300 });
+    const done = items.filter((s) => s.status === 'completed');
+    const stars = done.map((s) => s.ratings?.mentor?.stars).filter(Boolean);
+    const atsList = items.map((s) => s.ats).filter((x) => typeof x === 'number');
+    sendJson(res, 200, {
+      settings: { ...st, slots: st.slots.filter((x) => new Date(x).getTime() > Date.now() - 24 * 3600_000).sort() },
+      openSlots: await openSlots(user.id, st),
+      sessions: items.map((s) => publicSession(s, user.id)),
+      stats: { completed: done.length, pending: items.filter((s) => s.status === 'pending').length, avgAts: avg(atsList), rating: { avg: avg(stars), count: stars.length } },
+      categories: MENTOR_CATEGORIES,
+    });
+  }
+
+  async function saveSettings(req, res) {
+    const { user } = await requireMentor(req);
+    const body = await readJson(req);
+    const cur = await getSettings(user.id);
+    const next = { ...cur };
+    if (body.tracks !== undefined) {
+      if (!Array.isArray(body.tracks)) throw new HttpError(400, 'Tracks must be a list.');
+      next.tracks = [...new Set(body.tracks.map(String).filter((t) => CATEGORY_IDS.includes(t)))];
+    }
+    if (body.accepting !== undefined) next.accepting = !!body.accepting;
+    if (body.tz !== undefined) next.tz = validTz(body.tz);
+    if (body.slots !== undefined) {
+      if (!Array.isArray(body.slots)) throw new HttpError(400, 'Slots must be a list of times.');
+      const nowMs = Date.now();
+      const max = nowMs + MAX_DAYS_AHEAD * 86400_000;
+      const seen = new Set();
+      for (const x of body.slots) {
+        const d = new Date(String(x));
+        if (Number.isNaN(d.getTime())) throw new HttpError(400, 'One of the slot times isn’t a valid date.');
+        if (d.getTime() < nowMs - 60_000 || d.getTime() > max) continue; // drop past / too far ahead
+        seen.add(d.toISOString());
+      }
+      if (seen.size > MAX_SLOTS) throw new HttpError(400, `Keep at most ${MAX_SLOTS} open slots.`);
+      next.slots = [...seen].sort();
+    }
+    await settings.set(settingsKey(user.id), next, user.id);
+    sendJson(res, 200, { settings: next, openSlots: await openSlots(user.id, next) });
+  }
+
+  async function menteeProfile(req, res, id) {
+    const { s, role } = await loadFor(req, id);
+    if (role !== 'mentor') throw new HttpError(403, 'Only the mentor can open the mentee’s CV.');
+    const p = await profiles.get(s.menteeId);
+    sendJson(res, 200, {
+      mentee: {
+        userId: s.menteeId,
+        name: s.menteeName,
+        headline: p?.headline ?? s.menteeHeadline ?? '',
+        location: p?.location ?? '',
+        bio: p?.bio ?? '',
+        skills: p?.skills ?? s.menteeSkills ?? [],
+        experience: (p?.experience ?? []).slice(0, 6),
+        education: (p?.education ?? []).slice(0, 4),
+        ats: typeof s.ats === 'number' ? s.ats : null,
+        cvName: p?.cvName ?? '',
+        cvUrl: p?.cvKey && media?.viewUrl ? await media.viewUrl(p.cvKey, { download: p.cvName || 'cv' }).catch(() => null) : null,
+      },
+    });
+  }
+
+  /* ---------- admin ---------- */
+  async function adminList(req, res, url) {
+    const user = await requireUser(req);
+    if (!isSuperAdmin(user.role)) throw new HttpError(403, 'Super-admin access required.');
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 25));
+    const status = url.searchParams.get('status') || '';
+    const q = (url.searchParams.get('search') || '').slice(0, 80);
+    const filter = { ...(status ? { status } : {}), ...(q.trim() ? { q: q.trim() } : {}) };
+    const { items, total } = await sessions.find({ ...filter, skip: (page - 1) * limit, limit });
+    const all = (await sessions.find({ limit: 10_000 })).items;
+    const byStatus = {};
+    for (const s of all) byStatus[s.status] = (byStatus[s.status] ?? 0) + 1;
+    sendJson(res, 200, {
+      sessions: items.map((s) => ({ ...publicSession(s, user.id), reminderSent: !!s.reminderSentAt })),
+      total, page, limit,
+      summary: {
+        total: all.length,
+        byStatus,
+        avgMentorRating: avg(all.map((s) => s.ratings?.mentor?.stars).filter(Boolean)),
+        avgMenteeRating: avg(all.map((s) => s.ratings?.mentee?.stars).filter(Boolean)),
+        mentors: new Set(all.map((s) => s.mentorId)).size,
+      },
+    });
+  }
+
+  /* ---------- background: reminders, auto-complete, expiry ---------- */
+  let ticking = false;
+  async function tick(nowMs = Date.now()) {
+    if (ticking || !sessions) return { reminded: 0, completed: 0, expired: 0 };
+    ticking = true;
+    const counts = { reminded: 0, completed: 0, expired: 0 };
+    try {
+      // 1) Reminder before a confirmed session (once).
+      const due = await sessions.find({ status: 'confirmed', reminderUnsent: true, startBefore: new Date(nowMs + reminderLeadMin * 60_000), startAfter: new Date(nowMs - 10 * 60_000) });
+      for (const s of due.items) {
+        const marked = await sessions.update(s.id, { reminderSentAt: new Date(nowMs) });
+        if (!marked) continue;
+        const minutes = Math.max(1, Math.round((new Date(s.startAt).getTime() - nowMs) / 60_000));
+        await Promise.all([
+          sendMail(s.menteeId, mentorEmails.reminder(s, 'mentee', minutes)),
+          sendMail(s.mentorId, mentorEmails.reminder(s, 'mentor', minutes)),
+          inApp(s.menteeId, { actorId: s.mentorId, actorName: s.mentorName, roomId: s.roomId, text: `Your 1:1 starts in ${minutes} min` }),
+          inApp(s.mentorId, { actorId: s.menteeId, actorName: s.menteeName, roomId: s.roomId, text: `Your 1:1 starts in ${minutes} min` }),
+        ]);
+        counts.reminded++;
+      }
+      // 2) Over (start + length + grace) and still confirmed → completed, ask both to rate.
+      const over = await sessions.find({ status: 'confirmed', startBefore: new Date(nowMs - (SESSION_MINUTES + completeGraceMin) * 60_000) });
+      for (const s of over.items) {
+        const next = await sessions.transition(s.id, 'confirmed', { status: 'completed', completedAt: new Date(nowMs) });
+        if (!next) continue;
+        await finish(next);
+        push(next.mentorId, next); push(next.menteeId, next);
+        counts.completed++;
+      }
+      // 3) Never answered before the start time → expired.
+      const stale = await sessions.find({ status: 'pending', startBefore: new Date(nowMs) });
+      for (const s of stale.items) {
+        const next = await sessions.transition(s.id, 'pending', { status: 'expired' });
+        if (!next) continue;
+        await sendMail(next.menteeId, mentorEmails.closed(next, 'mentee', 'expired'));
+        push(next.menteeId, next);
+        counts.expired++;
+      }
+      if (counts.reminded || counts.completed || counts.expired) log(`mentor tick: ${counts.reminded} reminded, ${counts.completed} completed, ${counts.expired} expired`);
+    } catch (e) {
+      log(`mentor tick failed: ${e?.message || e}`);
+    } finally {
+      ticking = false;
+    }
+    return counts;
+  }
+  const timer = tickMs > 0 ? setInterval(() => void tick(), tickMs) : null;
+  timer?.unref?.();
+
+  async function handle(req, res, path, url) {
+    if (!sessions) return false;
+    const m = req.method;
+    if (path === '/api/mentors' && m === 'GET') return (await listMentors(req, res, url), true);
+    if (path === '/api/mentors/book-session' && m === 'POST') return (await book(req, res), true);
+    if (path === '/api/mentors/sessions' && m === 'GET') return (await mySessions(req, res), true);
+    const act1 = path.match(/^\/api\/mentors\/sessions\/([a-f0-9]{24})\/(accept|decline|cancel|complete|rate)$/);
+    if (act1 && m === 'POST') return (act1[2] === 'rate' ? await rate(req, res, act1[1]) : await act(req, res, act1[1], act1[2]), true);
+    if (path === '/api/mentor/studio' && m === 'GET') return (await studio(req, res), true);
+    if (path === '/api/mentor/studio/settings' && m === 'PUT') return (await saveSettings(req, res), true);
+    const mentee = path.match(/^\/api\/mentor\/sessions\/([a-f0-9]{24})\/mentee$/);
+    if (mentee && m === 'GET') return (await menteeProfile(req, res, mentee[1]), true);
+    if (path === '/api/admin/mentor-sessions' && m === 'GET') return (await adminList(req, res, url), true);
+    return false;
+  }
+
+  return { handle, tick, close: () => { if (timer) clearInterval(timer); bookLimiter.close?.(); } };
+}

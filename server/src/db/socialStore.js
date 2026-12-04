@@ -4,6 +4,7 @@
 // versions onto a shared db and creates indexes.
 
 import { randomBytes } from 'node:crypto';
+import { connectMentorSessionStore, createMemoryMentorSessionStore } from './mentorStore.js';
 
 const now = () => new Date();
 const id12 = () => randomBytes(12).toString('hex');
@@ -1112,8 +1113,9 @@ export async function connectSocialStores(db, log = () => {}) {
   await db.collection('jobApplications').createIndex({ userId: 1, createdAt: -1 }, { name: 'job_apps_user' });
   await db.collection('auditEvents').createIndex({ ts: -1 }, { name: 'audit_recent' });
   await db.collection('auditEvents').createIndex({ category: 1, ts: -1 }, { name: 'audit_category' });
-  log('social stores ready (profiles, connections, posts, dms, ads, notifications, jobs, audit)');
-  return { profiles, connections, posts, dms, ads, notifications, jobs, audit, publicCvs, settings };
+  const mentorSessions = await connectMentorSessionStore(db);
+  log('social stores ready (profiles, connections, posts, dms, ads, notifications, jobs, audit, mentor sessions)');
+  return { profiles, connections, posts, dms, ads, notifications, jobs, audit, publicCvs, settings, mentorSessions };
 }
 
 export function createMemorySocialStores() {
@@ -1128,5 +1130,6 @@ export function createMemorySocialStores() {
     audit: createMemoryAuditStore(),
     publicCvs: createMemoryPublicCvStore(),
     settings: createMemorySettingsStore(),
+    mentorSessions: createMemoryMentorSessionStore(),
   };
 }

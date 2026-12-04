@@ -180,7 +180,7 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true); setMsg(null);
-    try { await saveToProfile(); setMsg({ ok: true, text: 'Saved. Jobs, applications and recruiters now see this CV.' }); }
+    try { await saveToProfile(); setMsg({ ok: true, text: 'Saved. Jobs, applications and talent partners now see this CV.' }); }
     catch (e) { setMsg({ ok: false, text: cvErrorText(e) }); }
     finally { setSaving(false); }
   };
@@ -329,7 +329,7 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
                 <button key={k} className={`cd-chip is-miss${prefMissing.includes(k) ? ' is-pref' : ''}`} onClick={() => addKeyword(k)} title={prefMissing.includes(k) ? 'Nice to have' : 'Required'}>+ {k}{prefMissing.includes(k) && <em>nice to have</em>}</button>
               )) : <span className="cd-good cd-strong">Every job keyword is covered.</span>}
             </div>
-            <p className="cd-muted cd-note">Only add skills you really have, recruiters check them in interviews.</p>
+            <p className="cd-muted cd-note">Only add skills you really have, talent partners check them in interviews.</p>
           </div>
         </div>
 

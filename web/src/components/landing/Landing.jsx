@@ -292,12 +292,12 @@ const JOB_SEEKER_STEPS = [
   {
     num: '03',
     title: 'Apply with a ready profile',
-    desc: 'Once your profile reaches 70% readiness with a CV attached, apply in one click. Recruiters receive a clean, structured profile.',
+    desc: 'Once your profile reaches 70% readiness with a CV attached, apply in one click. Talent Partners receive a clean, structured profile.',
     icon: CheckCircle2,
   },
   {
     num: '04',
-    title: 'Get a video call from the recruiter',
+    title: 'Get a video call from the talent partner',
     desc: 'Talk face to face inside Huddle right in your browser, no downloads, no external meeting links to copy, works on phones.',
     icon: Video,
   },
@@ -455,7 +455,7 @@ const PROFESSIONS_GRID = [
 const INITIAL_COMMUNITY_POSTS = [
   {
     id: 'post-recruiter',
-    persona: 'Recruiter',
+    persona: 'Talent Partner',
     badgeClass: 'bg-[#EFF6FF] text-[#1E6BFF] border-[#BFD6FF]',
     author: 'Meera Nair',
     initials: 'MN',
@@ -550,7 +550,7 @@ const SCAN_TO_JOB_MILESTONES = [
     seekerProblem: 'Waiting weeks in email threads or downloading clunky meeting apps.',
     recruiterProblem: 'Wasting time coordinating calendar links across separate tools.',
     huddleBridge: 'Apply in one click and talk face to face in the browser, on desktop or phone, with zero downloads.',
-    verifiedArtifact: 'Recruiter & candidate connected on live video',
+    verifiedArtifact: 'Talent Partner & candidate connected on live video',
     icon: Video,
   },
   {
@@ -560,9 +560,9 @@ const SCAN_TO_JOB_MILESTONES = [
     title: 'Shortlisted & Get Job',
     score: 92,
     readiness: 92,
-    seekerProblem: 'Zero visibility into whether a recruiter shortlisted or moved forward.',
+    seekerProblem: 'Zero visibility into whether a talent partner shortlisted or moved forward.',
     recruiterProblem: 'Fragmented hiring funnel updates across spreadsheets and chat.',
-    huddleBridge: 'Recruiters shortlist in one click while you see live application status through to your job offer.',
+    huddleBridge: 'Talent Partners shortlist in one click while you see live application status through to your job offer.',
     verifiedArtifact: 'Application shortlisted • Role matched & hired',
     icon: CheckCircle2,
   },
@@ -609,19 +609,19 @@ const FAQ_ITEMS = [
     a: 'PDF, DOC, DOCX and TXT.',
   },
   {
-    q: 'Can learners, job seekers, and recruiters post and talk on Huddle?',
+    q: 'Can learners, job seekers, and talent partners post and talk on Huddle?',
     a: 'Yes. Huddle includes a built-in professional network with posts, personal career updates, direct messages once connected, and in-browser video calls.',
   },
   {
     q: 'Who can see my phone and email?',
-    a: 'Only connections, recruiters you apply to, and people you give your public link to (only if you publish it).',
+    a: 'Only connections, talent partners you apply to, and people you give your public link to (only if you publish it).',
   },
   {
     q: 'Can I turn off my public CV link?',
     a: 'Yes, any time, with one click.',
   },
   {
-    q: 'Do recruiters need to install anything for video calls?',
+    q: 'Do talent partners need to install anything for video calls?',
     a: 'No. Calls run in the browser on desktop and phone.',
   },
   {
@@ -630,7 +630,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "What's the 70% readiness rule?",
-    a: 'A complete profile plus a CV before applying, so recruiters get quality applications and you get faster replies.',
+    a: 'A complete profile plus a CV before applying, so talent partners get quality applications and you get faster replies.',
   },
 ];
 
@@ -745,9 +745,9 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
   const [highlightedStepNum, setHighlightedStepNum] = useState(1);
   const [activeHopIdx, setActiveHopIdx] = useState(0);
 
-  // Community & Social Feed Interactive State (Recruiters, Learners & Job Seekers)
+  // Community & Social Feed Interactive State (Talent Partners, Learners & Job Seekers)
   const [communityPosts, setCommunityPosts] = useState(INITIAL_COMMUNITY_POSTS);
-  const [communityPersonaFilter, setCommunityPersonaFilter] = useState('All'); // 'All' | 'Recruiter' | 'Learner' | 'Job Seeker'
+  const [communityPersonaFilter, setCommunityPersonaFilter] = useState('All'); // 'All' | 'Talent Partner' | 'Learner' | 'Job Seeker'
   const [composerPersona, setComposerPersona] = useState('Job Seeker');
   const [composerDraft, setComposerDraft] = useState('');
   const [highlightedPostIdx, setHighlightedPostIdx] = useState(0);
@@ -807,12 +807,12 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
     const clean = composerDraft.trim();
     if (!clean) return;
     const badgeMap = {
-      Recruiter: 'bg-[#EFF6FF] text-[#1E6BFF] border-[#BFD6FF]',
+      'Talent Partner': 'bg-[#EFF6FF] text-[#1E6BFF] border-[#BFD6FF]',
       Learner: 'bg-amber-50 text-amber-800 border-amber-200',
       'Job Seeker': 'bg-emerald-50 text-emerald-800 border-emerald-200',
     };
     const roleMap = {
-      Recruiter: 'Hiring Lead • Open Roles',
+      'Talent Partner': 'Hiring Lead • Open Roles',
       Learner: 'Career Learner • Building Skills',
       'Job Seeker': 'Candidate • Ready to Apply',
     };
@@ -1003,7 +1003,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
     setTimeout(() => setCopiedPublicUrl(false), 2000);
   };
 
-  // 5. Recruiter Console Interactive State (/recruiters)
+  // 5. Talent Partner Console Interactive State (/recruiters)
   const [recruiterApplicants, setRecruiterApplicants] = useState([
     {
       id: 'cand-1',
@@ -1211,7 +1211,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   : `${mutedText} hover:text-[#1E6BFF]`
               }`}
             >
-              For Recruiters
+              For Talent Partners
             </a>
             <a
  href={pathForRoute('community')}
@@ -1368,7 +1368,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
               className="block w-full text-left py-2 hover:text-[#1E6BFF]"
             >
-              For Recruiters
+              For Talent Partners
             </a>
             <a
  href={pathForRoute('community')}
@@ -1428,18 +1428,27 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
             <div className="hl-grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
               {/* Left 6 Cols: Positioning Headline, Sub-Headline & Dual CTAs */}
               <div className="lg:col-span-6 space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EFF6FF] border border-[#BFD6FF] text-[#1E6BFF] text-xs font-bold">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>One CV everywhere</span>
-                </div>
+                <p className="inline-flex items-center gap-2 text-sm sm:text-base font-bold tracking-tight text-[#1E6BFF] dark:text-[#8DB5FF]">
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  Discover Opportunities. Connect Talent. Empower Growth.
+                </p>
+
+                <ul className="flex flex-wrap items-center gap-2 text-xs font-bold" aria-label="Who huddlex is for">
+                  {['Job Seeker', 'Talent Partner', 'Mentor'].map((who, i) => (
+                    <li key={who} className="inline-flex items-center gap-2">
+                      {i > 0 && <span aria-hidden="true" className={mutedText}>+</span>}
+                      <span className="px-3 py-1.5 rounded-full bg-[#EFF6FF] border border-[#BFD6FF] text-[#1E6BFF] dark:bg-[#1E6BFF]/15 dark:border-[#1E6BFF]/40 dark:text-[#8DB5FF]">{who}</span>
+                    </li>
+                  ))}
+                </ul>
 
                 <h1 className="text-3xl sm:text-[44px] font-extrabold tracking-tight leading-[1.12]">
-                  More than a job board.{' '}
-                  <span className="block text-[#1E6BFF]">Where careers feel human.</span>
+                  Good things happen{' '}
+                  <span className="block text-[#1E6BFF]">when people connect.</span>
                 </h1>
 
                 <p className={`text-base sm:text-lg leading-relaxed max-w-xl ${mutedText}`}>
-                  Job seekers, learners, and recruiters connect in one shared space. Keep one smart CV that scores itself, learn from people in your field, and go from a quick hello to a live video call without switching tabs.
+                  Find your next opportunity, exchange ideas, share knowledge and build something meaningful together.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -1448,7 +1457,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
                   >
-                    <span>I&apos;m looking for a job</span>
+                    <span>&apos;Find Opportunities</span>
                     <ArrowRight className="w-4 h-4" />
                   </a>
 
@@ -1457,7 +1466,15 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
                     className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl border text-sm font-bold transition-colors cursor-pointer ${cardSurface} hover:border-[#1E6BFF]`}
                   >
-                    <span>I&apos;m hiring</span>
+                    <span>&apos;I'm hiring</span>
+                    <Video className="w-4 h-4 text-[#1E6BFF]" />
+                  </a>
+                  <a
+ href={pathForRoute('recruiters')}
+ onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
+                    className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl border text-sm font-bold transition-colors cursor-pointer ${cardSurface} hover:border-[#1E6BFF]`}
+                  >
+                    <span>&apos;Share My Expertise</span>
                     <Video className="w-4 h-4 text-[#1E6BFF]" />
                   </a>
                 </div>
@@ -1469,7 +1486,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-[#00A383]" />
-                    Social feed for seekers, learners &amp; recruiters
+                    Social feed for seekers, learners &amp; talent partners
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <CheckCircle2 className="w-4 h-4 text-[#00A383]" />
@@ -1661,7 +1678,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
              ------------------------------------------------------------------ */}
           <section
             id="community-network"
-            aria-label="Huddle Social Network for Recruiters, Learners and Job Seekers"
+            aria-label="Huddle Social Network for Talent Partners, Learners and Job Seekers"
             className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 space-y-8"
           >
             {/* Founder / CEO Vision Banner */}
@@ -1693,7 +1710,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     detail: 'Document what you are learning, post progress, and get practical advice from practitioners.',
                   },
                   {
-                    who: 'For Recruiters & Founders',
+                    who: 'For Talent Partners & Founders',
                     detail: 'Share what your team actually values, spot talent early, and start real conversations.',
                   },
                 ].map((pillar) => (
@@ -1725,7 +1742,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       Share a post or personal opinion
                     </h3>
                     <p className={`text-xs mt-0.5 ${mutedText}`}>
-                      Try posting as a Job Seeker, Learner, or Recruiter
+                      Try posting as a Job Seeker, Learner, or Talent Partner
                     </p>
                   </div>
                   <MessageCircle className="w-4 h-4 text-[#1E6BFF]" />
@@ -1737,7 +1754,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                     Posting as:
                   </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {['Job Seeker', 'Learner', 'Recruiter'].map((roleOption) => (
+                    {['Job Seeker', 'Learner', 'Talent Partner'].map((roleOption) => (
                       <button
                         key={roleOption}
                         type="button"
@@ -1790,7 +1807,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               <div className="lg:col-span-7 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1.5">
-                    {['All', 'Recruiter', 'Learner', 'Job Seeker'].map((filter) => (
+                    {['All', 'Talent Partner', 'Learner', 'Job Seeker'].map((filter) => (
                       <button
                         key={filter}
                         type="button"
@@ -1907,7 +1924,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   Every scan moves you from raw CV to verified match and live job talks
                 </h2>
                 <p className={`text-sm ${mutedText}`}>
-                  Click any milestone or run the live scan sequence to see how Huddle bridges job seeker and recruiter problems step by step.
+                  Click any milestone or run the live scan sequence to see how Huddle bridges job seeker and talent partner problems step by step.
                 </p>
               </div>
 
@@ -2031,7 +2048,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 </div>
               </div>
 
-              {/* Active Stage Inspector: Seeker Problem + Recruiter Problem -> Huddle Bridge */}
+              {/* Active Stage Inspector: Seeker Problem + Talent Partner Problem -> Huddle Bridge */}
               <div
                 className={`p-5 sm:p-6 rounded-2xl border hl-grid grid-cols-1 lg:grid-cols-12 gap-6 items-center ${subtleSurface}`}
               >
@@ -2080,7 +2097,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                       }`}
                     >
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#1E6BFF]">
-                        Recruiter Problem
+                        Talent Partner Problem
                       </div>
                       <p className="text-xs leading-relaxed">
                         {activeMilestone.recruiterProblem}
@@ -2118,7 +2135,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <div>
                     <div className="text-xs font-extrabold">
                       {activeMilestone.score >= 80
-                        ? 'Ready for Recruiter Match'
+                        ? 'Ready for Talent Partner Match'
                         : activeMilestone.score >= 70
                         ? 'Almost Ready: Fix Gaps'
                         : 'Initial Scan: Needs Keywords'}
@@ -2140,7 +2157,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
                       className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold cursor-pointer ${subtleSurface}`}
                     >
-                      Recruiter Flow
+                      Talent Partner Flow
                     </a>
                   </div>
                 </div>
@@ -2169,7 +2186,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   {[
                     { id: 'both', label: 'Both Tracks (01–04)' },
                     { id: 'seekers', label: 'Job Seekers Only' },
-                    { id: 'recruiters', label: 'Recruiters Only' },
+                    { id: 'recruiters', label: 'Talent Partners Only' },
                   ].map((trk) => (
                     <button
                       key={trk.id}
@@ -2254,7 +2271,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 </div>
               )}
 
-              {/* Section 4: For Recruiters */}
+              {/* Section 4: For Talent Partners */}
               {(activeWorkflowTrack === 'both' ||
                 activeWorkflowTrack === 'recruiters') && (
                 <div
@@ -2267,7 +2284,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-[#1E6BFF]">
-                        For Recruiters &amp; Companies
+                        For Talent Partners &amp; Companies
                       </span>
                       <h2 className="text-2xl font-extrabold tracking-tight mt-1">
                         How Huddle works for your team
@@ -2278,7 +2295,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
                       className="text-xs font-bold text-[#1E6BFF] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
-                      <span>Explore recruiter console &amp; video calls</span>
+                      <span>Explore talent partner console &amp; video calls</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </a>
                   </div>
@@ -2863,7 +2880,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                   Built for every profession
                 </h2>
                 <p className={`text-sm ${mutedText}`}>
-                  Whether you work in a hospital ward, commercial kitchen, call centre, retail store, or software team, Huddle checks the keywords recruiters actually look for.
+                  Whether you work in a hospital ward, commercial kitchen, call centre, retail store, or software team, Huddle checks the keywords talent partners actually look for.
                 </p>
               </div>
 
@@ -3051,7 +3068,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
               Upload once. Build a stronger CV. Apply with confidence.
             </h1>
             <p className={`text-sm sm:text-base max-w-3xl leading-relaxed ${mutedText}`}>
-              Huddle reads your PDF, DOC, DOCX, or TXT resume, fills your profile without overwriting anything you typed yourself, scores every job against your skills, and connects you directly with recruiters on browser video calls.
+              Huddle reads your PDF, DOC, DOCX, or TXT resume, fills your profile without overwriting anything you typed yourself, scores every job against your skills, and connects you directly with talent partners on browser video calls.
             </p>
             <div className="flex flex-wrap gap-3">
               <a
@@ -3133,7 +3150,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
           <div className={`border rounded-2xl p-6 sm:p-10 space-y-5 ${cardSurface}`}>
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EFF6FF] text-[#1E6BFF] text-xs font-bold">
-              For Recruiters &amp; Companies
+              For Talent Partners &amp; Companies
             </span>
             <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
               Complete, ATS-scored candidates and instant video calls in one screen.
@@ -3153,19 +3170,19 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
                 href={RECRUITER_LOGIN_URL}
                 className={`inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl border text-xs sm:text-sm font-bold ${cardSurface}`}
               >
-                <span>Open Recruiter Console</span>
+                <span>Open Talent Partner Console</span>
                 <ArrowUpRight className="w-4 h-4" />
               </a>
             </div>
           </div>
 
-          {/* Interactive Recruiter Console & "Talk to candidates in one click" Video Mock-up */}
+          {/* Interactive Talent Partner Console & "Talk to candidates in one click" Video Mock-up */}
           <div className="hl-grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Hiring Funnel & Shortlist Console (7 Cols) */}
             <div className={`lg:col-span-7 border rounded-2xl p-6 space-y-5 ${cardSurface}`}>
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold">
-                  Interactive Recruiter Console Funnel
+                  Interactive Talent Partner Console Funnel
                 </h2>
                 <span className="text-xs font-semibold text-[#1E6BFF]">
                   Bulk JSON import ready
@@ -3386,7 +3403,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
       )}
 
       {/* ======================================================================
-          SECTION 13: FOOTER (Product, For Job Seekers, For Recruiters, Privacy, Contact, Sign in)
+          SECTION 13: FOOTER (Product, For Job Seekers, For Talent Partners, Privacy, Contact, Sign in)
          ====================================================================== */}
       <footer
         className={`border-t py-12 ${
@@ -3480,7 +3497,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
 
             <div className="space-y-2">
               <div className="font-bold text-slate-900 dark:text-white">
-                For Recruiters
+                For Talent Partners
               </div>
               <ul className="space-y-1.5">
                 <li>
@@ -3489,7 +3506,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
                     className="hover:text-[#1E6BFF] cursor-pointer"
                   >
-                    Recruiter Console
+                    Talent Partner Console
                   </a>
                 </li>
                 <li>

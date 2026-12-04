@@ -228,7 +228,7 @@ function JobModal({ app, resumes, onClose, onSave, onDelete, onTailor, onLetter 
             <F label="Location"><input value={a.location} onChange={f('location')} /></F>
             <F label="Link to the job"><input value={a.url} onChange={f('url')} placeholder="https://" /></F>
             <F label="Salary"><input value={a.salary} onChange={f('salary')} /></F>
-            <F label="Contact"><input value={a.contact} onChange={f('contact')} placeholder="Recruiter name, email" /></F>
+            <F label="Contact"><input value={a.contact} onChange={f('contact')} placeholder="Talent Partner name, email" /></F>
             <F label="Follow up on"><input type="date" value={a.followUp} onChange={f('followUp')} /></F>
             <F label="Interview"><input type="datetime-local" value={a.interviewAt} onChange={f('interviewAt')} /></F>
             <F label="Outcome"><input value={a.outcome} onChange={f('outcome')} placeholder="e.g. Offer ₹18 LPA, declined" /></F>

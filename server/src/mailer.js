@@ -39,15 +39,21 @@ export function createMailer({ log, env = process.env } = {}) {
     configured,
     kind,
     from,
-    /** Returns { delivered: boolean }. Never throws. */
-    async send({ to, subject, text, html }) {
+    /**
+     * Returns { delivered: boolean }. Never throws.
+     * `attachments`: [{ filename, content (string), contentType }], e.g. a calendar invite (.ics).
+     */
+    async send({ to, subject, text, html, attachments: files = [] }) {
       if (!configured) return { delivered: false };
       try {
         if (smtp) {
-          const attachments = html?.includes(`cid:${LOGO_CID}`)
-            ? [{ filename: 'huddle.png', content: LOGO_PNG, contentType: 'image/png', cid: LOGO_CID, contentDisposition: 'inline' }]
-            : undefined;
-          await smtp.sendMail({ from, to, subject, text, html, attachments });
+          const attachments = [
+            ...(html?.includes(`cid:${LOGO_CID}`)
+              ? [{ filename: 'huddle.png', content: LOGO_PNG, contentType: 'image/png', cid: LOGO_CID, contentDisposition: 'inline' }]
+              : []),
+            ...files.map((f) => ({ filename: f.filename, content: f.content, contentType: f.contentType })),
+          ];
+          await smtp.sendMail({ from, to, subject, text, html, attachments: attachments.length ? attachments : undefined });
           return { delivered: true };
         }
         // HTTP mail APIs get the logo from the site instead of an embedded image.
@@ -55,7 +61,7 @@ export function createMailer({ log, env = process.env } = {}) {
         const res = await fetch(apiUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({ from, to, subject, text, html: apiHtml }),
+          body: JSON.stringify({ from, to, subject, text, html: apiHtml, ...(files.length ? { attachments: files.map((f) => ({ filename: f.filename, content: Buffer.from(f.content).toString('base64'), content_type: f.contentType })) } : {}) }),
         });
         if (!res.ok) { log?.(`mail   send failed (${res.status})`); return { delivered: false }; }
         return { delivered: true };
@@ -75,6 +81,7 @@ export function createMailer({ log, env = process.env } = {}) {
 
 /* ---------- templates (brand: navy #0A194E, blue #1E6BFF) ---------- */
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+export { esc as escapeHtml };
 export function layout(inner) {
   return `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#0f1b3d">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">

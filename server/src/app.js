@@ -12,6 +12,8 @@ import { createMemoryPublicCvStore, createMemorySettingsStore, createMemorySocia
 import { createMedia } from './media.js';
 import { createSocial } from './social.js';
 import { createRecruiter } from './recruiter.js';
+import { createMentors } from './mentors.js';
+import { createAdminCvProfiles } from './adminCvProfiles.js';
 import { setAuditStore } from './audit.js';
 import { HttpError, readJson, sendJson } from './http.js';
 import { createRateLimiter } from './auth/rateLimit.js';
@@ -105,6 +107,7 @@ export function createApp(
     social = createMemorySocialStores(),
     log = () => {},
     cvChatGenerate, // tests inject a fake model
+    mailer: mailerOverride, // tests inject a mailer that records what was sent
   },
 ) {
   const startedAt = Date.now();
@@ -115,7 +118,7 @@ export function createApp(
     await social.profiles.upsert(user.id, { ...profile, name: user.name });
     log(`social auto-profile created for ${user.id}`);
   };
-  const mailer = createMailer({ log });
+  const mailer = mailerOverride ?? createMailer({ log });
   // Late-bound notify: signaling is created further down, alerts only fire at request time.
   const alertApplicant = createApplicationAlerts({ social, users: store, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, log });
   const auth = createAuth({
@@ -133,7 +136,9 @@ export function createApp(
     onRegister,
     log,
   });
+  const onlineUsers = () => (signaling ? signaling.onlineUsers() : []);
   const getStats = () => ({
+    online: { count: onlineUsers().length, users: onlineUsers().slice(0, 100) },
     activeCalls: signaling ? signaling.stats() : { rooms: 0, participants: 0 },
     activeRooms: signaling ? signaling.activeRooms() : [],
     uptimeSec: Math.round((Date.now() - startedAt) / 1000),
@@ -146,11 +151,13 @@ export function createApp(
   const notify = (userId, payload) => signaling?.notifyUser(userId, payload) ?? 0;
   const cvAiExtract = createCvAiExtract({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, log });
   const pdfExtractor = createPdfExtractor({ size: config.cv?.parseWorkers, log });
-  const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, peekSignupTicket: auth.peekSignupTicket, notify, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
+  const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, peekSignupTicket: auth.peekSignupTicket, notify, isOnline: (id) => signaling?.isOnline(id) ?? false, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
   const cvChat = createCvChat({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, settings: social.settings ?? createMemorySettingsStore(), log, generate: cvChatGenerate });
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
   const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant });
+  const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
+  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000 });
 
   const cors = (req) => {
     const origin = req.headers.origin;
@@ -192,6 +199,8 @@ export function createApp(
     if (await auth.handle(req, res, path)) return;
     if (await cvChat.handle(req, res, path)) return; // before admin: owns /api/admin/ai/*
     if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
+    if (await mentors.handle(req, res, path, url)) return; // before admin: owns /api/admin/mentor-sessions
+    if (await adminCv.handle(req, res, path)) return; // before admin: /api/admin/users/from-cv
     if (await admin.handle(req, res, path, url)) return;
     if (await recruiterApi.handle(req, res, path)) return;
     if (await media.handleLocal(req, res, url)) return;
@@ -219,7 +228,7 @@ export function createApp(
       } catch (err) {
         log('user count failed', err);
       }
-      sendJson(res, 200, { totalUsers, online: signaling ? signaling.stats().participants : 0 });
+      sendJson(res, 200, { totalUsers, online: onlineUsers().length });
       return;
     }
 
@@ -351,6 +360,7 @@ export function createApp(
   return {
     server,
     social, // the data stores (tests seed legacy records through them)
+    mentors, // tests drive the reminder / auto-complete tick directly
     listen: (port = config.port, host = config.host) =>
       new Promise((resolve) => server.listen(port, host, () => resolve(server.address()))),
     close: () =>
@@ -360,6 +370,7 @@ export function createApp(
         chatPosts.close();
         cvChat.close();
         publicCv.close();
+        mentors.close();
         pdfExtractor.shutdown();
         server.close(() => resolve());
       }),
