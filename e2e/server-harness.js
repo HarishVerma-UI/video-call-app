@@ -33,6 +33,9 @@ const config = {
   jwtSecret: 'e2e-test-secret-0123456789-abcdefghijklmnopqrstuvwxyz',
   jwtExpiresInSec: 3600,
   registerRateLimit: 500,
+  // Every UI test signs in with an email code from 127.0.0.1; leave room for CI retries.
+  codeRateLimit: 500,
+  codeEmailRateLimit: 100, // the shared admin account signs in from several tests
   s3: { localDirectory: new URL('../server/uploads', import.meta.url).pathname },
   // AI CV builder: only when a key is in the environment (off in CI).
   ai: { geminiApiKey: process.env.GEMINI_API_KEY ?? '', geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite', geminiFallbackModel: 'gemini-3.1-flash-lite' },

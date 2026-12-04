@@ -123,8 +123,8 @@ export function createAuth(opts) {
   const CODE_TTL_MS = 10 * 60_000;
   const CODE_MAX_TRIES = 5;
   const TICKET_TTL_MS = 15 * 60_000;
-  const codeByIp = createRateLimiter({ limit: 30, windowMs: 60 * 60_000 });
-  const codeByEmail = createRateLimiter({ limit: 6, windowMs: 60 * 60_000 });
+  const codeByIp = createRateLimiter({ limit: opts.codeRateLimit ?? 30, windowMs: 60 * 60_000 });
+  const codeByEmail = createRateLimiter({ limit: opts.codeEmailRateLimit ?? 6, windowMs: 60 * 60_000 });
   const verifyByIp = createRateLimiter({ limit: 60, windowMs: 15 * 60_000 });
   const codes = new Map();   // email → { hash, expiresAt, tries, sentAt }
   const tickets = new Map(); // ticket hash → { email, expiresAt } (new emails, before the account exists)
