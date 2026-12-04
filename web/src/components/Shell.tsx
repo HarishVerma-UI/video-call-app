@@ -20,6 +20,8 @@ import { NotificationBell } from './NotificationBell';
 import { MessagesView } from './social/MessagesView';
 import { NetworkView } from './social/NetworkView';
 import { PersonView } from './social/PersonView';
+import { MentorsView } from './mentors/MentorsView';
+import { useProfile } from '../profile/ProfileContext';
 
 export type Route =
   | { view: 'feed' }
@@ -32,6 +34,7 @@ export type Route =
   | { view: 'calls' }
   | { view: 'profile'; section?: 'basics' | 'privacy' }
   | { view: 'career'; section?: 'expert' | 'builder'; query?: string }
+  | { view: 'mentors'; studio?: boolean }
   | { view: 'admin' }
   | { view: 'recruiter' }
   | { view: 'logs' }
@@ -46,6 +49,8 @@ export function parseRoute(path = location.pathname): Route {
   if (seg[0] === 'calls') return { view: 'calls' };
   if (seg[0] === 'profile') return seg[1] === 'basics' || seg[1] === 'privacy' ? { view: 'profile', section: seg[1] } : { view: 'profile' };
   if (seg[0] === 'career') return { view: 'career' };
+  if (seg[0] === 'mentors') return { view: 'mentors' };
+  if (seg[0] === 'mentor') return { view: 'mentors', studio: true }; // /mentor/studio
   if (seg[0] === 'admin') return { view: 'admin' };
   if (seg[0] === 'recruiter') return { view: 'recruiter' };
   if (seg[0] === 'logs') return { view: 'logs' };
@@ -65,6 +70,7 @@ export function routePath(r: Route): string {
   if (r.view === 'jobs') return r.job ? `/jobs/${encodeURIComponent(r.job)}` : '/jobs';
   if (r.view === 'career') return (r.section ? `/career/${r.section}` : '/career') + (r.query ? `?${r.query}` : '');
   if (r.view === 'profile') return r.section ? `/profile/${r.section}` : '/profile';
+  if (r.view === 'mentors') return r.studio ? '/mentor/studio' : '/mentors';
   if (r.view === 'not-found') return location.pathname;
   return `/${r.view}`;
 }
@@ -102,12 +108,15 @@ export function useRoute(): [Route, (r: Route, replace?: boolean) => void] {
 
 // People + Feed are merged into the Home feed. Network and Messages live in the
 // top bar (with the request badge), so they aren't repeated in the rail.
-const RAIL: { view: Route['view']; label: 'home' | 'jobs' | 'career' | 'meet'; icon: ReactNode; testId: string }[] = [
+const RAIL: { view: Route['view']; label: 'home' | 'jobs' | 'career' | 'mentors' | 'meet'; icon: ReactNode; testId: string }[] = [
   { view: 'feed', label: 'home', icon: <SparkIcon />, testId: 'rail-feed' },
   { view: 'jobs', label: 'jobs', icon: <BriefcaseIcon />, testId: 'rail-jobs' },
   { view: 'career', label: 'career', icon: (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M9 13h6M9 17h4" /></svg>
   ), testId: 'rail-career' },
+  { view: 'mentors', label: 'mentors', icon: (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5Z" /><path d="M6 12v5c3 2 9 2 12 0v-5" /><path d="M22 10v6" /></svg>
+  ), testId: 'rail-mentors' },
   { view: 'meet', label: 'meet', icon: <VideoIcon />, testId: 'rail-meet' },
 ];
 
@@ -122,6 +131,7 @@ interface Props {
 
 export function Shell({ user, media, route, go, notice, onJoin }: Props) {
   const { api, photoUrl, logout } = useAuth();
+  const { profile } = useProfile();
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [pendingReqs, setPendingReqs] = useState(0);
@@ -180,6 +190,8 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
     else if (view === 'chat') go({ view: 'chat', room: '' });
     else if (view === 'messages') go({ view: 'messages', user: '' });
     else if (view === 'person') return;
+    // Mentors land in their Mentor Studio; everyone else in the directory.
+    else if (view === 'mentors') go({ view: 'mentors', studio: !!profile?.mentor });
     else go({ view });
   };
 
@@ -235,7 +247,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
               <span>{t('top.postRole')}</span>
             </button>
           )}
-          <NotificationBell onOpenPost={() => go({ view: 'feed' })} onJoinCall={onJoin} onOpenApplications={() => go({ view: 'jobs' })} />
+          <NotificationBell onOpenPost={() => go({ view: 'feed' })} onJoinCall={onJoin} onOpenApplications={() => go({ view: 'jobs' })} onOpenMentors={() => go({ view: 'mentors', studio: !!profile?.mentor })} />
           <button className="titlebar__icon" onClick={() => go({ view: 'messages', user: '' })} aria-label={t('top.messages')} title={t('top.messages')} data-testid="top-messages">
             <ChatIcon width={20} height={20} />
           </button>
@@ -333,6 +345,14 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
         {route.view === 'admin' && isSuperAdmin(user.role) && <AdminView />}
         {route.view === 'recruiter' && isStaff(user.role) && !isSuperAdmin(user.role) && <RecruiterDashboard />}
         {route.view === 'logs' && <LogsView />}
+        {route.view === 'mentors' && (
+          <MentorsView
+            studio={!!route.studio}
+            openStudio={() => go({ view: 'mentors', studio: true })}
+            openDirectory={(replace) => go({ view: 'mentors' }, replace)}
+            openProfile={() => go({ view: 'profile', section: 'basics' })}
+          />
+        )}
         {route.view === 'jobs' && (
           <JobsView
             jobId={route.job}

@@ -38,7 +38,7 @@ function Privacy() {
 
       <h2>1. Data we collect</h2>
       <ul>
-        <li><b>Account:</b> name, email, a hashed password (or the ID from Google, GitHub or Facebook if you sign in with them), your account type (member, recruiter or administrator) and when you gave consent.</li>
+        <li><b>Account:</b> name, email, a hashed password (or the ID from Google, GitHub or Facebook if you sign in with them), your account type (job seeker, talent partner or administrator), whether you are a mentor, and when you gave consent.</li>
         <li><b>Career data:</b> CV files you upload (PDF, Word or text), the details read from them, your profile, CVs and cover letters you make in New CV, and your job application tracker. These are stored with your account.</li>
         <li><b>Activity:</b> job applications and their status, posts, messages, connections and notifications.</li>
         <li><b>Technical:</b> IP address, browser details and sign-in times, used for security and rate limiting.</li>
@@ -48,7 +48,7 @@ function Privacy() {
       <h2>2. Why we use it</h2>
       <ol>
         <li><b>CV reading and scoring:</b> to show your CV strength, your match for a job, and whether your profile is ready to apply.</li>
-        <li><b>Applications:</b> your profile and CV go to a recruiter only when you click Apply on their job.</li>
+        <li><b>Applications:</b> your profile and CV go to a talent partner only when you click Apply on their job.</li>
         <li><b>Public CV link (optional):</b> if you publish one, your CV is shown at <code>/cv/your-handle</code>. Your phone number and email stay hidden unless you switch them on. You can turn the link off at any time.</li>
         <li><b>Alerts:</b> password resets and updates on your applications, in the app and by email.</li>
         <li><b>Security:</b> to prevent spam, abuse and unauthorized access.</li>
@@ -75,7 +75,7 @@ function Privacy() {
       <h2>5. Retention and security</h2>
       <ul>
         <li>We keep your data while your account is open, and delete it when you delete your account.</li>
-        <li>Security: HTTPS for all traffic, passwords hashed with scrypt, role-based access for recruiters and administrators, rate limits on sign-in and uploads, and nightly backups kept for 7 days.</li>
+        <li>Security: HTTPS for all traffic, passwords hashed with scrypt, role-based access for talent partners and administrators, rate limits on sign-in and uploads, and nightly backups kept for 7 days.</li>
       </ul>
 
       <h2>6. Age</h2>
@@ -99,10 +99,10 @@ function Terms() {
         <li>Give accurate information on your CV, profile and job posts. Impersonation, fake job posts or false credentials lead to the account being closed.</li>
       </ul>
 
-      <h2>2. Job seekers, recruiters and video calls</h2>
+      <h2>2. Job seekers, talent partners and video calls</h2>
       <ul>
         <li><b>Job seekers:</b> you own your CVs, cover letters and content. You let Huddle store, read, score and show them as your settings allow.</li>
-        <li><b>Recruiters:</b> recruiter access is approved by our team. Use candidate data only for genuine hiring. Scraping contact details, mass messaging or charging candidates for interviews is not allowed.</li>
+        <li><b>Talent Partners:</b> talent partner access is approved by our team. Use candidate data only for genuine hiring. Scraping contact details, mass messaging or charging candidates for interviews is not allowed.</li>
         <li><b>Video calls:</b> behave professionally. Harassment, hate speech and recording others without their consent are not allowed.</li>
         <li><b>Coming soon:</b> expert CV reviews and mock interviews are not available yet. Joining their waitlist creates no obligation for you or us.</li>
       </ul>

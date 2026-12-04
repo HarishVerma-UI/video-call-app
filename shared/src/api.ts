@@ -17,7 +17,7 @@ export const isStaff = (role?: string | null): boolean => {
   const r = normalizeRole(role);
   return r === 'recruiter' || r === 'super_admin';
 };
-export const ROLE_LABEL: Record<UserRole, string> = { member: 'Member', recruiter: 'Recruiter', super_admin: 'Super Admin' };
+export const ROLE_LABEL: Record<UserRole, string> = { member: 'Job Seeker', recruiter: 'Talent Partner', super_admin: 'Super Admin' };
 
 export interface RecruiterApplication {
   status: 'pending' | 'approved' | 'rejected';
@@ -104,6 +104,8 @@ export interface Education {
 
 export interface Profile {
   userId: string;
+  /** On connection lists: signed in with the app open right now. */
+  online?: boolean;
   name: string;
   headline: string;
   location: string;
@@ -223,9 +225,100 @@ export interface Ad {
   createdAt: string | null;
 }
 
+// --- mentors: directory, 1:1 sessions, Mentor Studio ---
+export type MentorCategory = 'cv' | 'ai' | 'frontend' | 'backend';
+export const MENTOR_CATEGORIES: Record<MentorCategory, string> = { cv: 'CV Builder', ai: 'AI Coach', frontend: 'Frontend', backend: 'Backend' };
+export const MENTOR_CATEGORY_IDS = Object.keys(MENTOR_CATEGORIES) as MentorCategory[];
+export interface MentorCard {
+  userId: string;
+  name: string;
+  headline: string;
+  location: string;
+  skills: string[];
+  hasPhoto: boolean;
+  photoUrl: string | null;
+  tracks: MentorCategory[];
+  rating: { avg: number | null; count: number };
+  sessionsDone: number;
+  /** Open start times (ISO), soonest first. */
+  nextSlots: string[];
+  isMe: boolean;
+}
+export type MentorSessionStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'completed' | 'expired';
+export interface MentorRating { stars: number; comment: string }
+export interface MentorSession {
+  id: string;
+  /** Which side the viewer is on. */
+  as: 'mentor' | 'mentee' | 'admin';
+  status: MentorSessionStatus;
+  category: MentorCategory;
+  categoryLabel: string;
+  startAt: string;
+  durationMin: number;
+  goal: string;
+  roomId: string;
+  joinUrl: string;
+  mentorId: string;
+  mentorName: string;
+  mentorHeadline: string;
+  menteeId: string;
+  menteeName: string;
+  menteeHeadline: string;
+  menteeSkills: string[];
+  ats: number | null;
+  createdAt: string | null;
+  completedAt: string | null;
+  cancelledBy: 'mentor' | 'mentee' | null;
+  /** ratings.mentor = the mentee's rating of the mentor; ratings.mentee = the mentor's rating of the mentee. */
+  ratings: { mentor: MentorRating | null; mentee: MentorRating | null };
+  reminderSent?: boolean;
+}
+export interface MentorSettings { tracks: MentorCategory[]; accepting: boolean; slots: string[]; tz: string }
+export interface MentorStudio {
+  settings: MentorSettings;
+  openSlots: string[];
+  sessions: MentorSession[];
+  stats: { completed: number; pending: number; avgAts: number | null; rating: { avg: number | null; count: number } };
+}
+export interface MenteeDetail {
+  userId: string;
+  name: string;
+  headline: string;
+  location: string;
+  bio: string;
+  skills: string[];
+  experience: { title?: string; company?: string; start?: string; end?: string }[];
+  education: { school?: string; degree?: string }[];
+  ats: number | null;
+  cvName: string;
+  cvUrl: string | null;
+}
+export interface AdminCvProfileInput {
+  name: string;
+  email: string;
+  role?: 'member' | 'recruiter';
+  mentor?: boolean;
+  headline?: string;
+  bio?: string;
+  location?: string;
+  mobile?: string;
+  skills?: string[];
+  experience?: Experience[];
+  education?: Education[];
+  /** Email the member that their profile is ready and how to sign in. */
+  sendWelcome?: boolean;
+}
+export interface AdminMentorSessions {
+  sessions: MentorSession[];
+  total: number;
+  page: number;
+  limit: number;
+  summary: { total: number; byStatus: Partial<Record<MentorSessionStatus, number>>; avgMentorRating: number | null; avgMenteeRating: number | null; mentors: number };
+}
+
 export interface Notification {
   id: string;
-  kind: 'like' | 'comment' | 'call' | 'application';
+  kind: 'like' | 'comment' | 'call' | 'application' | 'mentor';
   actorId: string;
   actorName: string;
   postId: string | null;
@@ -413,6 +506,8 @@ export interface AdminStats {
   userGrowth: { label: string; total: number }[];
   activeCalls: { rooms: number; participants: number };
   activeRooms: ActiveRoom[];
+  /** People signed in with the app open right now. */
+  online?: { count: number; users: { userId: string; name: string }[] };
   uptimeSec: number;
   // Platform (jobs & applications) metrics.
   jobsTotal: number;
@@ -641,6 +736,19 @@ export interface ApiClient {
 
   // --- server logs (admin only) ---
   logs(opts?: { since?: number; level?: string; q?: string; limit?: number }): Promise<{ logs: { id: number; ts: number; level: string; message: string }[] }>;
+
+  // --- mentors ---
+  listMentors(opts?: { category?: MentorCategory | ''; q?: string }): Promise<{ mentors: MentorCard[] }>;
+  bookMentorSession(input: { mentorId: string; category: MentorCategory; startAt: string; goal?: string; ats?: number | null; tz?: string }): Promise<{ session: MentorSession; emailed: { mentee: boolean; mentor: boolean } }>;
+  myMentorSessions(): Promise<{ sessions: MentorSession[] }>;
+  mentorSessionAction(id: string, action: 'accept' | 'decline' | 'cancel' | 'complete'): Promise<{ session: MentorSession }>;
+  rateMentorSession(id: string, input: { stars: number; comment?: string }): Promise<{ session: MentorSession }>;
+  mentorStudio(): Promise<MentorStudio>;
+  saveMentorSettings(patch: Partial<MentorSettings>): Promise<{ settings: MentorSettings; openSlots: string[] }>;
+  mentorMentee(sessionId: string): Promise<{ mentee: MenteeDetail }>;
+  adminCreateFromCv(input: AdminCvProfileInput): Promise<{ user: AuthUser; profile: Profile; emailed: boolean }>;
+  adminAttachCv(userId: string, file: Blob, contentType: string, fileName: string): Promise<{ profile: Profile }>;
+  adminListMentorSessions(opts?: { page?: number; limit?: number; search?: string; status?: string }): Promise<AdminMentorSessions>;
 }
 
 /**
@@ -869,6 +977,43 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
       return request('GET', `/api/recruiter/users?${q}`);
     },
     recruiterSetApplicationStatus: (id, status) => request('PATCH', `/api/recruiter/applications/${encodeURIComponent(id)}`, { status }),
+    listMentors: ({ category = '', q = '' } = {}) => {
+      const params = new URLSearchParams();
+      if (category) params.set('category', category);
+      if (q.trim()) params.set('q', q.trim());
+      const qs = params.toString();
+      return request('GET', `/api/mentors${qs ? `?${qs}` : ''}`);
+    },
+    bookMentorSession: (input) => request('POST', '/api/mentors/book-session', input),
+    myMentorSessions: () => request('GET', '/api/mentors/sessions'),
+    mentorSessionAction: (id, action) => request('POST', `/api/mentors/sessions/${encodeURIComponent(id)}/${action}`, {}),
+    rateMentorSession: (id, input) => request('POST', `/api/mentors/sessions/${encodeURIComponent(id)}/rate`, input),
+    mentorStudio: () => request('GET', '/api/mentor/studio'),
+    saveMentorSettings: (patch) => request('PUT', '/api/mentor/studio/settings', patch),
+    mentorMentee: (sessionId) => request('GET', `/api/mentor/sessions/${encodeURIComponent(sessionId)}/mentee`),
+    adminCreateFromCv: (input) => request('POST', '/api/admin/users/from-cv', input),
+    adminAttachCv: async (userId, file, contentType, fileName) => {
+      const token = getToken();
+      let res: Response;
+      try {
+        res = await fetch(`${baseUrl}/api/admin/users/${encodeURIComponent(userId)}/cv`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': contentType, 'X-File-Name': encodeURIComponent(fileName), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: file,
+        });
+      } catch {
+        throw new ApiError(0, null);
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new ApiError(res.status, data);
+      return data as { profile: Profile };
+    },
+    adminListMentorSessions: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (search.trim()) params.set('search', search.trim());
+      if (status) params.set('status', status);
+      return request('GET', `/api/admin/mentor-sessions?${params}`);
+    },
     logs: (opts = {}) => {
       const q = new URLSearchParams();
       if (opts.since !== undefined) q.set('since', String(opts.since));

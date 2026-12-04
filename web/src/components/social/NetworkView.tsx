@@ -41,6 +41,15 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
     api.searchPeople({}).then(({ people }) => setSuggestions(people)).catch(() => setSuggestionError("Couldn't load people suggestions."));
   }, [load, api]);
 
+  // Keep the green "online" dots fresh without reloading requests.
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      api.listConnections().then((c) => setConnections(c.connections)).catch(() => {});
+    }, 30_000);
+    return () => window.clearInterval(t);
+  }, [api]);
+
   const onConn = (id: string, connection: ConnectionState) => {
     setSuggestions((xs) => xs.map((p) => (p.userId === id ? { ...p, connection } : p)));
   };
@@ -89,6 +98,7 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
   const connectionCount = connections?.length ?? 0;
   const requestCount = requests?.length ?? 0;
   const mentorCount = connections?.filter((p) => p.mentor).length ?? 0;
+  const onlineCount = connections?.filter((p) => p.online).length ?? 0;
   const known = suggestions.filter((p) => p.connection === 'none');
 
   return (
@@ -99,7 +109,10 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
           <h1>Your Network</h1>
           <p>Manage your trusted peers, mentors, and referral circle.</p>
         </div>
-        <span className="network-header__count">{connectionCount} connection{connectionCount === 1 ? '' : 's'}</span>
+        <span className="network-header__count">
+          {connectionCount} connection{connectionCount === 1 ? '' : 's'}
+          {onlineCount > 0 && <span className="network-online-count" data-testid="network-online-count"><i className="online-dot" aria-hidden="true" />{onlineCount} online</span>}
+        </span>
       </header>
 
       <section className="network-stat-grid" aria-label="Network summary">
@@ -214,11 +227,14 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
                 {filteredConnections.map((p) => (
                   <li key={p.userId} className="network-connection">
                     <button className="network-person" onClick={() => openUser(p.userId)}>
-                      <ProfileAvatar profile={p} size={48} />
+                      <span className="avatar-presence">
+                        <ProfileAvatar profile={p} size={48} />
+                        {p.online && <i className="online-dot online-dot--avatar" data-testid="connection-online" title="Online now" aria-label="Online now" />}
+                      </span>
                       <span className="network-person__info">
                         <span className="network-person__name">
                           <strong>{p.name || 'Member'}</strong>
-                          <span className="network-connected-label">Connected</span>
+                          {p.online ? <span className="network-online-label">Online</span> : <span className="network-connected-label">Connected</span>}
                           {roleBadges(p).map((badge) => <span key={badge} className="network-role-label">{badge}</span>)}
                         </span>
                         {p.headline && <span>{p.headline}</span>}

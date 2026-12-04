@@ -8,7 +8,7 @@ const { signInWithCode } = require('./career-helpers');
 test.use({ launchOptions: { slowMo: 0 } });
 
 const PAGES = [
-  { path: '/', title: /Free AI CV Builder, ATS Resume Checker/, h1: 'More than a job board. Where careers feel human.' },
+  { path: '/', title: /Free AI CV Builder, ATS Resume Checker/, h1: 'Good things happen when people connect.' },
   { path: '/for-job-seekers', title: /ATS CV Checker for Job Seekers/, h1: /Upload once\. Build a stronger CV/ },
   { path: '/for-recruiters', title: /Post Jobs Free/, h1: /Complete, ATS-scored candidates/ },
   { path: '/public-cv-link', title: /Online CV Link/, h1: 'One link for your CV. Share it anywhere.' },
@@ -155,7 +155,7 @@ test.describe('Public website: in the browser', () => {
     await expect(page).toHaveTitle(PAGES[0].title);
     // Step 2: header links
     const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
-    await nav.getByRole('link', { name: 'For Recruiters' }).click();
+    await nav.getByRole('link', { name: 'For Talent Partners' }).click();
     await expect(page).toHaveURL(/\/for-recruiters$/);
     await expect(page).toHaveTitle(PAGES[2].title);
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/for-recruiters$/);
@@ -228,7 +228,7 @@ test.describe('Public website: in the browser', () => {
 
   test('recruiter console link opens sign-in in recruiter mode', async ({ page }) => {
     await page.goto('/for-recruiters');
-    await page.getByRole('link', { name: /Open Recruiter Console/ }).click();
+    await page.getByRole('link', { name: /Open Talent Partner Console/ }).click();
     await expect(page).toHaveURL(/\/login\?as=recruiter$/);
   });
 

@@ -4,8 +4,8 @@
 //   2 Code   → POST /api/auth/email-code/verify
 //                existing account → signed in → 5
 //                new email        → sign-up ticket → 3
-//   3 Role   → Recruiter (no CV; admin approves access) → account → 5
-//              Mentor / Member → 4
+//   3 Role   → Talent Partner (no CV; admin approves access) → account → 5
+//              Mentor / Job Seeker → 4
 //   4 CV     → read with the ticket (POST /api/profile/cv/parse, X-Signup-Ticket),
 //              edit what was found, then POST /api/auth/email-signup and save the profile
 //   5 Welcome → the app takes over
@@ -199,7 +199,7 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
         ticket, name: name.trim(), consent: true, applyAsRecruiter: true,
         recruiterApplication: { company: company.trim(), website: website.trim(), reason: reason.trim() },
       }, async () => {
-        setWelcome({ title: `Welcome, ${name.trim().split(' ')[0]}!`, detail: 'Your recruiter access is pending review. We’ll email you when it’s approved. Until then you can use huddlex as a member.' });
+        setWelcome({ title: `Welcome, ${name.trim().split(' ')[0]}!`, detail: 'Your talent partner access is pending review. We’ll email you when it’s approved. Until then you can use huddlex as a job seeker.' });
         setStep('done');
         await sleep(1600);
       });
@@ -369,9 +369,9 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
           <p className="otp__ok">✓ {email} is verified. How will you use huddlex?</p>
           <div className="otp__roles" role="radiogroup" aria-label="Choose your role">
             {([
-              ['recruiter', 'Recruiter', 'Post jobs and find candidates', 'No CV required'],
+              ['member', 'Job Seeker', 'Find jobs and grow your career', 'CV required'],
+              ['recruiter', 'Talent Partner', 'Post jobs and find candidates', 'No CV required'],
               ['mentor', 'Mentor', 'Guide others and run sessions', 'CV required'],
-              ['member', 'Member', 'Find jobs and grow your career', 'CV required'],
             ] as const).map(([id, title, desc, tag]) => (
               <button
                 key={id} type="button" role="radio" aria-checked={role === id}
@@ -386,19 +386,19 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
 
           {role === 'recruiter' ? (
             <form className="otp__sub" onSubmit={recruiterSignUp} noValidate>
-              <p className="otp__hint">Our team reviews recruiter access. You can use huddlex as a member while you wait.</p>
+              <p className="otp__hint">Our team reviews talent partner access. You can use huddlex as a job seeker while you wait.</p>
               <Line name="code-name" label="Your name" type="text" autoComplete="name" value={name} onChange={setName} error={errors.name} />
               <Line name="code-company" label="Company or organization" type="text" autoComplete="organization" value={company} onChange={setCompany} error={errors.recruiterCompany} />
               <Line name="code-website" label="Company website (optional)" type="url" autoComplete="url" value={website} onChange={setWebsite} error={errors.recruiterWebsite} />
               <div className={`line${errors.recruiterReason ? ' line--error' : ''}`}>
-                <label htmlFor="code-reason">Why do you need recruiter access?</label>
+                <label htmlFor="code-reason">Why do you need talent partner access?</label>
                 <textarea id="code-reason" className="pp-textarea" rows={3} maxLength={1200} value={reason} onChange={(e) => setReason(e.target.value)} />
                 <span className="line__rule" />
                 {errors.recruiterReason && <p className="line__error">{errors.recruiterReason}</p>}
               </div>
               <Consent checked={consent} onChange={setConsent} error={errors.consent} />
               <button className="btn btn--primary btn--wide" type="submit" disabled={busy} data-testid="code-create">
-                {busy ? 'Creating your account…' : 'Create recruiter account'}
+                {busy ? 'Creating your account…' : 'Create talent partner account'}
               </button>
             </form>
           ) : (

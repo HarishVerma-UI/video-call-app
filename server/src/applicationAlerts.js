@@ -21,7 +21,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 export function applicationStatusEmail({ name, company, message, jobsUrl }) {
   const hi = name ? `Hi ${name},` : 'Hi,';
-  const who = company || 'The recruiter';
+  const who = company || 'The talent partner';
   const text = `${hi}\n\n${who} ${message}.\n\nSee your applications: ${jobsUrl}\n\nhuddlex.io`;
   const html = layout(`<p style="margin:0 0 12px">${esc(hi)}</p><p style="margin:0 0 16px"><strong>${esc(who)}</strong> ${esc(message)}.</p><p style="margin:0"><a href="${esc(jobsUrl)}" style="display:inline-block;padding:11px 20px;background:#1e6bff;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">See my applications</a></p>`);
   return { subject: `Update on your application: ${message.replace(/^\w/, (c) => c.toUpperCase())}`, text, html };
@@ -34,7 +34,7 @@ export function createApplicationAlerts({ social, users, notify = () => 0, maile
     try {
       const n = await social?.notifications?.add({
         userId: app.userId, kind: 'application', actorId: actor?.id ?? null,
-        actorName: job?.company || actor?.name || 'Recruiter', jobId: job?.id ?? null, text: message,
+        actorName: job?.company || actor?.name || 'Talent partner', jobId: job?.id ?? null, text: message,
       });
       if (n) notify(app.userId, { type: 'notification', notification: publicNotification(n), unread: await social.notifications.unreadCount(app.userId) });
     } catch (e) { log(`alert  in-app failed for ${app.userId}: ${e?.message || e}`); }

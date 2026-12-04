@@ -1,4 +1,4 @@
-import { ApiError, isStaff, isSuperAdmin, type Ad, type ApiClient, type ConnectionState, type Post, type Profile } from '@vca/shared';
+import { ApiError, ROLE_LABEL, isStaff, isSuperAdmin, type Ad, type ApiClient, type ConnectionState, type Post, type Profile } from '@vca/shared';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useProfile } from '../../profile/ProfileContext';
@@ -221,7 +221,7 @@ function FeedLeft({ nav, savedCount, onSaved }: { nav: FeedNav; savedCount: numb
         <div className="feed-me__cover" aria-hidden="true" />
         <a className="feed-me__id" href="/profile" onClick={(e) => { e.preventDefault(); nav.openProfile(); }}>
           <ProfileAvatar profile={{ userId: user.id, name: user.name, photoUrl }} size={52} />
-          <strong className="feed-me__name">{user.name}<span className="feed-me__member">Member</span></strong>
+          <strong className="feed-me__name">{user.name}<span className="feed-me__member">{isSuperAdmin(user.role) ? ROLE_LABEL.super_admin : isStaff(user.role) ? ROLE_LABEL.recruiter : profile?.mentor ? 'Mentor' : ROLE_LABEL.member}</span></strong>
           {headline ? <span className="feed-me__headline">{headline}</span> : <span className="feed-me__headline feed-me__headline--muted">Add a headline to your profile</span>}
           {location && <span className="feed-me__loc"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>{location}</span>}
         </a>

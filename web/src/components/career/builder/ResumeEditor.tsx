@@ -642,7 +642,7 @@ function ExportPanel({ docId, body, exportAs, busy }: { docId: string; body: Res
     setSaving(true); setMsg(null);
     const ok = await makeMain(docId);
     setMsg(ok
-      ? { ok: true, text: 'Saved to your profile. This is now your main CV: Jobs, applications, recruiters and the studio use it, and your edits here keep syncing.' }
+      ? { ok: true, text: 'Saved to your profile. This is now your main CV: Jobs, applications, talent partners and the studio use it, and your edits here keep syncing.' }
       : { ok: false, text: 'Could not save to your profile. Please try again.' });
     setSaving(false);
   };
@@ -652,7 +652,7 @@ function ExportPanel({ docId, body, exportAs, busy }: { docId: string; body: Res
         <h3>Use on Huddle</h3>
         {isMain
           ? <p className="rb-hint"><strong>This is your main CV.</strong> Edits here sync to Job match, Templates, your profile and job applications automatically.</p>
-          : <p className="rb-hint">Make this resume your <strong>main CV</strong>: the one recruiters see, used for job applications and every Resume tool. Later edits keep syncing.</p>}
+          : <p className="rb-hint">Make this resume your <strong>main CV</strong>: the one talent partners see, used for job applications and every Resume tool. Later edits keep syncing.</p>}
         <div className="rb-inline">
           {!isMain && <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void save()} disabled={saving} data-testid="rb-save-profile">{saving ? 'Saving…' : 'Make this my main CV'}</button>}
           {msg?.ok && <button className="aa-btn aa-btn--sm" onClick={() => goStudio('sync')}>View my profile →</button>}

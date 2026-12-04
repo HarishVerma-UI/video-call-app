@@ -79,6 +79,8 @@ export function createSocial(deps) {
   const cvParseLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
   // Push a live notification to a user (no-op until signaling is attached).
   const notify = deps.notify ?? (() => 0);
+  // Is this person signed in with the app open right now? (no-op until signaling is attached)
+  const isOnline = deps.isOnline ?? (() => false);
 
   async function emitNotification(recipientId, { kind, actor, postId, roomId, text }) {
     if (!notifications || !recipientId || recipientId === actor.id) return;
@@ -453,7 +455,8 @@ export function createSocial(deps) {
     const paged = accepted.slice((page - 1) * limit, page * limit);
     const ids = paged.map((c) => c.users.find((u) => u !== me.id));
     const profs = await profiles.getMany(ids);
-    sendJson(res, 200, { connections: await Promise.all(profs.map((p) => profileOut(p, { full: true, state: 'connected' }))), page, limit, total });
+    const out = await Promise.all(profs.map(async (p) => ({ ...(await profileOut(p, { full: true, state: 'connected' })), online: isOnline(p.userId) })));
+    sendJson(res, 200, { connections: out, page, limit, total, online: out.filter((p) => p.online).length });
   }
 
   async function listRequests(req, res) {

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import {
   ROLE_LABEL, normalizeRole, jobCategoryLabel, JOB_CATEGORIES,
   type AdminApplication, type AdminComment, type AdminConnection, type AdminPost,
-  type AdminStats, type AdminUser, type ApiClient, type AuditEvent, type AuditCategory, type CvPromptSettings,
+  type AdminStats, type AdminUser, type ApiClient, type MentorSessionStatus, type AuditEvent, type AuditCategory, type CvPromptSettings,
   type Job, type JobCategory, type JobExperience, type JobInput, type JobType, type UserRole,
 } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
@@ -16,6 +16,7 @@ import '../../admin.css';
 import { AreaChart, BarChart, Donut, Funnel } from './charts';
 import { UserDetailDrawer } from './UserDetail';
 import { UserEditDrawer } from './UserEditDrawer';
+import { CreateFromCvPage } from './CreateFromCv';
 
 /* ---------- helpers ---------- */
 const AV = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#6250d6', '#008300', '#e34948'];
@@ -147,10 +148,13 @@ const ICON = {
   back: 'M15 18l-6-6 6-6',
   menu: 'M4 6h16M4 12h16M4 18h16',
   dot3: 'M5 12h.01M12 12h.01M19 12h.01',
+  dot: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2',
+  cv: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3-3 3 3',
   plus: 'M12 5v14M5 12h14',
   eye: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
+  mentor: 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
 };
 
 function roleCls(role?: UserRole | string): string {
@@ -158,10 +162,26 @@ function roleCls(role?: UserRole | string): string {
   return r === 'super_admin' ? 'admin' : r === 'recruiter' ? 'recruiter' : 'member';
 }
 
+/* ================= ONLINE ================= */
+/** Who is signed in with the app open right now; refreshes every 20 s. */
+function useOnline(): { count: number; users: { userId: string; name: string }[] } | null {
+  const { api } = useAuth();
+  const [online, setOnline] = useState<{ count: number; users: { userId: string; name: string }[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => api.adminStats().then((s) => { if (live) setOnline(s.online ?? { count: 0, users: [] }); }).catch(() => {});
+    load();
+    const t = setInterval(load, 20_000);
+    return () => { live = false; clearInterval(t); };
+  }, [api]);
+  return online;
+}
+
 /* ================= DASHBOARD ================= */
 function DashboardPage() {
   const { api } = useAuth();
   const { data: stats } = usePage<AdminStats>(() => api.adminStats());
+  const online = useOnline();
   const { data: audit } = usePage(() => api.adminAudit({ limit: 6 }));
   const { data: counts } = usePage(async () => {
     const [p, c, cn] = await Promise.all([
@@ -172,8 +192,9 @@ function DashboardPage() {
   if (!stats) return <div className="aa-skeleton" />;
 
   const kpis: { label: string; val: number; icon: string; c: string }[] = [
+    { label: 'Online now', val: online?.count ?? stats.online?.count ?? 0, icon: ICON.dot, c: '--aa-good' },
     { label: 'Total users', val: stats.totalUsers, icon: ICON.users, c: '--aa-s1' },
-    { label: 'Recruiters & admins', val: (stats.byRole.recruiter || 0) + (stats.byRole.super_admin || 0), icon: ICON.users, c: '--aa-s7' },
+    { label: 'Talent Partners & admins', val: (stats.byRole.recruiter || 0) + (stats.byRole.super_admin || 0), icon: ICON.users, c: '--aa-s7' },
     { label: 'Connections', val: counts?.connections ?? 0, icon: ICON.conn, c: '--aa-s3' },
     { label: 'Posts', val: counts?.posts ?? 0, icon: ICON.posts, c: '--aa-s2' },
     { label: 'Comments', val: counts?.comments ?? 0, icon: ICON.comments, c: '--aa-s5' },
@@ -197,6 +218,17 @@ function DashboardPage() {
             <div><div className="aa-kpi__val aa-tnum">{fmt(k.val)}</div><div className="aa-kpi__label">{k.label}</div></div>
           </div>
         ))}
+      </div>
+
+      <div className="aa-card" data-testid="admin-online">
+        <div className="aa-card__head"><h3><span className="aa-live-dot" aria-hidden="true" /> Online now</h3><span className="aa-sub">{(online ?? stats.online)?.count ?? 0} signed in with huddle open · updates every 20 s</span></div>
+        {((online ?? stats.online)?.users.length ?? 0) === 0 ? <div className="aa-empty">Nobody else is online right now.</div> : (
+          <div className="aa-online">
+            {(online ?? stats.online)!.users.map((u) => (
+              <span className="aa-online__u" key={u.userId}><span className="aa-u__av aa-u__av--sm" style={{ background: avColor(u.name) }}>{initials(u.name)}<i className="aa-online__dot" /></span>{u.name || 'Member'}</span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="aa-grid-3">
@@ -271,6 +303,8 @@ function UsersPage() {
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<AdminUser | null>(null);
   const [edit, setEdit] = useState<AdminUser | null>(null);
+  const online = useOnline();
+  const onlineIds = useMemo(() => new Set(online?.users.map((u) => u.userId) ?? []), [online]);
 
   const del = async (ids: string[]) => {
     if (!ids.length || busy) return;
@@ -284,7 +318,7 @@ function UsersPage() {
       <div className="aa-toolbar">
         <SearchBox value={search} onChange={setSearch} placeholder="Search candidates by name, email…" />
         <FilterSelect value={role} onChange={(v) => setFilter('role', v)} label="Filter by role"
-          options={[['', 'All roles'], ['member', 'Members'], ['recruiter', 'Recruiters'], ['super_admin', 'Super Admins']]} />
+          options={[['', 'All roles'], ['member', 'Job Seekers'], ['recruiter', 'Talent Partners'], ['super_admin', 'Super Admins']]} />
       </div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
@@ -302,8 +336,8 @@ function UsersPage() {
               {(users as AdminUser[]).map((u) => (
                 <tr key={u.id} className={sel.has(u.id) ? 'is-sel' : ''} onClick={() => setDetail(u)} style={{ cursor: 'pointer' }}>
                   <td onClick={(e) => e.stopPropagation()}><input type="checkbox" className="aa-check" checked={sel.has(u.id)} onChange={() => toggle(u.id)} aria-label={`Select ${u.name}`} /></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}</span><div><div className="aa-u__name">{u.name}</div><div className="aa-u__mail">{u.email}</div></div></div></td>
-                  <td><span className={`aa-pill aa-pill--${roleCls(u.role)}`}>{ROLE_LABEL[normalizeRole(u.role || 'member')]}</span>{u.recruiterApplication?.status === 'pending' && <span className="aa-pill aa-pill--warn" title="Applied as recruiter, awaiting approval" style={{ marginLeft: 6 }}>Recruiter · pending</span>}</td>
+                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}{onlineIds.has(u.id) && <i className="aa-online__dot" title="Online now" />}</span><div><div className="aa-u__name">{u.name}{onlineIds.has(u.id) && <span className="aa-online__tag">Online</span>}</div><div className="aa-u__mail">{u.email}</div></div></div></td>
+                  <td><span className={`aa-pill aa-pill--${roleCls(u.role)}`}>{ROLE_LABEL[normalizeRole(u.role || 'member')]}</span>{u.recruiterApplication?.status === 'pending' && <span className="aa-pill aa-pill--warn" title="Applied as talent partner, awaiting approval" style={{ marginLeft: 6 }}>Talent Partner · pending</span>}</td>
                   <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 200 }}>{u.profile?.headline || '-'}</div></td>
                   <td style={{ color: 'var(--aa-text-2)' }}>{u.profile?.expectedSalary || '-'}</td>
                   <td>{u.profile?.cvUrl ? <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>}</td>
@@ -498,7 +532,7 @@ function JobsPage() {
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>Role</th><th>Category</th><th>Type</th><th>Recruiter</th><th>Applicants</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>Role</th><th>Category</th><th>Type</th><th>Talent Partner</th><th>Applicants</th><th>Status</th><th></th></tr></thead>
             <tbody>
               {loading && <tr><td colSpan={8} className="aa-empty">Loading…</td></tr>}
               {!loading && jobs.length === 0 && <tr><td colSpan={8} className="aa-empty">No jobs match.</td></tr>}
@@ -566,6 +600,78 @@ function ApplicationsPage() {
           </table>
         </div>
         <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? apps.length} onPage={setPage} />
+      </div>
+    </>
+  );
+}
+
+/* ================= MENTOR SESSIONS ================= */
+const MS_STATUS: [MentorSessionStatus, string, string][] = [
+  ['pending', 'Awaiting mentor', 'warn'], ['confirmed', 'Confirmed', 'recruiter'], ['completed', 'Done', 'good'],
+  ['declined', 'Declined', 'crit'], ['cancelled', 'Cancelled', 'crit'], ['expired', 'Expired', 'muted'],
+];
+const msLabel = (s: MentorSessionStatus) => MS_STATUS.find((x) => x[0] === s)?.[1] ?? s;
+const msPill = (s: MentorSessionStatus) => MS_STATUS.find((x) => x[0] === s)?.[2] ?? 'muted';
+const starsText = (r: { stars: number; comment: string } | null) => (r ? `${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}` : '–');
+function fmtDateTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '–' : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function MentorSessionsPage() {
+  const { api } = useAuth();
+  const { search, setSearch, debounced, filters, setFilter, page, setPage } = useListControls({ status: '' });
+  const { data, loading } = usePage(() => api.adminListMentorSessions({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
+  const rows = data?.sessions ?? [];
+  const sum = data?.summary;
+  const exportAll = () => {
+    const out: (string | number)[][] = [['When', 'Mentor', 'Mentee', 'Track', 'Status', 'Mentee ATS', 'Mentor rating', 'Mentee rating', 'Mentee comment', 'Mentor comment', 'Join link']];
+    for (const s of rows) out.push([s.startAt, s.mentorName, s.menteeName, s.categoryLabel, s.status, s.ats ?? '', s.ratings.mentor?.stars ?? '', s.ratings.mentee?.stars ?? '', s.ratings.mentor?.comment ?? '', s.ratings.mentee?.comment ?? '', s.joinUrl]);
+    downloadCsv('huddle-mentor-sessions.csv', out);
+  };
+  const stat = (label: string, val: string | number, c: string) => (
+    <div className="aa-card aa-kpi" key={label}><div className="aa-kpi__label">{label}</div><div className="aa-kpi__val" style={{ color: `var(${c})` }}>{val}</div></div>
+  );
+  return (
+    <>
+      <div className="aa-ms-stats" data-testid="admin-mentor-summary">
+        {stat('Total sessions', sum?.total ?? '…', '--aa-s1')}
+        {stat('Awaiting mentor', sum?.byStatus.pending ?? 0, '--aa-s4')}
+        {stat('Confirmed', sum?.byStatus.confirmed ?? 0, '--aa-s3')}
+        {stat('Done', sum?.byStatus.completed ?? 0, '--aa-s6')}
+        {stat('Avg mentor rating', sum?.avgMentorRating != null ? `${sum.avgMentorRating} ★` : '–', '--aa-s7')}
+        {stat('Avg mentee rating', sum?.avgMenteeRating != null ? `${sum.avgMenteeRating} ★` : '–', '--aa-s2')}
+      </div>
+      <div className="aa-toolbar">
+        <SearchBox value={search} onChange={setSearch} placeholder="Search by mentor, mentee or track…" />
+        <FilterSelect value={filters.status} onChange={(v) => setFilter('status', v)} label="Filter by status"
+          options={[['', 'All statuses'], ...MS_STATUS.map(([v, l]) => [v, l] as [string, string])]} />
+        <button className="aa-btn" onClick={exportAll} disabled={!rows.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
+      </div>
+      <div className="aa-card">
+        <div className="aa-table-wrap">
+          <table data-testid="admin-mentor-sessions">
+            <thead><tr><th>When</th><th>Mentor</th><th>Mentee</th><th>Track</th><th>Status</th><th>ATS</th><th>Mentor rated</th><th>Mentee rated</th><th>Meet</th></tr></thead>
+            <tbody>
+              {loading && <tr><td colSpan={9} className="aa-empty">Loading…</td></tr>}
+              {!loading && rows.length === 0 && <tr><td colSpan={9} className="aa-empty">No mentor sessions yet.</td></tr>}
+              {rows.map((s) => (
+                <tr key={s.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startAt)}<div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>{s.durationMin} min{s.reminderSent ? ' · reminded' : ''}</div></td>
+                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.mentorName) }}>{initials(s.mentorName)}</span><span className="aa-u__name">{s.mentorName}</span></div></td>
+                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.menteeName) }}>{initials(s.menteeName)}</span><span className="aa-u__name">{s.menteeName}</span></div>{s.goal && <div style={{ color: 'var(--aa-muted)', fontSize: 11, maxWidth: 220 }} title={s.goal}>“{s.goal.length > 60 ? `${s.goal.slice(0, 60)}…` : s.goal}”</div>}</td>
+                  <td>{s.categoryLabel}</td>
+                  <td><span className={`aa-pill aa-pill--${msPill(s.status)}`}>{msLabel(s.status)}</span>{s.cancelledBy && <div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>by {s.cancelledBy}</div>}</td>
+                  <td>{s.ats ?? '–'}</td>
+                  <td title={s.ratings.mentor?.comment || undefined} style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{starsText(s.ratings.mentor)}</td>
+                  <td title={s.ratings.mentee?.comment || undefined} style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{starsText(s.ratings.mentee)}</td>
+                  <td><a href={s.joinUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--aa-accent)' }}>Link</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? rows.length} onPage={setPage} />
       </div>
     </>
   );
@@ -828,28 +934,32 @@ function AiPromptPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'users' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'ai-prompt' | 'logs';
+type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'mentor-sessions' | 'ai-prompt' | 'logs';
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'users', label: 'Users', icon: ICON.users, group: 'People & social' },
+  { id: 'create-from-cv', label: 'Create from CV', icon: ICON.cv, group: 'People & social' },
   { id: 'connections', label: 'Connections', icon: ICON.conn, group: 'People & social' },
   { id: 'posts', label: 'Posts', icon: ICON.posts, group: 'People & social' },
   { id: 'comments', label: 'Comments', icon: ICON.comments, group: 'People & social' },
   { id: 'jobs', label: 'Jobs', icon: ICON.jobs, group: 'Jobs & hiring' },
   { id: 'create-job', label: 'Post a Job', icon: ICON.plus, group: 'Jobs & hiring' },
   { id: 'applications', label: 'Applications', icon: ICON.apps, group: 'Jobs & hiring' },
+  { id: 'mentor-sessions', label: 'Mentor Sessions', icon: ICON.mentor, group: 'Mentoring' },
   { id: 'ai-prompt', label: 'AI CV Prompt', icon: ICON.spark, group: 'System' },
   { id: 'logs', label: 'Activity Logs', icon: ICON.logs, group: 'System' },
 ];
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Dashboard', 'Platform activity at a glance'],
   users: ['Users', 'Every registered account'],
+  'create-from-cv': ['Create from CV', 'Upload a CV to create a member’s account and profile; they sign in with an email code'],
   connections: ['Connections', 'Requests and accepted connections'],
   posts: ['Posts', 'Home-feed posts across the network'],
   comments: ['Comments', 'Comments on posts'],
   jobs: ['Jobs', 'Every job on the board'],
   'create-job': ['Post a Job', 'Create a job or import several from JSON'],
   applications: ['Applications', 'Candidate applications across roles'],
+  'mentor-sessions': ['Mentor Sessions', 'Every 1:1 booking, its status and both ratings'],
   'ai-prompt': ['AI CV Prompt', 'Control how the AI CV Builder talks to members'],
   logs: ['Activity Logs', 'Full audit trail of platform events'],
 };
@@ -881,12 +991,14 @@ export function AdminApp({ exit }: { exit: () => void }) {
   const body = (() => {
     switch (section) {
       case 'users': return <UsersPage />;
+      case 'create-from-cv': return <CreateFromCvPage goUsers={() => go('users')} />;
       case 'connections': return <ConnectionsPage />;
       case 'posts': return <PostsPage />;
       case 'comments': return <CommentsPage />;
       case 'jobs': return <JobsPage />;
       case 'create-job': return <CreateJobPage goJobs={() => go('jobs')} />;
       case 'applications': return <ApplicationsPage />;
+      case 'mentor-sessions': return <MentorSessionsPage />;
       case 'ai-prompt': return <AiPromptPage />;
       case 'logs': return <LogsPage />;
       default: return <DashboardPage />;

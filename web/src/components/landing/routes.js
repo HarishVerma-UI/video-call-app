@@ -88,7 +88,7 @@ export const LANDING_ROUTES = {
       'post jobs free', 'hire candidates India', 'applicant tracking', 'candidate screening', 'ATS scored candidates',
       'video interview software', 'recruitment platform', 'talent pool', 'hiring pipeline',
     ],
-    crumb: 'For recruiters',
+    crumb: 'For talent partners',
   },
   'public-cv-link': {
     path: '/public-cv-link',

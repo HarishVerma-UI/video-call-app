@@ -153,8 +153,8 @@ function UserForm({ editing, selfId, onClose, onSaved }: { editing: AuthUser | n
               onChange={(e: ChangeEvent<HTMLSelectElement>) => setD({ ...d, role: e.target.value as UserRole })}
               data-testid="user-role"
             >
-              <option value="member">Member</option>
-              <option value="recruiter">Recruiter</option>
+              <option value="member">Job Seeker</option>
+              <option value="recruiter">Talent Partner</option>
               <option value="super_admin">Super Admin</option>
             </select>
           </div>
@@ -407,7 +407,7 @@ function AdsManager() {
   );
 }
 
-/* ─── platform intelligence: jobs-by-domain + recruiter directory ─── */
+/* ─── platform intelligence: jobs-by-domain + talent partner directory ─── */
 
 function JobsByDomain({ stats }: { stats: AdminStats | null }) {
   if (!stats) return <div className="card admin-domain"><div className="skeleton-list" aria-hidden="true"><i /></div></div>;
@@ -445,11 +445,11 @@ function RecruitersDirectory() {
   }, [api]);
   return (
     <div className="card admin-recs" id="recruiters">
-      <header className="card__head"><h2><BriefcaseIcon width={18} height={18} /> Recruiter directory</h2></header>
+      <header className="card__head"><h2><BriefcaseIcon width={18} height={18} /> Talent Partner directory</h2></header>
       {recs === null ? (
         <div className="skeleton-list" aria-hidden="true"><i /></div>
       ) : recs.length === 0 ? (
-        <p className="card__empty">No recruiters yet. Set a member’s role to “Recruiter” to let them post jobs and source candidates.</p>
+        <p className="card__empty">No talent partners yet. Set a job seeker’s role to “Talent Partner” to let them post jobs and source candidates.</p>
       ) : (
         <div className="admin-recs__list">
           {recs.map((r) => (
@@ -976,11 +976,11 @@ export function AdminView() {
     setFlash(null);
     try {
       await api.adminUpdateUser(request.id, { recruiterApplicationStatus: status });
-      setFlash(`${request.name || request.email}’s recruiter request was ${status}.`);
+      setFlash(`${request.name || request.email}’s talent partner request was ${status}.`);
       void loadDirectory(directoryPage);
       void loadDashboard();
     } catch (ex) {
-      setError(ex instanceof ApiError ? ex.message : 'Could not review this recruiter request.');
+      setError(ex instanceof ApiError ? ex.message : 'Could not review this talent partner request.');
     }
   };
 
@@ -1050,8 +1050,8 @@ export function AdminView() {
       <nav className="admin-dash__nav" aria-label="Dashboard sections">
         <a href="#overview">Overview</a>
         <a href="#users">Users</a>
-        <a href="#recruiter-requests">Recruiter requests{recruiterRequests?.length ? ` (${recruiterRequests.length})` : ''}</a>
-        <a href="#recruiters">Recruiters</a>
+        <a href="#recruiter-requests">Talent Partner requests{recruiterRequests?.length ? ` (${recruiterRequests.length})` : ''}</a>
+        <a href="#recruiters">Talent Partners</a>
         <a href="#jobs">Jobs</a>
         <a href="#audit">Activity</a>
         <a href="#ads">Ads</a>
@@ -1063,7 +1063,7 @@ export function AdminView() {
       {/* ─ platform metric cards ─ */}
       <div className="admin-dash__stats" id="overview">
         <StatCard label="Total platform users" value={loading ? '…' : total} sub={stats ? `${stats.recentSignups} new this week` : undefined} />
-        <StatCard label="Recruiters & admins" value={stats ? stats.byRole.recruiter + stats.byRole.super_admin : '…'} sub={stats ? `${stats.byRole.recruiter} recruiter${stats.byRole.recruiter !== 1 ? 's' : ''}` : undefined} />
+        <StatCard label="Talent Partners & admins" value={stats ? stats.byRole.recruiter + stats.byRole.super_admin : '…'} sub={stats ? `${stats.byRole.recruiter} talent partner${stats.byRole.recruiter !== 1 ? 's' : ''}` : undefined} />
         <StatCard label="Live job postings" value={stats?.jobsActive ?? '…'} sub={stats ? `${stats.jobsTotal} total` : undefined} />
         <StatCard label="Applications" value={stats?.applicationsTotal ?? '…'} sub={stats ? `${stats.applicationsByStatus.shortlisted} shortlisted` : undefined} />
       </div>
@@ -1202,15 +1202,15 @@ export function AdminView() {
       <section className="card admin-dash__requests" id="recruiter-requests" aria-labelledby="recruiter-requests-title">
         <header className="card__head">
           <div>
-            <h2 id="recruiter-requests-title">Recruiter applications</h2>
-            <p>Approve an application to grant access to recruiter tools and job requirements.</p>
+            <h2 id="recruiter-requests-title">Talent Partner applications</h2>
+            <p>Approve an application to grant access to talent partner tools and job requirements.</p>
           </div>
           {recruiterRequests && <span className="pill">{recruiterRequests.length} pending</span>}
         </header>
         {recruiterRequests === null ? (
           <div className="skeleton-list" aria-hidden="true"><i /></div>
         ) : recruiterRequests.length === 0 ? (
-          <p className="card__empty">No pending recruiter applications.</p>
+          <p className="card__empty">No pending talent partner applications.</p>
         ) : (
           <ul className="admin-requests">
             {recruiterRequests.map((request) => {

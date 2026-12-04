@@ -1,6 +1,6 @@
 // Admin-only edit drawer for a user account: change name, email and role, set a
-// new password, and review a pending recruiter application (Approve promotes the
-// account to recruiter; Reject declines it). Every field maps to the existing
+// new password, and review a pending talent partner application (Approve promotes the
+// account to talent partner; Reject declines it). Every field maps to the existing
 // PATCH /api/admin/users/:id, which is the server's source of truth and own guard
 // (e.g. an admin can't strip their own super-admin access).
 import { useEffect, useState } from 'react';
@@ -10,7 +10,7 @@ import { useAuth } from '../../auth/AuthContext';
 function Ic({ d, size = 16 }: { d: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 }
-const ROLES: [UserRole, string][] = [['member', 'Member'], ['recruiter', 'Recruiter'], ['super_admin', 'Super Admin']];
+const ROLES: [UserRole, string][] = [['member', 'Job Seeker'], ['recruiter', 'Talent Partner'], ['super_admin', 'Super Admin']];
 
 export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; onClose: () => void; onSaved: (u: AdminUser) => void }) {
   const { api, user: me } = useAuth();
@@ -55,7 +55,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
       const { user: updated } = await api.adminUpdateUser(user.id, { recruiterApplicationStatus: status });
       onSaved({ ...user, ...updated });
       setRole(normalizeRole(updated.role || 'member'));
-      setOk(status === 'approved' ? 'Approved. Now a recruiter.' : 'Application rejected.');
+      setOk(status === 'approved' ? 'Approved. Now a talent partner.' : 'Application rejected.');
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not update the application.'); }
     finally { setBusy(false); }
   };
@@ -76,7 +76,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
         <div className="aa-drawer__body">
           {pending && (
             <section className="aa-card" style={{ borderColor: 'var(--aa-accent)', background: 'var(--aa-accent-soft)' }}>
-              <div className="aa-card__head"><h3>Recruiter application · pending</h3></div>
+              <div className="aa-card__head"><h3>Talent Partner application · pending</h3></div>
               <dl className="aa-dlgrid">
                 <div className="aa-dl"><dt>Company</dt><dd>{app?.company || '-'}</dd></div>
                 <div className="aa-dl"><dt>Website</dt><dd>{app?.website ? <a href={app.website} target="_blank" rel="noreferrer">{app.website}</a> : '-'}</dd></div>
@@ -84,7 +84,7 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
               {app?.reason && <p className="aa-drawer__bio" style={{ marginTop: 8 }}>{app.reason}</p>}
               <div className="aa-form__actions" style={{ marginTop: 12 }}>
                 <button className="aa-btn aa-btn--danger" disabled={busy} onClick={() => review('rejected')}><Ic d="M18 6 6 18M6 6l12 12" size={14} /> Reject</button>
-                <button className="aa-btn aa-btn--primary" disabled={busy} onClick={() => review('approved')}><Ic d="M20 6 9 17l-5-5" size={14} /> Approve as recruiter</button>
+                <button className="aa-btn aa-btn--primary" disabled={busy} onClick={() => review('approved')}><Ic d="M20 6 9 17l-5-5" size={14} /> Approve as talent partner</button>
               </div>
             </section>
           )}

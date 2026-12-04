@@ -42,7 +42,7 @@ test.describe('Sign-up and legal pages', () => {
     await expect(page.getByTestId('role-member')).toBeVisible();
     await expect(page.getByText('Career Explorer')).toHaveCount(0);
     await page.getByTestId('role-recruiter').click();
-    await expect(page.getByText('Our team reviews recruiter access')).toBeVisible();
+    await expect(page.getByText('Our team reviews talent partner access')).toBeVisible();
     await page.getByTestId('role-member').click();
     await page.getByTestId('role-continue').click();
 

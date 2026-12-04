@@ -1,5 +1,5 @@
 // Read-only candidate detail drawer, shared by the admin console and the
-// recruiter people directory. Shows every profile field staff may review —
+// talent partner people directory. Shows every profile field staff may review —
 // contact, expected salary, skills, experience, education and the CV — with no
 // edit controls. It renders nothing destructive; callers decide whether to show
 // their own actions elsewhere.

@@ -68,7 +68,7 @@ export const TOPIC_PAGES = {
       ['In your browser', 'Sessions run on huddlex video rooms, no downloads or meeting links to copy.'],
     ],
     todayTitle: 'You can use today',
-    today: [['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder'], ['Jobs with direct recruiter contact', 'jobs']],
+    today: [['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder'], ['Jobs with direct talent partner contact', 'jobs']],
     faq: [
       ['When will mentor sessions open?', 'We will open booking once enough reviewers are on board. People on the waitlist hear first.'],
       ['Will it cost money?', 'Pricing is not decided yet. Everything on huddlex today is free.'],
@@ -79,16 +79,16 @@ export const TOPIC_PAGES = {
     badge: 'Mock interviews · coming soon',
     h1: 'Live mock interviews in your browser, coming soon',
     intro:
-      'Practise technical and behavioural interviews with an interviewer in a browser video room, no downloads. Mock interviews are coming soon; join the waitlist, and meet recruiters on huddlex video today.',
+      'Practise technical and behavioural interviews with an interviewer in a browser video room, no downloads. Mock interviews are coming soon; join the waitlist, and meet talent partners on huddlex video today.',
     cta: [{ label: 'Join the waitlist', href: WAITLIST, primary: true }, { label: 'See open jobs', route: 'jobs' }],
     featuresTitle: 'What is planned',
     features: [
       ['Technical and behavioural rounds', 'Front-end, back-end and system design practice, plus HR and behavioural questions.'],
-      ['Browser video rooms', 'The same WebRTC video rooms huddlex members already use with recruiters, with a camera check before you join.'],
+      ['Browser video rooms', 'The same WebRTC video rooms huddlex members already use with talent partners, with a camera check before you join.'],
       ['Feedback you can act on', 'Notes on what went well and what to work on before the real interview.'],
     ],
     todayTitle: 'You can use today',
-    today: [['Video calls with recruiters', 'recruiters'], ['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder']],
+    today: [['Video calls with talent partners', 'recruiters'], ['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder']],
     faq: [
       ['Do I need to install anything?', 'No. Calls run in Chrome, Edge, Firefox or Safari on desktop and phone.'],
       ['When can I book a mock interview?', 'When interviewers are on board. Join the waitlist to hear first.'],
@@ -98,36 +98,36 @@ export const TOPIC_PAGES = {
     badge: 'Jobs',
     h1: 'Jobs where you can talk to the hiring team',
     intro:
-      'Apply with a CV that scores itself against every job, see where your application stands, and go from a quick message to a live video screening call with the recruiter, in one place.',
-    cta: [{ label: 'Create a free account', href: '/register', primary: true }, { label: 'For recruiters: post a job', route: 'recruiters' }],
+      'Apply with a CV that scores itself against every job, see where your application stands, and go from a quick message to a live video screening call with the talent partner, in one place.',
+    cta: [{ label: 'Create a free account', href: '/register', primary: true }, { label: 'For talent partners: post a job', route: 'recruiters' }],
     liveJobs: true,
     featuresTitle: 'Why apply on huddlex',
     features: [
       ['Your match, up front', 'Every job shows how well your skills match before you apply, and what is missing.'],
       ['One-click apply', 'Apply with your main CV and profile. No retyping the same details on every form.'],
-      ['Know where you stand', 'Get an alert when a recruiter shortlists you, invites you to interview, makes an offer or hires.'],
-      ['Talk face to face', 'Recruiters can message you and start a video screening call in the browser.'],
+      ['Know where you stand', 'Get an alert when a talent partner shortlists you, invites you to interview, makes an offer or hires.'],
+      ['Talk face to face', 'Talent Partners can message you and start a video screening call in the browser.'],
     ],
     faq: [
       ['Are these jobs free to apply to?', 'Yes. Applying is free for job seekers.'],
-      ['Who posts the jobs?', 'Recruiters whose accounts are reviewed and approved by the huddlex team.'],
+      ['Who posts the jobs?', 'Talent Partners whose accounts are reviewed and approved by the huddlex team.'],
     ],
   },
   community: {
     badge: 'Community',
     h1: 'A career community where people actually talk',
     intro:
-      'Job seekers, learners and recruiters share interview experiences, CV tips and real hiring insights, then take the conversation to a message or a video call.',
+      'Job seekers, learners and talent partners share interview experiences, CV tips and real hiring insights, then take the conversation to a message or a video call.',
     cta: [{ label: 'Join the community', href: '/register', primary: true }, { label: 'See open jobs', route: 'jobs' }],
     featuresTitle: 'What happens in the community',
     features: [
       ['Share your journey', 'Post project wins, interview experiences and learning milestones to your network.'],
       ['Hiring & referrals', 'A dedicated feed for open roles and referral requests from people you know.'],
-      ['Connect with people', 'Follow job seekers, learners and recruiters in your field and grow your network.'],
+      ['Connect with people', 'Follow job seekers, learners and talent partners in your field and grow your network.'],
       ['Message and call', 'Direct messages and in-browser video calls, without switching tabs.'],
     ],
     faq: [
-      ['Who can join?', 'Anyone 18 or older: job seekers, students, career switchers and recruiters.'],
+      ['Who can join?', 'Anyone 18 or older: job seekers, students, career switchers and talent partners.'],
       ['Is my CV public in the community?', 'No. Your CV is only shared when you apply or publish a public CV link, and your phone and email stay hidden by default.'],
     ],
   },

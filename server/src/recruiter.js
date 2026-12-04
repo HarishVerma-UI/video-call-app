@@ -35,7 +35,7 @@ export function createRecruiter(opts) {
 
   async function requireStaff(req) {
     const user = await requireUser(req);
-    if (!isStaff(user.role)) throw new HttpError(403, 'Recruiters only.', { code: 'forbidden' });
+    if (!isStaff(user.role)) throw new HttpError(403, 'Talent partners only.', { code: 'forbidden' });
     return user;
   }
 

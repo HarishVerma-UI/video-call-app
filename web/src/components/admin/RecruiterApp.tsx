@@ -1,9 +1,9 @@
 import { BrandMark } from '../Brand';
-// Standalone Recruiter Control Center — a full-screen app (its own shell, the same
+// Standalone Talent Partner Control Center — a full-screen app (its own shell, the same
 // isolated .admin-app / aa- design as the super-admin console) scoped entirely to
-// the recruiter's own pipeline: Dashboard, My Jobs, Candidates (every applicant
+// the talent partner's own pipeline: Dashboard, My Jobs, Candidates (every applicant
 // across their jobs, searchable + status-filterable), and Post a Job (form + JSON
-// import). Every endpoint it calls is caller-scoped on the server, so a recruiter
+// import). Every endpoint it calls is caller-scoped on the server, so a talent partner
 // only ever sees jobs they posted and the people who applied to them.
 import { STATUS_OPTIONS, statusLabel, statusPill } from '../../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
@@ -20,7 +20,7 @@ import { detectRole } from '../career/ats';
 
 // ---- Candidate readiness & domain (all computed from REAL profile data) ----
 // Readiness is the same 0–100 metric as the member's own profile completion and
-// the 70% apply gate, so a recruiter sees exactly the score the candidate sees.
+// the 70% apply gate, so a talent partner sees exactly the score the candidate sees.
 function readinessOf(u: DirectoryUser): number {
   const p = u.profile;
   if (!p) return 0;
@@ -553,7 +553,7 @@ function JobImport({ api }: { api: ApiClient }) {
     });
     setParsed({ valid, invalid });
   };
-  // Recruiter jobs are created one at a time (each scoped to this recruiter as owner).
+  // Talent Partner jobs are created one at a time (each scoped to this talent partner as owner).
   const doImport = async () => {
     if (!parsed?.valid.length || busy) return;
     setBusy(true); setErr('');
@@ -649,10 +649,10 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
   return (
     <div className="admin-app">
       <div className="aa-shell">
-        <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Recruiter sections">
+        <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Talent Partner sections">
           <div className="aa-brand">
             <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
-            <div><div className="aa-brand__name">Huddle Recruiter</div><div className="aa-brand__sub">Talent Center</div></div>
+            <div><div className="aa-brand__name">Huddle Talent Partner</div><div className="aa-brand__sub">Talent Center</div></div>
           </div>
           <nav className="aa-nav">
             {grouped.map((g) => (
@@ -669,7 +669,7 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
           <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to Huddle</button>
           <div className="aa-side__foot">
             <span className="aa-avatar">{initials(user?.name || 'R')}</span>
-            <div className="aa-side__who"><strong>{user?.name}</strong><span>Recruiter</span></div>
+            <div className="aa-side__who"><strong>{user?.name}</strong><span>Talent Partner</span></div>
           </div>
         </aside>
         <div className={`aa-scrim${menuOpen ? ' is-show' : ''}`} onClick={() => setMenuOpen(false)} />
