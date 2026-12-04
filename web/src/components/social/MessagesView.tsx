@@ -28,7 +28,7 @@ export function MessagesView({ initialUser }: { initialUser?: string }) {
 
   // Your connections — people you can start a conversation with.
   useEffect(() => {
-    api.listConnections().then(({ connections: c }) => setConnections(c)).catch(() => {});
+    api.listConnections({ limit: 100 }).then(({ connections: c }) => setConnections(c)).catch(() => {});
   }, [api]);
 
   const loadThread = useCallback(async (other: string) => {

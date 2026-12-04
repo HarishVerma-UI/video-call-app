@@ -687,7 +687,8 @@ export interface ApiClient {
   acceptConnect(userId: string): Promise<{ status: ConnectionState }>;
   declineConnect(userId: string): Promise<{ status: ConnectionState }>;
   removeConnect(userId: string): Promise<{ status: ConnectionState }>;
-  listConnections(): Promise<{ connections: Profile[] }>;
+  /** One page of my connections. Search/filter run over all of them; counts are for all. */
+  listConnections(opts?: { page?: number; limit?: number; q?: string; filter?: '' | 'mentors' | 'mentees' }): Promise<{ connections: Profile[]; page: number; limit: number; total: number; matched: number; mentors: number; online: number }>;
   listRequests(): Promise<{ requests: Profile[] }>;
   createPost(input: { text: string; imageKey?: string | null }): Promise<{ post: Post }>;
   getFeed(before?: number): Promise<{ posts: Post[] }>;
@@ -725,7 +726,7 @@ export interface ApiClient {
 
   // --- recruiter (recruiter or super_admin) — scoped to the caller's own jobs ---
   recruiterDashboard(): Promise<RecruiterDashboard>;
-  recruiterJobs(): Promise<{ jobs: Job[] }>;
+  recruiterJobs(opts?: { page?: number; limit?: number; q?: string }): Promise<{ jobs: Job[]; total: number; page: number; limit: number }>;
   recruiterCreateJob(input: JobInput): Promise<{ job: Job }>;
   recruiterUpdateJob(id: string, patch: Partial<JobInput>): Promise<{ job: Job }>;
   recruiterDeleteJob(id: string): Promise<{ ok: boolean; id: string }>;
@@ -738,7 +739,7 @@ export interface ApiClient {
   logs(opts?: { since?: number; level?: string; q?: string; limit?: number }): Promise<{ logs: { id: number; ts: number; level: string; message: string }[] }>;
 
   // --- mentors ---
-  listMentors(opts?: { category?: MentorCategory | ''; q?: string }): Promise<{ mentors: MentorCard[] }>;
+  listMentors(opts?: { category?: MentorCategory | ''; q?: string; page?: number; limit?: number }): Promise<{ mentors: MentorCard[]; page: number; limit: number; total: number }>;
   bookMentorSession(input: { mentorId: string; category: MentorCategory; startAt: string; goal?: string; ats?: number | null; tz?: string }): Promise<{ session: MentorSession; emailed: { mentee: boolean; mentor: boolean } }>;
   myMentorSessions(): Promise<{ sessions: MentorSession[] }>;
   mentorSessionAction(id: string, action: 'accept' | 'decline' | 'cancel' | 'complete'): Promise<{ session: MentorSession }>;
@@ -913,7 +914,12 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     acceptConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/accept`, {}),
     declineConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/decline`, {}),
     removeConnect: (userId) => request('DELETE', `/api/connections/${encodeURIComponent(userId)}`),
-    listConnections: () => request('GET', '/api/connections'),
+    listConnections: ({ page = 1, limit = 20, q = '', filter = '' } = {}) => {
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (q.trim()) params.set('q', q.trim());
+      if (filter) params.set('filter', filter);
+      return request('GET', `/api/connections?${params}`);
+    },
     listRequests: () => request('GET', '/api/connections/requests'),
     createPost: (input) => request('POST', '/api/posts', input),
     getFeed: (before) => request('GET', `/api/feed${before ? `?before=${before}` : ''}`),
@@ -959,7 +965,12 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     adminSetApplicationStatus: (id, status) => request('PATCH', `/api/admin/applications/${encodeURIComponent(id)}`, { status }),
     adminImportJobs: (jobs, opts) => request('POST', '/api/admin/jobs/import', { jobs, dedupe: opts?.dedupe }),
     recruiterDashboard: () => request('GET', '/api/recruiter/dashboard'),
-    recruiterJobs: () => request('GET', '/api/recruiter/jobs'),
+    recruiterJobs: (opts) => {
+      if (!opts) return request('GET', '/api/recruiter/jobs');
+      const params = new URLSearchParams({ page: String(opts.page ?? 1), limit: String(opts.limit ?? 25) });
+      if (opts.q?.trim()) params.set('q', opts.q.trim());
+      return request('GET', `/api/recruiter/jobs?${params}`);
+    },
     recruiterCreateJob: (input) => request('POST', '/api/recruiter/jobs', input),
     recruiterUpdateJob: (id, patch) => request('PATCH', `/api/recruiter/jobs/${encodeURIComponent(id)}`, patch),
     recruiterDeleteJob: (id) => request('DELETE', `/api/recruiter/jobs/${encodeURIComponent(id)}`),
@@ -977,8 +988,8 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
       return request('GET', `/api/recruiter/users?${q}`);
     },
     recruiterSetApplicationStatus: (id, status) => request('PATCH', `/api/recruiter/applications/${encodeURIComponent(id)}`, { status }),
-    listMentors: ({ category = '', q = '' } = {}) => {
-      const params = new URLSearchParams();
+    listMentors: ({ category = '', q = '', page = 1, limit = 12 } = {}) => {
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (category) params.set('category', category);
       if (q.trim()) params.set('q', q.trim());
       const qs = params.toString();

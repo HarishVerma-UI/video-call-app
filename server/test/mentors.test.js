@@ -63,7 +63,7 @@ let session;
 test('booking makes a unique meet link and emails both sides at once', async () => {
   sent.length = 0;
   const bad = await api(t.base, 'POST', '/api/mentors/book-session', { mentorId: mentor.user.id, category: 'ai', startAt: slotA }, mentee.token);
-  assert.equal(bad.status, 400); // not one of the mentor's tracks
+  assert.equal(bad.status, 400, JSON.stringify(bad.body)); // not one of the mentor's tracks
   const self = await api(t.base, 'POST', '/api/mentors/book-session', { mentorId: mentor.user.id, category: 'cv', startAt: slotA }, mentor.token);
   assert.equal(self.status, 400);
   const res = await api(t.base, 'POST', '/api/mentors/book-session', { mentorId: mentor.user.id, category: 'frontend', startAt: slotA, goal: 'Mock interview for a senior Angular role', ats: 82, tz: 'Asia/Kolkata' }, mentee.token);

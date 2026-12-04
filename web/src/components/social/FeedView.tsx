@@ -208,7 +208,7 @@ function FeedLeft({ nav, savedCount, onSaved }: { nav: FeedNav; savedCount: numb
   const { profile } = useProfile(); // shared copy: updates the moment the profile or CV changes anywhere
   const [connCount, setConnCount] = useState<number | null>(null);
   useEffect(() => {
-    api.listConnections().then(({ connections }) => setConnCount(connections.length)).catch(() => setConnCount(0));
+    api.listConnections({ limit: 1 }).then(({ total }) => setConnCount(total)).catch(() => setConnCount(0));
   }, [api]);
   if (!user) return null;
   const headline = profile?.headline?.trim();

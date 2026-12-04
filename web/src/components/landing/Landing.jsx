@@ -1457,7 +1457,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('job-seekers'); }}
                     className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-[#1E6BFF] hover:bg-[#1557D6] text-white text-sm font-bold shadow-xs transition-colors cursor-pointer"
                   >
-                    <span>&apos;Find Opportunities</span>
+                    <span>Find Opportunities</span>
                     <ArrowRight className="w-4 h-4" />
                   </a>
 
@@ -1466,15 +1466,7 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
  onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
                     className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl border text-sm font-bold transition-colors cursor-pointer ${cardSurface} hover:border-[#1E6BFF]`}
                   >
-                    <span>&apos;I'm hiring</span>
-                    <Video className="w-4 h-4 text-[#1E6BFF]" />
-                  </a>
-                  <a
- href={pathForRoute('recruiters')}
- onClick={(e) => { e.preventDefault(); navigateTo('recruiters'); }}
-                    className={`inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl border text-sm font-bold transition-colors cursor-pointer ${cardSurface} hover:border-[#1E6BFF]`}
-                  >
-                    <span>&apos;Share My Expertise</span>
+                    <span>I'm hiring</span>
                     <Video className="w-4 h-4 text-[#1E6BFF]" />
                   </a>
                 </div>

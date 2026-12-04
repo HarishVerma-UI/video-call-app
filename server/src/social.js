@@ -14,6 +14,9 @@ const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const arr = (v, maxItems, maxLen) => (Array.isArray(v) ? v.slice(0, maxItems).map((x) => str(x, maxLen)).filter(Boolean) : []);
 const safeFilename = (value) => str(value, 200).replace(/[\\/\0-\x1f\x7f"]/g, '_');
 
+/** Most open jobs one /api/jobs call returns (newest first). */
+const JOBS_CAP = 1000;
+
 export function profileCompletionScore(profile) {
   if (!profile) return 0;
   let score = 0;
@@ -170,11 +173,13 @@ export function createSocial(deps) {
       experience: url.searchParams.get('experience') ?? '',
       remote: url.searchParams.get('remote') === '1',
     };
-    const [list, myProf, myApps] = await Promise.all([jobs.list(f), profiles.get(me.id), jobs.applicationsForUser(me.id)]);
+    // Newest first, capped: the page filters and ranks these in the browser and shows them 20 at a time.
+    const cap = Math.min(JOBS_CAP, Math.max(1, Number(url.searchParams.get('limit')) || JOBS_CAP));
+    const [list, myProf, myApps] = await Promise.all([jobs.list({ ...f, limit: cap }), profiles.get(me.id), jobs.applicationsForUser(me.id)]);
     const applied = new Set(myApps.map((a) => a.jobId));
     const skills = myProf?.skills ?? [];
     const out = list.map((j) => ({ ...publicJob(j), ...scoreJob(j, skills), appliedByMe: applied.has(j.id) }));
-    sendJson(res, 200, { jobs: out, total: out.length });
+    sendJson(res, 200, { jobs: out, total: out.length, capped: out.length >= cap });
   }
 
   async function getJob(req, res, id) {
@@ -446,18 +451,33 @@ export function createSocial(deps) {
     sendJson(res, 200, { status: 'none' });
   }
 
+  // GET /api/connections?page=&limit=&q=&filter=mentors|mentees
+  // Search and filters run over all of my connections; only the page is fully built
+  // (photo links etc.). Counts (total, mentors, online) are for all connections.
   async function listConnections(req, res, url) {
     const me = await requireUser(req);
     const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
-    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+    const needle = (url.searchParams.get('q') ?? '').trim().toLowerCase().slice(0, 80);
+    const filter = url.searchParams.get('filter') ?? '';
     const accepted = await connections.listFor(me.id, 'accepted');
-    const total = accepted.length;
-    const paged = accepted.slice((page - 1) * limit, page * limit);
-    const ids = paged.map((c) => c.users.find((u) => u !== me.id));
-    const profs = await profiles.getMany(ids);
-    const out = await Promise.all(profs.map(async (p) => ({ ...(await profileOut(p, { full: true, state: 'connected' })), online: isOnline(p.userId) })));
-    sendJson(res, 200, { connections: out, page, limit, total, online: out.filter((p) => p.online).length });
+    const ids = accepted.map((c) => c.users.find((u) => u !== me.id));
+    const all = await profiles.getMany(ids);
+    const online = all.filter((p) => isOnline(p.userId)).length;
+    const mentors = all.filter((p) => p.mentor).length;
+    const matched = all.filter((p) => {
+      if (filter === 'mentors' && !p.mentor) return false;
+      if (filter === 'mentees' && !p.mentee) return false;
+      if (!needle) return true;
+      return [p.name, p.headline, p.location, ...(p.skills ?? []), ...(p.focusAreas ?? [])].join(' ').toLowerCase().includes(needle);
+    });
+    // Online first, then by name, so the green dots are at the top.
+    matched.sort((x, y) => isOnline(y.userId) - isOnline(x.userId) || (x.name ?? '').localeCompare(y.name ?? ''));
+    const paged = matched.slice((page - 1) * limit, page * limit);
+    const out = await Promise.all(paged.map(async (p) => ({ ...(await profileOut(p, { full: true, state: 'connected' })), online: isOnline(p.userId) })));
+    sendJson(res, 200, { connections: out, page, limit, total: all.length, matched: matched.length, mentors, online });
   }
+
 
   async function listRequests(req, res) {
     const me = await requireUser(req);

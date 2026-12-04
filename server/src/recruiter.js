@@ -75,13 +75,21 @@ export function createRecruiter(opts) {
     });
   }
 
-  async function listMyJobs(req, res) {
+  // GET /api/recruiter/jobs[?page=&limit=&q=]  without page → every job (older callers).
+  async function listMyJobs(req, res, url) {
     const user = await requireStaff(req);
-    const list = await myJobs(user);
-    const ids = new Set(list.map((j) => j.id));
-    const counts = ids.size ? await jobsStore().applicantCounts() : {};
-    sendJson(res, 200, { jobs: list.map((j) => ({ ...publicJob(j), applicantCount: counts[j.id] ?? 0 })) });
+    let list = await myJobs(user);
+    const needle = (url?.searchParams.get('q') ?? '').trim().toLowerCase();
+    if (needle) list = list.filter((j) => `${j.title} ${j.company}`.toLowerCase().includes(needle));
+    const total = list.length;
+    const paged = url?.searchParams.has('page');
+    const page = Math.max(1, Number(url?.searchParams.get('page')) || 1);
+    const limit = Math.min(100, Math.max(1, Number(url?.searchParams.get('limit')) || 25));
+    if (paged) list = list.slice((page - 1) * limit, page * limit);
+    const counts = list.length ? await jobsStore().applicantCounts() : {};
+    sendJson(res, 200, { jobs: list.map((j) => ({ ...publicJob(j), applicantCount: counts[j.id] ?? 0 })), total, page: paged ? page : 1, limit: paged ? limit : total });
   }
+
 
   async function createMyJob(req, res) {
     const user = await requireStaff(req);
@@ -192,7 +200,7 @@ export function createRecruiter(opts) {
     if (pathname === '/api/recruiter/dashboard' && m === 'GET') return (await dashboard(req, res), true);
     if (pathname === '/api/recruiter/applicants' && m === 'GET') return (await allApplicants(req, res), true);
     if (pathname === '/api/recruiter/users' && m === 'GET') return (await listPeople(req, res), true);
-    if (pathname === '/api/recruiter/jobs' && m === 'GET') return (await listMyJobs(req, res), true);
+    if (pathname === '/api/recruiter/jobs' && m === 'GET') return (await listMyJobs(req, res, new URL(req.url, 'http://x')), true);
     if (pathname === '/api/recruiter/jobs' && m === 'POST') return (await createMyJob(req, res), true);
     if ((mm = pathname.match(/^\/api\/recruiter\/jobs\/([^/]+)\/applicants$/)) && m === 'GET') return (await jobApplicants(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/recruiter\/jobs\/([^/]+)$/)) && m === 'PATCH') return (await updateMyJob(req, res, decodeURIComponent(mm[1])), true);
