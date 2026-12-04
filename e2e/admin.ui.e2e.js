@@ -1,6 +1,7 @@
 // Browser-level end-to-end tests for the Admin Control Center (/admin), step by step.
 
 const { test, expect } = require('@playwright/test');
+const { signInWithCode } = require('./career-helpers');
 
 const ADMIN = {
   email: 'admin@example.test',
@@ -10,10 +11,7 @@ const ADMIN = {
 test.use({ launchOptions: { slowMo: 0 } });
 
 async function signInAsAdmin(page) {
-  await page.goto('/login');
-  await page.getByLabel(/email/i).fill(ADMIN.email);
-  await page.getByLabel(/password/i).fill(ADMIN.password);
-  await page.getByTestId('password-submit').click();
+  await signInWithCode(page, ADMIN.email);
   await expect(page.getByTestId('rail-admin')).toBeVisible();
 }
 

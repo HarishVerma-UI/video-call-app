@@ -16,6 +16,20 @@ function freshPhone() {
 }
 
 /**
+ * Sign in the way a person does now: email → 6-digit code. The test server has no
+ * mail provider, so the code is shown on screen (dev only) and typed in.
+ * Works on `page` or any page-like object with getByTestId/getByLabel/keyboard.
+ */
+async function signInWithCode(page, email, { goto = true } = {}) {
+  if (goto) await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByTestId('code-send').click();
+  const code = (await page.getByTestId('code-dev').locator('strong').textContent()).trim();
+  await page.getByTestId('code-digit-0').click();
+  await page.keyboard.type(code); // 6 digits → verifies automatically
+}
+
+/**
  * Register via the API, then sign in. Returns { token, user, creds }.
  * By default the session is stored the way the app stores it after a login (the
  * "huddle:session" key) — this keeps long runs under the server's login rate limit
@@ -26,12 +40,10 @@ async function signUpAndSignIn(page, request, name, { viaForm = false } = {}) {
   const res = await request.post('/api/auth/register', { data: { consent: true, ...creds } });
   expect(res.status()).toBe(201);
   const body = await res.json();
-  await page.goto('/login');
   if (viaForm) {
-    await page.getByLabel(/email/i).fill(creds.email);
-    await page.getByLabel(/password/i).fill(creds.password);
-    await page.getByTestId('password-submit').click();
+    await signInWithCode(page, creds.email);
   } else {
+    await page.goto('/login');
     await page.evaluate((session) => localStorage.setItem('huddle:session', JSON.stringify(session)), { token: body.token, user: body.user, expiresAt: body.expiresAt });
     await page.reload();
   }
@@ -40,10 +52,7 @@ async function signUpAndSignIn(page, request, name, { viaForm = false } = {}) {
 }
 
 async function signInAsAdmin(page) {
-  await page.goto('/login');
-  await page.getByLabel(/email/i).fill('admin@example.test');
-  await page.getByLabel(/password/i).fill('admin-test-1234');
-  await page.getByTestId('password-submit').click();
+  await signInWithCode(page, 'admin@example.test');
   await expect(page.getByTestId('rail-admin')).toBeVisible({ timeout: 10_000 });
 }
 
@@ -102,4 +111,4 @@ function textCv({ name = 'Rahul Verma', phone = '+91 98111 22334' } = {}) {
   ].join('\n'), 'utf8');
 }
 
-module.exports = { freshMember, freshPhone, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo, cvPreviewText };
+module.exports = { freshMember, freshPhone, signInWithCode, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo, cvPreviewText };

@@ -62,6 +62,9 @@ export interface ChatSummary {
   inCall: { userId: string; name: string }[];
 }
 
+/** /api/auth/email-code/verify for an email with no account yet. */
+export interface EmailSignupNeeded { needsSignup: true; email: string; ticket: string }
+
 export interface AuthResponse {
   user: AuthUser;
   token: string;
@@ -487,6 +490,12 @@ export interface ApiClient {
     consent: boolean;
   }): Promise<AuthResponse>;
   login(input: { email: string; password: string; mode?: 'user' | 'recruiter' }): Promise<AuthResponse>;
+  /** Email a 6-digit sign-in code. `devCode` only outside production when no mail provider is set. */
+  emailCode(input: { email: string }): Promise<{ ok: boolean; expiresInSec: number; devCode?: string }>;
+  /** Check the code: signs an existing account in, or returns a sign-up ticket for a new email. */
+  verifyEmailCode(input: { email: string; code: string; mode?: 'user' | 'recruiter' }): Promise<AuthResponse | EmailSignupNeeded>;
+  /** Create a passwordless account for an email proven by `ticket`. */
+  emailSignup(input: Omit<Parameters<ApiClient['register']>[0], 'email' | 'password'> & { ticket: string }): Promise<AuthResponse>;
   me(): Promise<{ user: AuthUser }>;
   /** Change name and/or email (email needs currentPassword). Returns a fresh token. */
   updateProfile(input: { name?: string; email?: string; currentPassword?: string }): Promise<AuthResponse>;
@@ -544,7 +553,8 @@ export interface ApiClient {
   myProfile(): Promise<{ profile: Profile }>;
   saveProfile(input: Partial<Profile> & { photoKey?: string; cvKey?: string; cvName?: string }): Promise<{ profile: Profile }>;
   /** Parse an uploaded CV file into profile fields for review (nothing is saved). */
-  parseCv(file: Blob, contentType?: string): Promise<{ parsed: ParsedCv }>;
+  /** Read a CV. During sign-up pass `ticket` (from verifyEmailCode) instead of being signed in. */
+  parseCv(file: Blob, contentType?: string, opts?: { ticket?: string }): Promise<{ parsed: ParsedCv }>;
   /** AI CV builder chat (Gemini, server-side). */
   cvChatStatus(): Promise<{ configured: boolean }>;
   cvChat(input: { messages: CvChatMessage[]; cv: CvDraft }): Promise<CvChatReply>;
@@ -671,6 +681,9 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     updateProfile: (input) => request('PATCH', '/api/auth/me', input),
     changePassword: (input) => request('POST', '/api/auth/password', input),
     forgotPassword: (input) => request('POST', '/api/auth/forgot', input),
+    emailCode: (input) => request('POST', '/api/auth/email-code', input),
+    verifyEmailCode: (input) => request('POST', '/api/auth/email-code/verify', input),
+    emailSignup: (input) => request('POST', '/api/auth/email-signup', input),
     resetPassword: (input) => request('POST', '/api/auth/reset', input),
     providers: () => request('GET', '/api/auth/providers'),
     adminListUsers: ({ page = 1, limit = 50, search = '', role = '' } = {}) => {
@@ -736,8 +749,8 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     },
     myProfile: () => request('GET', '/api/profile/me'),
     saveProfile: (input) => request('PUT', '/api/profile', input),
-    parseCv: async (file, contentType) => {
-      const token = getToken();
+    parseCv: async (file, contentType, opts) => {
+      const token = opts?.ticket ? null : getToken();
       let res: Response;
       try {
         res = await fetch(`${baseUrl}/api/profile/cv/parse`, {
@@ -746,6 +759,7 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
             Accept: 'application/json',
             'Content-Type': contentType || (file as { type?: string }).type || 'application/octet-stream',
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(opts?.ticket ? { 'X-Signup-Ticket': opts.ticket } : {}),
           },
           body: file,
         });

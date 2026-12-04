@@ -451,8 +451,10 @@ function extractExperience(lines) {
     const dateLine = (YEAR_RE.test(head) || /present|current/i.test(head)) ? head
       : (b[1] && (YEAR_RE.test(b[1]) || /present|current/i.test(b[1]))) ? b[1] : head;
     const yrs = dateLine.match(new RegExp(YEAR_RE.source, 'g')) || [];
-    const seg = head.split(/\s[-–|@]\s|,\s/).map((x) => x.trim()).filter(Boolean);
-    const title = (seg[0] ?? head).slice(0, 120);
+    // "Acme Tech (2021 - Present)": take bracketed dates out first, or the " - " inside them splits the line.
+    const bare = head.replace(new RegExp(`\\s*\\(\\s*(?:${YEAR_RE.source}|present|current|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[^)]*\\)?`, 'i'), '').trim() || head;
+    const seg = bare.split(/\s[-–|@]\s|,\s/).map((x) => x.trim()).filter(Boolean);
+    const title = (seg[0] ?? bare).slice(0, 120);
     let company = seg[1] ?? '';
     // If the dates live on line 2, that line isn't description.
     let descStart = dateLine === b[1] ? 2 : 1;

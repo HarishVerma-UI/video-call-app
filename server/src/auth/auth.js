@@ -1,10 +1,10 @@
 // Accounts: register, log in, and "who am I", plus token checks used by the
 // WebSocket. Tokens are JWTs (HS256) carrying the user id in `sub`.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { HttpError, bearerToken, clientIp, readJson, sendJson } from '../http.js';
 import { DuplicateEmailError, publicUser } from '../db/userStore.js';
-import { createMailer, passwordResetEmail } from '../mailer.js';
+import { createMailer, passwordResetEmail, signInCodeEmail } from '../mailer.js';
 import { TokenError, signToken, verifyToken } from './jwt.js';
 import { dummyVerify, hashPassword, verifyPassword } from './password.js';
 import { createOAuth } from './oauth.js';
@@ -117,6 +117,24 @@ export function createAuth(opts) {
   // can be shown on screen. Off in production so a link never leaks by email alone.
   const exposeResetLink = opts.exposeResetLink ?? true;
   const RESET_TTL_MS = 60 * 60_000; // 1 hour
+
+  // Email sign-in codes: 6 digits, 10 minutes, one use, 5 tries. Kept in memory (one
+  // server process; a restart just means "send a new code"), stored only as a hash.
+  const CODE_TTL_MS = 10 * 60_000;
+  const CODE_MAX_TRIES = 5;
+  const TICKET_TTL_MS = 15 * 60_000;
+  const codeByIp = createRateLimiter({ limit: 30, windowMs: 60 * 60_000 });
+  const codeByEmail = createRateLimiter({ limit: 6, windowMs: 60 * 60_000 });
+  const verifyByIp = createRateLimiter({ limit: 60, windowMs: 15 * 60_000 });
+  const codes = new Map();   // email → { hash, expiresAt, tries, sentAt }
+  const tickets = new Map(); // ticket hash → { email, expiresAt } (new emails, before the account exists)
+  const codeHash = (email, code) => createHash('sha256').update(`${opts.jwtSecret}|${email}|${code}`).digest();
+  const sweep = setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of codes) if (v.expiresAt < now) codes.delete(k);
+    for (const [k, v] of tickets) if (v.expiresAt < now) tickets.delete(k);
+  }, 60_000);
+  sweep.unref?.();
   const hashResetToken = (t) => createHash('sha256').update(t).digest('hex');
 
   const issue = (user) => {
@@ -204,6 +222,15 @@ export function createAuth(opts) {
     if (!user || !ok) throw new HttpError(401, 'Email or password is incorrect.', { code: 'invalid-credentials' });
 
     loginByEmail.reset(email);
+    checkMode(user, body.mode === 'user' ? 'user' : mode === 'recruiter' ? 'recruiter' : null);
+    await opts.store.recordLogin(user.id);
+    opts.log?.(`auth   login ${email}`);
+    recordAudit({ ...actorOf(user), action: 'signed in', category: 'auth', meta: 'email/password' });
+    sendJson(res, 200, issue(user));
+  }
+
+  /** Recruiter / member sign-in mode rules, shared by password and email-code sign-in. */
+  function checkMode(user, mode) {
     if (mode === 'recruiter' && !isRecruiter(user.role) && !isSuperAdmin(user.role)) {
       const status = user.recruiterApplication?.status;
       const message = status === 'pending'
@@ -213,13 +240,98 @@ export function createAuth(opts) {
           : 'This account does not have approved recruiter access.';
       throw new HttpError(403, message, { code: status === 'pending' ? 'recruiter-pending' : 'recruiter-not-approved' });
     }
-    if (body.mode === 'user' && isRecruiter(user.role)) {
+    if (mode === 'user' && isRecruiter(user.role)) {
       throw new HttpError(403, 'This account has recruiter access. Choose recruiter to sign in.', { code: 'recruiter-mode-mismatch' });
     }
+  }
+
+  /** POST /api/auth/email-code {email} — email a 6-digit sign-in code (works for new and existing emails). */
+  async function sendEmailCode(req, res) {
+    const body = await readJson(req);
+    const email = cleanEmail(body.email);
+    if (emailError(email)) throw new HttpError(400, 'Enter a valid email address.', { fields: { email: 'Enter a valid email address.' } });
+    const prev = codes.get(email);
+    if (prev && Date.now() - prev.sentAt < 30_000) {
+      throw new HttpError(429, 'A code was just sent. Wait a few seconds before asking for another.', { retryAfterSec: Math.ceil((30_000 - (Date.now() - prev.sentAt)) / 1000) });
+    }
+    const a = codeByIp.hit(clientIp(req, opts.trustProxy));
+    const b = codeByEmail.hit(email);
+    if (!a.ok || !b.ok) throw new HttpError(429, 'Too many codes requested. Please wait a while and try again.', { retryAfterSec: Math.max(a.retryAfterSec, b.retryAfterSec) });
+
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    codes.set(email, { hash: codeHash(email, code), expiresAt: Date.now() + CODE_TTL_MS, tries: 0, sentAt: Date.now() });
+    const { delivered } = await mailer.send({ to: email, ...signInCodeEmail({ code, minutes: CODE_TTL_MS / 60_000 }) });
+    opts.log?.(`auth   sign-in code requested ${email}${delivered ? ' (emailed)' : ' (not emailed)'}`);
+    if (!delivered && !exposeResetLink) {
+      codes.delete(email);
+      throw new HttpError(503, 'We couldn’t send the email right now. Please try again in a minute, or sign in with your password.', { code: 'mail-failed' });
+    }
+    // Outside production with no mail provider, show the code on screen so sign-in still works.
+    sendJson(res, 200, { ok: true, expiresInSec: CODE_TTL_MS / 1000, ...(!delivered && exposeResetLink ? { devCode: code } : {}) });
+  }
+
+  /** POST /api/auth/email-code/verify {email, code, mode} — sign in, or (new email) get a sign-up ticket. */
+  async function verifyEmailCode(req, res) {
+    const limited = verifyByIp.hit(clientIp(req, opts.trustProxy));
+    if (!limited.ok) throw new HttpError(429, 'Too many attempts. Please wait a few minutes and try again.', { retryAfterSec: limited.retryAfterSec });
+    const body = await readJson(req);
+    const email = cleanEmail(body.email);
+    const code = typeof body.code === 'string' ? body.code.replace(/\D/g, '') : '';
+    // No mode = one door for everyone (the OTP screen has no "sign in as" choice).
+    const mode = body.mode ?? null;
+    if (mode !== null && mode !== 'user' && mode !== 'recruiter') throw new HttpError(400, 'Choose whether you are signing in as a user or recruiter.');
+    const entry = codes.get(email);
+    const wrong = (msg = 'That code isn’t right. Check the email and try again.') => new HttpError(400, msg, { code: 'code-invalid', fields: { code: msg } });
+    if (!entry || entry.expiresAt < Date.now()) { codes.delete(email); throw wrong('This code has expired. Send a new one.'); }
+    if (code.length !== 6 || !timingSafeEqual(entry.hash, codeHash(email, code))) {
+      entry.tries += 1;
+      if (entry.tries >= CODE_MAX_TRIES) { codes.delete(email); throw wrong('Too many wrong codes. Send a new one.'); }
+      throw wrong();
+    }
+    codes.delete(email); // one use
+
+    const user = await opts.store.findByEmail(email);
+    if (!user) {
+      const ticket = randomBytes(24).toString('base64url');
+      tickets.set(hashResetToken(ticket), { email, expiresAt: Date.now() + TICKET_TTL_MS });
+      sendJson(res, 200, { needsSignup: true, email, ticket });
+      return;
+    }
+    checkMode(user, mode);
     await opts.store.recordLogin(user.id);
-    opts.log?.(`auth   login ${email}`);
-    recordAudit({ ...actorOf(user), action: 'signed in', category: 'auth', meta: 'email/password' });
+    opts.log?.(`auth   login (email code) ${email}`);
+    recordAudit({ ...actorOf(user), action: 'signed in', category: 'auth', meta: 'email code' });
     sendJson(res, 200, issue(user));
+  }
+
+  /** POST /api/auth/email-signup {ticket, name, consent, …} — create a passwordless account for a verified email. */
+  async function emailSignup(req, res) {
+    const ip = clientIp(req, opts.trustProxy);
+    const limited = registerByIp.hit(ip);
+    if (!limited.ok) throw new HttpError(429, 'Too many sign-ups from this network. Try again later.', { retryAfterSec: limited.retryAfterSec });
+    const body = await readJson(req);
+    const key = hashResetToken(typeof body.ticket === 'string' ? body.ticket : '');
+    const t = tickets.get(key);
+    if (!t || t.expiresAt < Date.now()) { tickets.delete(key); throw new HttpError(400, 'Your email check has expired. Send a new code.', { code: 'ticket-invalid' }); }
+    const errors = {};
+    const name = cleanName(body.name);
+    const n = nameError(name);
+    if (n) errors.name = n;
+    const recruiterApplication = recruiterApplicationFrom(body, errors);
+    if (body.consent !== true) errors.consent = 'Please confirm you are 18 or older and agree to the Terms and Privacy Policy.';
+    if (Object.keys(errors).length) throw new HttpError(400, 'Please fix the highlighted fields.', { fields: errors });
+    let user;
+    try {
+      user = await opts.store.create({ name, email: t.email, passwordHash: null, recruiterApplication, consentAt: new Date() });
+    } catch (err) {
+      if (err instanceof DuplicateEmailError) throw new HttpError(409, 'An account with this email already exists. Sign in instead.', { code: 'email-taken' });
+      throw err;
+    }
+    tickets.delete(key);
+    opts.log?.(`auth   registered ${t.email} (email code)`);
+    recordAudit({ ...actorOf(user), action: 'registered', category: 'auth', meta: 'email code' });
+    if (opts.onRegister) await opts.onRegister(user, registrationDetails(body));
+    sendJson(res, 201, issue(user));
   }
 
   async function me(req, res) {
@@ -390,15 +502,28 @@ export function createAuth(opts) {
     else if (route === 'POST /api/auth/password') await changePassword(req, res);
     else if (route === 'POST /api/auth/forgot') await forgotPassword(req, res);
     else if (route === 'POST /api/auth/reset') await resetPassword(req, res);
+    else if (route === 'POST /api/auth/email-code') await sendEmailCode(req, res);
+    else if (route === 'POST /api/auth/email-code/verify') await verifyEmailCode(req, res);
+    else if (route === 'POST /api/auth/email-signup') await emailSignup(req, res);
     else if (route === 'GET /api/auth/providers') sendJson(res, 200, { providers: oauth.configuredProviders() });
     else throw new HttpError(404, 'Not found');
     return true;
+  }
+
+  /** A sign-up ticket that is still valid (not used up): lets a new member's CV be read before the account exists. */
+  function peekSignupTicket(ticket) {
+    if (typeof ticket !== 'string' || !ticket) return null;
+    const key = hashResetToken(ticket);
+    const t = tickets.get(key);
+    if (!t || t.expiresAt < Date.now()) return null;
+    return { email: t.email, key };
   }
 
   return {
     handle,
     userFromToken,
     requireUser,
+    peekSignupTicket,
     close() {
       loginByIp.close();
       loginByEmail.close();
@@ -406,6 +531,10 @@ export function createAuth(opts) {
       forgotByIp.close();
       forgotByEmail.close();
       resetByIp.close();
+      codeByIp.close();
+      codeByEmail.close();
+      verifyByIp.close();
+      clearInterval(sweep);
     },
   };
 }

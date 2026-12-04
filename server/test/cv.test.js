@@ -285,3 +285,14 @@ test('createCvAiExtract: null without key; uses injected generate with one', asy
   // A docx the library already failed on isn't worth sending as opaque bytes.
   assert.equal(await ai(Buffer.from('x'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), '');
 });
+
+test('a company with bracketed dates keeps a clean name: "Acme Tech (2021 - Present)"', async () => {
+  const text = ['Asha Rao', 'Senior Frontend Engineer', 'asha@example.com', '', 'EXPERIENCE',
+    'Senior Frontend Engineer - Acme Tech (2021 - Present)', 'Led a migration', '',
+    'Frontend Engineer | Brightlabs (Jan 2018 - Mar 2021)', 'Built a component library', ''].join('\n');
+  const r = await parseCv(Buffer.from(text), 'text/plain', {});
+  assert.deepEqual(r.experience.map((e) => [e.title, e.company, e.start, e.end]), [
+    ['Senior Frontend Engineer', 'Acme Tech', '2021', 'Present'],
+    ['Frontend Engineer', 'Brightlabs', '2018', '2021'],
+  ]);
+});

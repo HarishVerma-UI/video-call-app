@@ -4258,7 +4258,7 @@ a.sidebar-ads__link:hover .sidebar-ads__title { color: var(--accent); }
 .titlebar__logo .mark { width: 30px; height: 28px; }
 .titlebar__search { height: 40px; padding: 0 16px; border-radius: 999px; background: var(--surface-2); border-color: transparent; transition: background .15s, border-color .15s, box-shadow .15s; }
 .titlebar__search:hover { border-color: var(--line); }
-.titlebar__search:focus-within { background: var(--surface); border-color: var(--accent-fill); box-shadow: var(--ring); }
+.titlebar__search:focus-within { background: var(--surface); border-color: var(--accent-fill); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 30%, transparent); }
 .titlebar__search input { font-size: 14px; }
 .titlebar__home-tag { display: none; }
 .titlebar__action { min-height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; }
@@ -4348,3 +4348,131 @@ p.auth__legal a, .auth__consent a { color: var(--accent); }
 .auth__legal--note { display: grid; gap: 6px; margin: 4px 0 0; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; line-height: 1.5; text-align: center; }
 .auth__legal--note p { margin: 0; }
 .auth__legal--note a { color: var(--accent); }
+
+/* ---------- Passwordless sign-in & onboarding (OtpAuth) ----------
+   The reference design's tokens mapped onto the app theme (light + dark):
+   canvas → --bg, card → --surface, input → --surface-2, border → --line,
+   indigo/violet → --accent-fill / --brand-grad, cyan/emerald → --mint / --live,
+   rose → --danger, text → --text / --muted. */
+.auth--otp {
+  background-image:
+    radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--accent-fill) 18%, transparent) 0%, transparent 45%),
+    radial-gradient(circle at 85% 88%, color-mix(in srgb, var(--mint) 12%, transparent) 0%, transparent 45%);
+}
+.otp-card {
+  max-width: 480px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-radius: 24px;
+}
+.otp-card .auth__title { font-family: var(--display); }
+.otp-cross { margin: 2px 0 0; text-align: center; font-size: 13.5px; color: var(--muted); }
+.otp-cross .link-btn { font-weight: 700; color: var(--accent); }
+
+.otp { display: grid; gap: 16px; }
+.otp__step { display: grid; gap: 14px; animation: otp-in .3s cubic-bezier(.16, 1, .3, 1) both; }
+.otp__sub { display: grid; gap: 12px; animation: otp-in .3s cubic-bezier(.16, 1, .3, 1) both; }
+
+/* progress pills */
+.otp__pills { display: flex; gap: 4px; margin: 0; padding: 5px; list-style: none; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); }
+.otp__pills li { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 8px; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background .25s, color .25s, box-shadow .25s; }
+.otp__pills li span { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--surface-3); font-size: 10.5px; font-weight: 700; }
+.otp__pills li.is-on { background: var(--brand-grad); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent-fill) 40%, transparent); }
+.otp__pills li.is-on span { background: rgba(255, 255, 255, .25); color: #fff; }
+.otp__pills li.is-done { color: var(--live); background: var(--live-soft); }
+.otp__pills li.is-done span { background: transparent; color: var(--live); }
+
+.otp__hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; text-align: center; }
+.otp__ok { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--live-soft); color: var(--live); font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.otp__sentto { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 13px; color: var(--muted); }
+.otp__sentto strong { color: var(--text); overflow-wrap: anywhere; }
+.otp__dev { margin: 0; padding: 10px 14px; border-radius: 12px; border: 1px dashed var(--accent-fill); background: var(--accent-soft); color: var(--text); font-size: 13px; }
+.otp__dev strong { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .18em; color: var(--accent); }
+
+/* 6 code boxes */
+.otp__boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.otp__boxes input { width: 100%; height: 56px; padding: 0; text-align: center; font-family: var(--display); font-size: 22px; font-weight: 800; color: var(--heading); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; outline: none; transition: border-color .15s, box-shadow .15s, background .15s; }
+.otp__boxes input:focus { background: var(--surface); border-color: var(--accent-fill); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 30%, transparent); }
+.otp__boxes.has-error input { border-color: var(--danger); }
+.otp__boxes.is-shaking { animation: otp-shake .36s ease-in-out; }
+
+/* role cards */
+.otp__roles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.otp__role { position: relative; display: grid; gap: 4px; align-content: start; padding: 14px 12px; text-align: left; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; transition: border-color .15s, transform .15s, box-shadow .15s; }
+.otp__role:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--line)); }
+.otp__role:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 30%, transparent); }
+.otp__role strong { font-family: var(--display); font-size: 15px; color: var(--heading); }
+.otp__role span { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.otp__role.is-on { border-color: var(--accent-fill); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-fill), 0 6px 18px color-mix(in srgb, var(--accent-fill) 22%, transparent); }
+.otp__role.is-on::after { content: '✓'; position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-fill); color: #fff; font-size: 11px; font-weight: 800; }
+.otp__tag { justify-self: start; margin-top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.otp__tag--free { background: var(--live-soft); color: var(--live); }
+
+/* CV upload */
+.otp__drop { position: relative; display: grid; gap: 6px; place-items: center; padding: 30px 16px; text-align: center; border: 2px dashed var(--line); border-radius: 18px; background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s; }
+.otp__drop:hover, .otp__drop.is-over { border-color: var(--accent-fill); background: var(--accent-soft); }
+.otp__drop.has-error { border-color: var(--danger); }
+.otp__drop strong { font-family: var(--display); color: var(--heading); }
+.otp__drop span { font-size: 12.5px; color: var(--muted); }
+.otp__drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.otp__drop:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 30%, transparent); }
+.otp__row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 13px; }
+.otp__row .link-btn { color: var(--accent); font-weight: 600; }
+.otp__stages { display: grid; gap: 10px; margin: 0; padding: 14px 16px; list-style: none; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); }
+.otp__stages li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--faint); transition: color .2s; }
+.otp__stages li > span { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); font-size: 11px; font-weight: 700; }
+.otp__stages li.is-on { color: var(--text); font-weight: 600; }
+.otp__stages li.is-on > span { border-color: transparent; }
+.otp__stages li.is-done { color: var(--live); }
+.otp__stages li.is-done > span { border-color: transparent; background: var(--live-soft); }
+.otp__spin { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--surface-3); border-top-color: var(--accent-fill); animation: otp-spin .8s linear infinite; }
+
+/* review */
+.otp__ats { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; color: var(--muted); }
+.otp__score { font-family: var(--display); font-size: 26px; font-weight: 800; line-height: 1; }
+.otp__score small { font-size: 12px; font-weight: 600; color: var(--muted); }
+.otp__score--good { color: var(--live); }
+.otp__score--warn { color: #d99a00; }
+.otp__score--crit { color: var(--danger); }
+.otp__field { display: grid; gap: 6px; }
+.otp__label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.otp__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.otp__list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; font-size: 13px; }
+.otp__list small { color: var(--faint); }
+.otp__x { flex: none; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.otp__x:hover { background: var(--surface-3); color: var(--danger); }
+.otp__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.otp__chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.otp__chip button { width: 18px; height: 18px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 13px; line-height: 1; cursor: pointer; }
+.otp__chip button:hover { background: color-mix(in srgb, var(--accent-fill) 20%, transparent); }
+.otp__taginput { flex: 1; min-width: 110px; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 4px; }
+.otp__back { justify-self: center; font-size: 13px; color: var(--muted); }
+
+/* welcome */
+.otp__welcome { justify-items: center; text-align: center; padding: 10px 0 4px; }
+.otp__welcome h2 { margin: 0; font-family: var(--display); color: var(--heading); }
+.otp__welcome p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.otp__check { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: var(--brand-grad); color: #fff; font-size: 26px; font-weight: 800; box-shadow: 0 8px 24px color-mix(in srgb, var(--mint) 35%, transparent); }
+
+@keyframes otp-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes otp-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes otp-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .otp__step, .otp__sub, .otp__boxes.is-shaking { animation: none; }
+  .otp__spin { animation-duration: 2.4s; }
+}
+@media (max-width: 480px) {
+  .otp-card { border-radius: 18px; }
+  .otp__roles { grid-template-columns: 1fr; }
+  .otp__role { grid-template-columns: 1fr auto; align-items: center; }
+  .otp__role span { grid-column: 1; }
+  .otp__tag { grid-column: 2; grid-row: 1 / span 2; margin: 0 22px 0 0; align-self: center; }
+  .otp__role.is-on::after { top: 50%; transform: translateY(-50%); }
+}
+@media (max-width: 400px) {
+  .otp__boxes { gap: 5px; }
+  .otp__boxes input { height: 48px; font-size: 20px; }
+  .otp__pills li { font-size: 11px; padding: 5px 3px; gap: 4px; }
+  .otp__pills li span { display: none; }
+}

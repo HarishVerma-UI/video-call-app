@@ -74,7 +74,7 @@ function entries(v, keys, maxItems = 20) {
  * @param {{ profiles, connections, posts, dms, media, requireUser, log? }} deps
  */
 export function createSocial(deps) {
-  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null, pdfExtract = null } = deps;
+  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null, pdfExtract = null, peekSignupTicket = null } = deps;
   // CV parsing is CPU-heavy (pdf.js) and can call paid AI — throttle it per user.
   const cvParseLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
   // Push a live notification to a user (no-op until signaling is attached).
@@ -246,8 +246,12 @@ export function createSocial(deps) {
 
   // Parse an uploaded CV (raw bytes in the body) into profile fields for review.
   async function parseCvHandler(req, res) {
-    const user = await requireUser(req);
-    const limited = cvParseLimiter.hit(user.id);
+    // During sign-up (before the account exists) a verified-email ticket stands in for the token.
+    const ticket = req.headers['x-signup-ticket'];
+    const pending = !req.headers.authorization && ticket && peekSignupTicket ? peekSignupTicket(String(ticket)) : null;
+    if (ticket && !req.headers.authorization && !pending) throw new HttpError(401, 'Your email check has expired. Send a new code.', { code: 'ticket-invalid' });
+    const caller = pending ? `ticket:${pending.key}` : (await requireUser(req)).id;
+    const limited = cvParseLimiter.hit(caller);
     if (!limited.ok) throw new HttpError(429, 'Too many CV uploads in a row. Wait a minute and try again.', { retryAfterSec: limited.retryAfterSec });
     const buf = await readRaw(req);
     const contentType = req.headers['content-type'] ?? '';
