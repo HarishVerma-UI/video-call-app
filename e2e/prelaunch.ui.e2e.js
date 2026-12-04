@@ -6,7 +6,7 @@
 
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
-const { freshMember, signUpAndSignIn, openStudio, textCv, loadDemo } = require('./career-helpers');
+const { freshMember, signInWithCode, signUpAndSignIn, openStudio, textCv, loadDemo } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -35,28 +35,25 @@ test.describe('Sign-up and legal pages', () => {
     await expect(page.locator('.legal__doc')).toContainText('Huddle is free to use today');
     await expect(page.locator('.legal__doc')).not.toContainText('—');
 
-    // sign-up wording
-    await page.goto('/register');
-    await expect(page.getByText('I’m looking for a job')).toBeVisible();
-    await expect(page.getByText('Career Explorer')).toHaveCount(0);
-    await page.getByText('I’m hiring').click();
-    await expect(page.getByText('Our team reviews recruiter access')).toBeVisible();
-    await page.getByText('I’m looking for a job').click();
-
+    // sign-up wording: email → code → role cards → CV
     const m = freshMember('Consent Person');
-    await page.getByLabel('Your name').fill(m.name);
-    await page.getByLabel('Email').fill(m.email);
-    await page.getByLabel('Password').fill(m.password);
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.goto('/register');
+    await signInWithCode(page, m.email, { goto: false });
+    await expect(page.getByTestId('role-member')).toBeVisible();
+    await expect(page.getByText('Career Explorer')).toHaveCount(0);
+    await page.getByTestId('role-recruiter').click();
+    await expect(page.getByText('Our team reviews recruiter access')).toBeVisible();
+    await page.getByTestId('role-member').click();
+    await page.getByTestId('role-continue').click();
 
-    // step 2: CV upload first, details folded away
-    await expect(page.getByText('Upload your CV and we’ll fill in your profile')).toBeVisible();
-    await expect(page.getByLabel('Job title or headline')).toBeHidden();
-    // consent is required
-    await page.getByRole('button', { name: 'Create account' }).click();
+    // step 4: CV upload first; skipping still needs a name and consent
+    await expect(page.getByText('Drop your CV here or choose a file')).toBeVisible();
+    await page.getByTestId('cv-skip').click();
+    await page.getByLabel('Full name').fill(m.name);
+    await page.getByTestId('code-create').click();
     await expect(page.locator('.auth__consent')).toContainText('18 or older');
-    await page.getByTestId('register-consent').check();
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByTestId('code-consent').check();
+    await page.getByTestId('code-create').click();
     await expect(page.getByTestId('rail-feed')).toBeVisible({ timeout: 15_000 });
   });
 });
@@ -174,10 +171,7 @@ test.describe('My CVs saved to the account', () => {
     // "another device": a new browser profile, signed in with the real form
     const ctx = await browser.newContext();
     const phone = await ctx.newPage();
-    await phone.goto('/login');
-    await phone.getByLabel(/email/i).fill(creds.email);
-    await phone.getByLabel(/password/i).fill(creds.password);
-    await phone.getByTestId('password-submit').click();
+    await signInWithCode(phone, creds.email);
     await expect(phone.getByTestId('rail-feed')).toBeVisible({ timeout: 15_000 });
     await phone.goto('/career/builder');
     await expect(phone.getByTestId('rb-doc').filter({ hasText: 'Laptop CV' })).toBeVisible({ timeout: 15_000 });
@@ -272,13 +266,14 @@ test.describe('Upload during sign-up still works', () => {
     fs.mkdirSync(require('node:path').dirname(file), { recursive: true });
     fs.writeFileSync(file, textCv());
     await page.goto('/register');
-    await page.getByLabel('Your name').fill(m.name);
-    await page.getByLabel('Email').fill(m.email);
-    await page.getByLabel('Password').fill(m.password);
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await page.locator('#registration-cv').setInputFiles(file);
-    await page.getByTestId('register-consent').check();
-    await page.getByRole('button', { name: 'Create account' }).click();
+    await signInWithCode(page, m.email, { goto: false });
+    await page.getByTestId('role-member').click();
+    await page.getByTestId('role-continue').click();
+    await page.getByTestId('cv-file').setInputFiles(file);
+    await expect(page.getByTestId('cv-review')).toBeVisible({ timeout: 15_000 });
+    await page.getByLabel('Full name').fill(m.name);
+    await page.getByTestId('code-consent').check();
+    await page.getByTestId('code-create').click();
     await expect(page.getByTestId('rail-feed')).toBeVisible({ timeout: 20_000 });
   });
 });

@@ -2,6 +2,7 @@
 // These require the web app to be built (npm run build) before running.
 
 const { test, expect } = require('@playwright/test');
+const { signInWithCode } = require('./career-helpers');
 
 // The ui project clicks slowly on purpose (slowMo 2s per action), so give each test headroom.
 test.describe.configure({ timeout: 90_000 });
@@ -16,20 +17,19 @@ function freshCreds(name = 'UI User') {
   };
 }
 
-/** Register via the UI login form. */
+/** Register via the UI: email → code → Member → skip CV → name + consent. */
 async function registerViaUI(page, creds) {
   await page.goto('/login');
-  // Switch to registration form
   await page.getByTestId('tab-register').click();
-  await page.getByLabel(/name/i).fill(creds.name);
-  await page.getByLabel(/email/i).fill(creds.email);
-  await page.getByLabel(/password/i).fill(creds.password);
-  await page.getByTestId('password-submit').click();
-  await expect(page.getByRole('heading', { name: 'Professional profile' })).toBeVisible();
-  await page.getByTestId('register-consent').check(); // 18+ and Terms / Privacy
-  await page.getByTestId('password-submit').click();
+  await signInWithCode(page, creds.email, { goto: false });
+  await page.getByTestId('role-member').click();
+  await page.getByTestId('role-continue').click();
+  await page.getByTestId('cv-skip').click();
+  await page.getByLabel('Full name').fill(creds.name);
+  await page.getByTestId('code-consent').check(); // 18+ and Terms / Privacy
+  await page.getByTestId('code-create').click();
   // Wait for the app shell to load (feed is the default view)
-  await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 10_000 });
 }
 
 /** Register via API and log in via UI. */
@@ -42,10 +42,7 @@ async function registerAndLogin(page, request, name) {
   const body = await res.json();
 
   // Log in via UI
-  await page.goto('/login');
-  await page.getByLabel(/email/i).fill(creds.email);
-  await page.getByLabel(/password/i).fill(creds.password);
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
+  await signInWithCode(page, creds.email);
   await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 5000 });
 
   return { ...body, creds };
@@ -61,10 +58,7 @@ test.describe('UI: Account journey', () => {
     await page.getByTestId('rail-profile').click();
     await page.getByTestId('sign-out').click();
     await expect(page.getByTestId('tab-login')).toBeVisible();
-
-    await page.getByLabel(/email/i).fill(user.email);
-    await page.getByLabel(/password/i).fill(user.password);
-    await page.getByTestId('password-submit').click();
+    await signInWithCode(page, user.email, { goto: false });
     await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 5000 });
 
     await page.getByTestId('rail-profile').click();
@@ -79,10 +73,7 @@ test.describe('UI: Profile photo upload', () => {
     const registered = await request.post('/api/auth/register', { data: { consent: true, ...user } });
     expect(registered.status()).toBe(201);
 
-    await page.goto('/login');
-    await page.getByLabel(/email/i).fill(user.email);
-    await page.getByLabel(/password/i).fill(user.password);
-    await page.getByTestId('password-submit').click();
+    await signInWithCode(page, user.email);
     await expect(page.getByTestId('rail-profile')).toBeVisible({ timeout: 5000 });
     await page.getByTestId('rail-profile').click();
     // The photo lives in the "Basics" settings section (the page opens on Name & email).
@@ -153,10 +144,7 @@ test.describe('UI: Feed visibility', () => {
     });
 
     // Bob logs in via UI
-    await page.goto('/login');
-    await page.getByLabel(/email/i).fill(bob.email);
-    await page.getByLabel(/password/i).fill(bob.password);
-    await page.getByRole('button', { name: /sign in|log in/i }).click();
+    await signInWithCode(page, bob.email);
     await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 5000 });
 
     // Bob should see Alice's post in the feed
@@ -172,10 +160,7 @@ test.describe('UI: People search', () => {
     await request.post('/api/auth/register', { data: { consent: true, ...target } });
     await request.post('/api/auth/register', { data: { consent: true, ...searcher } });
 
-    await page.goto('/login');
-    await page.getByLabel(/email/i).fill(searcher.email);
-    await page.getByLabel(/password/i).fill(searcher.password);
-    await page.getByRole('button', { name: /sign in|log in/i }).click();
+    await signInWithCode(page, searcher.email);
 
     await page.getByTestId('global-search').fill(target.name);
     await expect(page.locator('.feed-people .people-row__main').filter({ hasText: target.name })).toBeVisible({ timeout: 5000 });
@@ -184,10 +169,7 @@ test.describe('UI: People search', () => {
   test('legacy /people URL redirects to Home', async ({ page, request }) => {
     const user = freshCreds('LegacyRouteUser');
     await request.post('/api/auth/register', { data: { consent: true, ...user } });
-    await page.goto('/login');
-    await page.getByLabel(/email/i).fill(user.email);
-    await page.getByLabel(/password/i).fill(user.password);
-    await page.getByRole('button', { name: /sign in|log in/i }).click();
+    await signInWithCode(page, user.email);
     await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 10_000 });
 
     await page.goto('/people');
@@ -201,10 +183,7 @@ test.describe('UI: Navigation', () => {
     const user = freshCreds('NavUser');
     await request.post('/api/auth/register', { data: { consent: true, ...user } });
 
-    await page.goto('/login');
-    await page.getByLabel(/email/i).fill(user.email);
-    await page.getByLabel(/password/i).fill(user.password);
-    await page.getByRole('button', { name: /sign in|log in/i }).click();
+    await signInWithCode(page, user.email);
     await expect(page.locator('[data-testid="rail-feed"]')).toBeVisible({ timeout: 5000 });
 
     // Navigate to Network

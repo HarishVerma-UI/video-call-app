@@ -2,6 +2,7 @@
 // an in-app notification (live over the WebSocket) and, when mail is configured,
 // an email. Best-effort: a failed alert never fails the status change.
 import { publicNotification } from './db/socialStore.js';
+import { layout } from './mailer.js';
 
 /** What the applicant reads, per status ("" = no alert). */
 export function statusMessage(status, job) {
@@ -21,8 +22,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export function applicationStatusEmail({ name, company, message, jobsUrl }) {
   const hi = name ? `Hi ${name},` : 'Hi,';
   const who = company || 'The recruiter';
-  const text = `${hi}\n\n${who} ${message}.\n\nSee your applications: ${jobsUrl}\n\nHuddle`;
-  const html = `<p>${esc(hi)}</p><p><strong>${esc(who)}</strong> ${esc(message)}.</p><p><a href="${esc(jobsUrl)}" style="display:inline-block;padding:10px 18px;background:#4F46E5;color:#fff;border-radius:10px;text-decoration:none;font-weight:600">See my applications</a></p><p>Huddle</p>`;
+  const text = `${hi}\n\n${who} ${message}.\n\nSee your applications: ${jobsUrl}\n\nhuddlex.io`;
+  const html = layout(`<p style="margin:0 0 12px">${esc(hi)}</p><p style="margin:0 0 16px"><strong>${esc(who)}</strong> ${esc(message)}.</p><p style="margin:0"><a href="${esc(jobsUrl)}" style="display:inline-block;padding:11px 20px;background:#1e6bff;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">See my applications</a></p>`);
   return { subject: `Update on your application: ${message.replace(/^\w/, (c) => c.toUpperCase())}`, text, html };
 }
 

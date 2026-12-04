@@ -3,6 +3,7 @@
 // sign-in and registration. Needs the web app built (npm run build).
 
 const { test, expect } = require('@playwright/test');
+const { signInWithCode } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 
@@ -198,11 +199,14 @@ test.describe('Public website: in the browser', () => {
     await page.goto('/');
     await page.locator('header').getByRole('link', { name: 'Get started' }).click();
     await expect(page).toHaveURL(/\/register$/);
-    await expect(page.getByLabel('I’m looking for a job')).toBeChecked();
+    await expect(page.getByTestId('email-code')).toBeVisible(); // email code first
+    await expect(page.getByRole('list', { name: '4-step onboarding' })).toBeVisible();
     await page.goto('/for-recruiters');
     await page.getByRole('link', { name: 'Start hiring' }).first().click();
     await expect(page).toHaveURL(/\/register\?role=recruiter$/);
-    await expect(page.getByLabel('I’m hiring')).toBeChecked();
+    // after the email check, the Recruiter card is already chosen
+    await signInWithCode(page, `hire-${Date.now().toString(36)}@example.com`, { goto: false });
+    await expect(page.getByTestId('role-recruiter')).toHaveAttribute('aria-checked', 'true');
   });
 
   test('no "beta" wording or long dashes anywhere on the website, and the old /beta link redirects to registration', async ({ page, request }) => {

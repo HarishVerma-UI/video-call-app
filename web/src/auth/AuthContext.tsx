@@ -20,6 +20,10 @@ interface AuthValue {
   /** `beforeEnter` runs after the server accepts, before the app switches screens (for the exit animation). */
   login: (email: string, password: string, mode?: 'user' | 'recruiter', beforeEnter?: () => Promise<void>) => Promise<void>;
   register: (input: Parameters<ApiClient['register']>[0], beforeEnter?: () => Promise<void>) => Promise<void>;
+  /** Email-code sign-in: signs an existing account in (returns null), or returns the sign-up ticket for a new email. */
+  verifyEmailCode: (email: string, code: string, mode?: 'user' | 'recruiter', beforeEnter?: () => Promise<void>) => Promise<string | null>;
+  /** Finish a passwordless sign-up (after verifyEmailCode returned a ticket). */
+  emailSignup: (input: Parameters<ApiClient['emailSignup']>[0], beforeEnter?: () => Promise<void>) => Promise<void>;
   logout: (reason?: string) => void;
   /** Change name/email; keeps you signed in with the fresh token. */
   updateProfile: (input: { name?: string; email?: string; currentPassword?: string }) => Promise<AuthUser>;
@@ -181,6 +185,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login: async (email, password, mode = 'user', beforeEnter) => {
       const r = await api.login({ email, password, mode });
       await beforeEnter?.();
+      accept(r);
+    },
+    verifyEmailCode: async (email, code, mode, beforeEnter) => {
+      const r = await api.verifyEmailCode({ email, code, ...(mode ? { mode } : {}) });
+      if ('needsSignup' in r) return r.ticket;
+      await beforeEnter?.();
+      accept(r);
+      return null;
+    },
+    emailSignup: async (input, beforeEnter) => {
+      const r = await api.emailSignup(input);
+      tokenRef.current = r.token;
+      try {
+        await beforeEnter?.();
+      } catch (error) {
+        tokenRef.current = null;
+        throw error;
+      }
       accept(r);
     },
     register: async (input, beforeEnter) => {
