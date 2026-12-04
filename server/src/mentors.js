@@ -234,7 +234,9 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
   /** Taken = a pending or confirmed session at that time. */
   async function openSlots(mentorId, st, nowMs = Date.now()) {
     const { items } = await sessions.find({ mentorId, status: ['pending', 'confirmed'], startAfter: new Date(nowMs - 60_000) });
-    const taken = new Set(items.map((s) => new Date(s.startAt).toISOString()));
+    return freeSlots(st, new Set(items.map((s) => new Date(s.startAt).toISOString())), nowMs);
+  }
+  function freeSlots(st, taken = new Set(), nowMs = Date.now()) {
     return st.slots
       .map((x) => new Date(x))
       .filter((d) => !Number.isNaN(d.getTime()) && d.getTime() > nowMs + 5 * 60_000)
@@ -261,40 +263,62 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
   const push = (userId, session) => notify(userId, { type: 'mentor-session', session: publicSession(session, userId) });
 
   /* ---------- directory ---------- */
+  // GET /api/mentors?category=&q=&page=&limit=  → one page of mentor cards.
+  // Filtering and sorting use cheap data for every mentor (settings, one query for
+  // taken slots, one for ratings); photos and card details are built for the page only.
   async function listMentors(req, res, url) {
     const me = await requireUser(req);
     const category = url.searchParams.get('category') || '';
     const q = (url.searchParams.get('q') || '').slice(0, 80);
-    const { items } = await profiles.search({ role: 'mentor', limit: 200 });
-    const done = (await sessions.find({ status: 'completed', limit: 5000 })).items;
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const limit = Math.min(48, Math.max(1, Number(url.searchParams.get('limit')) || 12));
+    const nowMs = Date.now();
+    const [{ items }, done, upcoming] = await Promise.all([
+      profiles.search({ role: 'mentor', limit: 1000 }),
+      sessions.find({ status: 'completed', limit: 5000 }).then((r) => r.items),
+      sessions.find({ status: ['pending', 'confirmed'], startAfter: new Date(nowMs - 60_000), limit: 5000 }).then((r) => r.items),
+    ]);
+    const takenBy = new Map();
+    for (const s of upcoming) {
+      if (!takenBy.has(s.mentorId)) takenBy.set(s.mentorId, new Set());
+      takenBy.get(s.mentorId).add(new Date(s.startAt).toISOString());
+    }
+    const starsBy = new Map();
+    const doneBy = new Map();
+    for (const s of done) {
+      doneBy.set(s.mentorId, (doneBy.get(s.mentorId) ?? 0) + 1);
+      const st = s.ratings?.mentor?.stars;
+      if (st) starsBy.set(s.mentorId, [...(starsBy.get(s.mentorId) ?? []), st]);
+    }
     const needle = q.trim().toLowerCase();
-    const out = [];
+    const rows = [];
     for (const p of items) {
       const st = await getSettings(p.userId);
       if (!st.accepting) continue;
       const tracks = st.tracks;
       if (category && !tracks.includes(category)) continue;
       if (needle && ![p.name, p.headline, ...(p.skills ?? []), ...tracks.map((t) => MENTOR_CATEGORIES[t])].join(' ').toLowerCase().includes(needle)) continue;
-      const mine = done.filter((s) => s.mentorId === p.userId);
-      const stars = mine.map((s) => s.ratings?.mentor?.stars).filter(Boolean);
-      out.push({
-        userId: p.userId,
-        name: p.name ?? '',
-        headline: p.headline ?? '',
-        location: p.location ?? '',
-        skills: (p.skills ?? []).slice(0, 6),
-        hasPhoto: !!p.photoKey,
-        photoUrl: p.photoKey && media?.viewUrl ? await media.viewUrl(p.photoKey).catch(() => null) : null,
-        tracks,
-        rating: { avg: avg(stars), count: stars.length },
-        sessionsDone: mine.length,
-        nextSlots: (await openSlots(p.userId, st)).slice(0, 8),
-        isMe: p.userId === me.id,
-      });
+      const stars = starsBy.get(p.userId) ?? [];
+      rows.push({ p, tracks, rating: { avg: avg(stars), count: stars.length }, slots: freeSlots(st, takenBy.get(p.userId), nowMs) });
     }
     // Bookable first, then best rated.
-    out.sort((a, b) => (b.nextSlots.length > 0) - (a.nextSlots.length > 0) || (b.rating.avg ?? 0) - (a.rating.avg ?? 0) || a.name.localeCompare(b.name));
-    sendJson(res, 200, { mentors: out, categories: MENTOR_CATEGORIES });
+    rows.sort((a, b) => (b.slots.length > 0) - (a.slots.length > 0) || (b.rating.avg ?? 0) - (a.rating.avg ?? 0) || (a.p.name ?? '').localeCompare(b.p.name ?? ''));
+    const pageRows = rows.slice((page - 1) * limit, page * limit);
+    const mentors = await Promise.all(pageRows.map(async ({ p, tracks, rating, slots }) => ({
+      userId: p.userId,
+      name: p.name ?? '',
+      headline: p.headline ?? '',
+      location: p.location ?? '',
+      skills: (p.skills ?? []).slice(0, 6),
+      hasPhoto: !!p.photoKey,
+      photoUrl: p.photoKey && media?.viewUrl ? await media.viewUrl(p.photoKey).catch(() => null) : null,
+      tracks,
+      rating,
+      sessionsDone: doneBy.get(p.userId) ?? 0,
+      nextSlots: slots.slice(0, 8),
+      isMe: p.userId === me.id,
+    })));
+    sendJson(res, 200, { mentors, categories: MENTOR_CATEGORIES, page, limit, total: rows.length });
   }
 
   /* ---------- booking ---------- */

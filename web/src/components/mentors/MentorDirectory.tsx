@@ -7,7 +7,10 @@ import { useCalling } from '../../calling';
 import { useProfile } from '../../profile/ProfileContext';
 import { atsScore } from '../career/ats';
 import { cvFromProfile } from '../career/MasterCv';
+import { Pager } from '../Pager';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Stars, Toast, useToast } from './shared';
+
+const MENTOR_PAGE = 12;
 
 export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile }: {
   sessions: MentorSession[] | null;
@@ -23,17 +26,20 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile 
   const [query, setQuery] = useState('');
   const [mentors, setMentors] = useState<MentorCard[] | null>(null);
   const [allCount, setAllCount] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
   const [booking, setBooking] = useState<MentorCard | null>(null);
   const [toast, setToast] = useToast();
 
   useEffect(() => { const t = setTimeout(() => setQuery(q), 250); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { setPage(1); }, [category, query]);
   const load = useCallback(() => {
     setError('');
-    api.listMentors({ category, q: query })
-      .then(({ mentors: m }) => { setMentors(m); if (!category && !query) setAllCount(m.length); })
+    api.listMentors({ category, q: query, page, limit: MENTOR_PAGE })
+      .then(({ mentors: m, total: n }) => { setMentors(m); setTotal(n); if (!category && !query) setAllCount(n); })
       .catch((e) => { setMentors([]); setError(errText(e, 'Could not load mentors.')); });
-  }, [api, category, query]);
+  }, [api, category, query, page]);
   useEffect(() => load(), [load]);
 
   const ats = useMemo(() => {
@@ -156,6 +162,7 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile 
           ))}
         </div>
       )}
+      <Pager page={page} limit={MENTOR_PAGE} total={total} onPage={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} label="Mentor pages" testId="mentors-pager" />
 
       {booking && (
         <BookingModal

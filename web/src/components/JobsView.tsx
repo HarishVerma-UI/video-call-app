@@ -15,6 +15,7 @@ import {
 } from '@vca/shared';
 import { STATUS_LABEL } from '../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { Pager } from './Pager';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { activeLocale, convert, useMoney, type CurrencyCode } from '../i18n';
@@ -725,6 +726,8 @@ function MyApplications({ apps, openDetail }: { apps: JobApplication[] | null; o
 }
 
 /* ─── main view ────────────────────────────────────────── */
+const JOBS_PAGE = 20;
+
 export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProfile, openTailor }: {
   openUser: (id: string) => void;
   /** Job open in the URL (/jobs/:id), so a job can be shared by link. */
@@ -809,6 +812,10 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   const activeFilters = !!(filters.category || filters.type || filters.experience || filters.country || filters.remote || filters.q);
   const visibleJobs = useMemo(() => scoredJobs?.filter((j) => matchesFilters(j, filters)) ?? null, [scoredJobs, filters]);
   const sortedJobs = useMemo(() => (visibleJobs ? sortJobs(visibleJobs, sort) : visibleJobs), [visibleJobs, sort]);
+  // Show 20 cards at a time; a new filter or sort starts again at page 1.
+  const [jobPage, setJobPage] = useState(1);
+  useEffect(() => { setJobPage(1); }, [filters, sort]);
+  const pageJobs = useMemo(() => sortedJobs?.slice((jobPage - 1) * JOBS_PAGE, jobPage * JOBS_PAGE) ?? null, [sortedJobs, jobPage]);
   /** How many jobs each filter option would show, given the other active filters. */
   const countFor = <K extends keyof JobFilters>(k: K, v: JobFilters[K]) =>
     (scoredJobs ?? []).filter((j) => matchesFilters(j, { ...filters, [k]: v }, undefined)).length;
@@ -1033,7 +1040,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                   </div>
                   <div className="jlist">
                     {scan.running && <span className="jlist__laser" style={{ top: `${laserTop(scan.progress)}%` }} aria-hidden="true" />}
-                    {(sortedJobs ?? []).map((j, i, all) => (
+                    {(pageJobs ?? []).map((j, i, all) => (
                       <JobCard
                         key={j.id}
                         job={j}
@@ -1046,6 +1053,8 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                       />
                     ))}
                   </div>
+                  <Pager page={jobPage} limit={JOBS_PAGE} total={sortedJobs?.length ?? 0} label="Job pages" testId="jobs-pager"
+                    onPage={(p) => { setJobPage(p); document.querySelector('.jobs__listhead')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} />
                 </>
               )}
             </>

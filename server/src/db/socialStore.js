@@ -817,7 +817,8 @@ export function createMemoryJobStore() {
       return { ...job };
     },
     async list(f = {}) {
-      return [...jobs.values()].filter((j) => keep(j, f)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).map((j) => ({ ...j }));
+      const list = [...jobs.values()].filter((j) => keep(j, f)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      return (f.limit ? list.slice(0, f.limit) : list).map((j) => ({ ...j }));
     },
     async byId(id) {
       const j = jobs.get(id);
@@ -927,7 +928,9 @@ function mongoJobStore(jobsCol, appsCol, ObjectId) {
       return toJob({ ...doc, _id: res.insertedId });
     },
     async list(f = {}) {
-      return (await jobsCol.find(filterFrom(f)).sort({ createdAt: -1 }).toArray()).map(toJob);
+      let cur = jobsCol.find(filterFrom(f)).sort({ createdAt: -1 });
+      if (f.limit) cur = cur.limit(f.limit);
+      return (await cur.toArray()).map(toJob);
     },
     async byId(id) {
       const _id = oid(id);

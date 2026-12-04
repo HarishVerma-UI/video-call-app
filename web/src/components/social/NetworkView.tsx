@@ -1,8 +1,12 @@
 import type { ConnectionState, Profile } from '@vca/shared';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
 import { ConnectButton, ProfileAvatar, roleBadges } from './common';
+import { Pager } from '../Pager';
+
+const CONN_PAGE = 20;
+type ConnCounts = { total: number; matched: number; mentors: number; online: number };
 
 type ConnectionFilter = 'all' | 'mentors' | 'mentees';
 
@@ -15,6 +19,8 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
   const { callUser } = useCalling();
   const [requests, setRequests] = useState<Profile[] | null>(null);
   const [connections, setConnections] = useState<Profile[] | null>(null);
+  const [counts, setCounts] = useState<ConnCounts>({ total: 0, matched: 0, mentors: 0, online: 0 });
+  const [connPage, setConnPage] = useState(1);
   const [suggestions, setSuggestions] = useState<Profile[]>([]);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<ConnectionFilter>('all');
@@ -23,45 +29,59 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
   const [actionError, setActionError] = useState('');
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
+  // Connections come from the server one page at a time; search and filter run there too.
+  const [query, setQuery] = useState('');
+  useEffect(() => { const t = window.setTimeout(() => setQuery(search.trim()), 250); return () => window.clearTimeout(t); }, [search]);
+  useEffect(() => { setConnPage(1); }, [query, filter]);
+  const connArgs = useRef({ page: 1, q: '', filter: '' as '' | 'mentors' | 'mentees' });
+  connArgs.current = { page: connPage, q: query, filter: filter === 'all' ? '' : filter };
+  const fetchConnections = useCallback(async () => {
+    const c = await api.listConnections({ ...connArgs.current, limit: CONN_PAGE });
+    // The last item on a page was removed → step back a page.
+    if (c.connections.length === 0 && c.matched > 0 && connArgs.current.page > 1) { setConnPage((p) => p - 1); return; }
+    setConnections(c.connections);
+    setCounts({ total: c.total, matched: c.matched, mentors: c.mentors, online: c.online });
+  }, [api]);
+
   const load = useCallback(async () => {
     setError('');
     try {
-      const [r, c] = await Promise.all([api.listRequests(), api.listConnections()]);
+      const [r] = await Promise.all([api.listRequests(), fetchConnections()]);
       setRequests(r.requests);
-      setConnections(c.connections);
     } catch {
       setRequests(null);
       setConnections(null);
       setError("Couldn't load your network. Check your connection and try again.");
     }
-  }, [api]);
+  }, [api, fetchConnections]);
 
   useEffect(() => {
     void load();
     api.searchPeople({}).then(({ people }) => setSuggestions(people)).catch(() => setSuggestionError("Couldn't load people suggestions."));
-  }, [load, api]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  // New page, search or filter → fetch that page only.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    fetchConnections().catch(() => setError("Couldn't load your connections. Try again."));
+  }, [connPage, query, filter, fetchConnections]);
 
   // Keep the green "online" dots fresh without reloading requests.
   useEffect(() => {
     const t = window.setInterval(() => {
       if (document.hidden) return;
-      api.listConnections().then((c) => setConnections(c.connections)).catch(() => {});
+      fetchConnections().catch(() => {});
     }, 30_000);
     return () => window.clearInterval(t);
-  }, [api]);
+  }, [fetchConnections]);
 
   const onConn = (id: string, connection: ConnectionState) => {
     setSuggestions((xs) => xs.map((p) => (p.userId === id ? { ...p, connection } : p)));
   };
 
-  const filteredConnections = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return (connections ?? []).filter((p) => {
-      const matchesFilter = filter === 'all' || (filter === 'mentors' ? p.mentor : p.mentee);
-      const haystack = [p.name, p.headline, p.location, ...p.skills, ...p.focusAreas].join(' ').toLowerCase();
-      return matchesFilter && (!q || haystack.includes(q));
-    });
-  }, [connections, filter, search]);
+  const filteredConnections = connections ?? [];
 
   const accept = async (id: string) => {
     setActionError('');
@@ -89,16 +109,16 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
     setOpenMenuId(null);
     try {
       await api.removeConnect(profile.userId);
-      await load();
+      await fetchConnections();
     } catch {
       setActionError("Couldn't remove this connection. Please try again.");
     }
   };
 
-  const connectionCount = connections?.length ?? 0;
+  const connectionCount = counts.total;
   const requestCount = requests?.length ?? 0;
-  const mentorCount = connections?.filter((p) => p.mentor).length ?? 0;
-  const onlineCount = connections?.filter((p) => p.online).length ?? 0;
+  const mentorCount = counts.mentors;
+  const onlineCount = counts.online;
   const known = suggestions.filter((p) => p.connection === 'none');
 
   return (
@@ -211,7 +231,7 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
 
             {connections === null ? (
               error ? <p className="network-empty">Your connections are unavailable right now.</p> : <div className="skeleton-list" aria-hidden="true"><i /></div>
-            ) : connections.length === 0 ? (
+            ) : counts.total === 0 ? (
               <div className="network-empty">
                 <strong>No connections yet</strong>
                 <p>Find people you know and send a connection request.</p>
@@ -223,6 +243,7 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
                 <p>Try a different search or filter.</p>
               </div>
             ) : (
+              <>
               <ul className="network-connection-list">
                 {filteredConnections.map((p) => (
                   <li key={p.userId} className="network-connection">
@@ -266,6 +287,8 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
                   </li>
                 ))}
               </ul>
+              <Pager page={connPage} limit={CONN_PAGE} total={counts.matched} onPage={(p) => { setConnPage(p); scrollToSection('network-connections'); }} label="Connection pages" testId="connections-pager" />
+              </>
             )}
           </section>
         </main>

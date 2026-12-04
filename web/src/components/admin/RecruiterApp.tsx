@@ -241,12 +241,12 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
 function JobsPage({ goCreate }: { goCreate: () => void }) {
   const { api } = useAuth();
   const [search, setSearch] = useState('');
-  const debounced = useDebounced(search, 200);
-  const { data, loading, reload } = usePage(() => api.recruiterJobs());
+  const debounced = useDebounced(search, 250);
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [debounced]);
+  const { data, loading, reload } = usePage(() => api.recruiterJobs({ page, limit: 25, q: debounced }), [page, debounced]);
   const [busy, setBusy] = useState(false);
-  const all = data?.jobs ?? [];
-  const q = debounced.trim().toLowerCase();
-  const jobs = q ? all.filter((j) => (j.title + ' ' + j.company).toLowerCase().includes(q)) : all;
+  const jobs = data?.jobs ?? [];
   const del = async (j: Job) => {
     if (busy || !window.confirm(`Delete “${j.title}”? This removes the job and its applications.`)) return;
     setBusy(true);
@@ -265,7 +265,7 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
             <thead><tr><th>Role</th><th>Category</th><th>Type</th><th>Applicants</th><th>Status</th><th>Posted</th><th></th></tr></thead>
             <tbody>
               {loading && <tr><td colSpan={7} className="aa-empty">Loading…</td></tr>}
-              {!loading && jobs.length === 0 && <tr><td colSpan={7} className="aa-empty">{all.length === 0 ? 'You haven’t posted any jobs yet.' : 'No jobs match your search.'}</td></tr>}
+              {!loading && jobs.length === 0 && <tr><td colSpan={7} className="aa-empty">{!debounced.trim() ? 'You haven’t posted any jobs yet.' : 'No jobs match your search.'}</td></tr>}
               {jobs.map((j) => (
                 <tr key={j.id}>
                   <td><div className="aa-u__name">{j.title}</div><div className="aa-u__mail">{j.company}</div></td>
@@ -280,6 +280,7 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
             </tbody>
           </table>
         </div>
+        <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? jobs.length} onPage={setPage} />
       </div>
     </>
   );
@@ -363,8 +364,11 @@ function PeoplePage() {
   const [minReady, setMinReady] = useState('');   // '', '70', '80', '90'
   const [skill, setSkill] = useState('');
   const [domain, setDomain] = useState('');        // ATS role id
-  // Fetch a generous page; readiness/skill/domain are computed and filtered client-side.
-  const { data, loading } = usePage(() => api.recruiterListUsers({ page: 1, limit: 100, search: debounced, role: 'member' }), [debounced]);
+  // Server pages of 50 (name/email search on the server); readiness/skill/domain are
+  // computed in the browser and filter the page shown.
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [debounced]);
+  const { data, loading } = usePage(() => api.recruiterListUsers({ page, limit: 50, search: debounced, role: 'member' }), [page, debounced]);
   const [detail, setDetail] = useState<DirectoryUser | null>(null);
 
   const all = data?.users ?? [];
@@ -396,7 +400,7 @@ function PeoplePage() {
       <div className="aa-toolbar" style={{ marginTop: -6 }}>
         <SearchBox value={skill} onChange={setSkill} placeholder="Filter by skill (e.g. React, Figma, SQL, CRM)…" />
         <span className="aa-spacer" />
-        <span className="aa-note">{loading ? 'Loading…' : `${rows.length} of ${all.length} loaded match`}</span>
+        <span className="aa-note">{loading ? 'Loading…' : (minReady || domain || skillQ) ? `${rows.length} of ${all.length} on this page match` : `${data?.total ?? all.length} people`}</span>
       </div>
       <div className="aa-card">
         <div className="aa-table-wrap">
@@ -427,6 +431,7 @@ function PeoplePage() {
             </tbody>
           </table>
         </div>
+        <Pager page={page} limit={data?.limit ?? 50} total={data?.total ?? all.length} onPage={setPage} />
       </div>
       {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
     </>

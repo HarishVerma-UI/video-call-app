@@ -4511,3 +4511,11 @@ p.auth__legal a, .auth__consent a { color: var(--accent); }
 .network-online-count { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding-left: 8px; border-left: 1px solid var(--line); color: #16a34a; }
 .network-online-label { padding: 2px 6px; border-radius: 999px; background: rgba(34, 197, 94, 0.14); color: #16a34a; font-size: 0.59rem; font-weight: 750; white-space: nowrap; }
 :root[data-theme='dark'] .network-online-count, :root[data-theme='dark'] .network-online-label { color: #4ade80; }
+
+/* Pager for long lists (jobs, connections, mentors) */
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 2px 4px; font-size: 0.85rem; color: var(--muted); }
+.pager__btns { display: inline-flex; align-items: center; gap: 8px; }
+.pager__btn { width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 20px; line-height: 1; cursor: pointer; }
+.pager__btn:hover:not(:disabled) { background: var(--surface-2); }
+.pager__btn:disabled { opacity: .4; cursor: not-allowed; }
+.pager__n { font-weight: 600; color: var(--text); white-space: nowrap; }

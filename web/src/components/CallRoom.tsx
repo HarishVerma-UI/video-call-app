@@ -165,7 +165,7 @@ export function CallRoom({ roomId, auth, media, onLeave }: Props) {
 
   // Your connections, so you can ring them into this call.
   useEffect(() => {
-    api.listConnections().then(({ connections: c }) => setConnections(c)).catch(() => {});
+    api.listConnections({ limit: 100 }).then(({ connections: c }) => setConnections(c)).catch(() => {});
   }, [api]);
 
   const ringIntoCall = useCallback((userId: string, name: string) => {
