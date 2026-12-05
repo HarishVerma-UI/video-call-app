@@ -2,7 +2,8 @@
 // connections (with partial-profile visibility), posts & feed, and direct
 // messages. All routes require a signed-in user.
 
-import { HttpError, readJson, readRaw, sendJson } from './http.js';
+import { createHash } from 'node:crypto';
+import { HttpError, clientIp, readJson, readMultipart, readRaw, sendJson } from './http.js';
 import { createRateLimiter } from './auth/rateLimit.js';
 import { isSuperAdmin } from './auth/roles.js';
 import { recordAudit, actorOf } from './audit.js';
@@ -16,6 +17,17 @@ const safeFilename = (value) => str(value, 200).replace(/[\\/\0-\x1f\x7f"]/g, '_
 
 /** Most open jobs one /api/jobs call returns (newest first). */
 const JOBS_CAP = 1000;
+/** Public site: open jobs per page, and how many one Quick Apply can send to. */
+const PUBLIC_JOBS_PAGE = 20;
+export const QUICK_APPLY_MAX_JOBS = 10;
+const QUICK_APPLY_TYPES = {
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+};
+const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** A guest applicant's stable id from their email (same email → same applicant, no duplicates). */
+export const guestIdFor = (email) => createHash('sha256').update(`guest:${email.toLowerCase()}`).digest('hex').slice(0, 24);
 
 export function profileCompletionScore(profile) {
   if (!profile) return 0;
@@ -77,9 +89,12 @@ function entries(v, keys, maxItems = 20) {
  * @param {{ profiles, connections, posts, dms, media, requireUser, log? }} deps
  */
 export function createSocial(deps) {
-  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null, pdfExtract = null, peekSignupTicket = null } = deps;
+  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null, pdfExtract = null, peekSignupTicket = null, trustProxy = false } = deps;
   // CV parsing is CPU-heavy (pdf.js) and can call paid AI — throttle it per user.
   const cvParseLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
+  // Quick Apply from the public site (no account): a few per visitor and per email.
+  const quickApplyIpLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60_000 });
+  const quickApplyEmailLimiter = createRateLimiter({ limit: 4, windowMs: 10 * 60_000 });
   // Push a live notification to a user (no-op until signaling is attached).
   const notify = deps.notify ?? (() => 0);
   // Is this person signed in with the app open right now? (no-op until signaling is attached)
@@ -126,6 +141,8 @@ export function createSocial(deps) {
       out.email = account?.email ?? '';
     }
     if (full && p?.cvKey) out.cvUrl = await media.viewUrl(p.cvKey, { download: safeFilename(p.cvName || 'cv') });
+    // The owner gets their own file key, so "Undo" after a CV upload can restore the previous file.
+    if (state === 'self' && p?.cvKey) out.cvKey = p.cvKey;
     return out;
   }
   async function postOut(p, me) {
@@ -196,11 +213,89 @@ export function createSocial(deps) {
   // Public, no-auth list of open jobs for the /jobs page (newest first, capped). Same
   // public fields as a shared job link, without the poster's account details.
   async function listPublicJobs(req, res, url) {
-    if (!jobs) return sendJson(res, 200, { jobs: [], total: 0 });
+    const page = Math.max(1, parseInt(url.searchParams.get('page'), 10) || 1);
+    const limit = Math.min(60, Math.max(1, parseInt(url.searchParams.get('limit'), 10) || PUBLIC_JOBS_PAGE));
+    if (!jobs) return sendJson(res, 200, { jobs: [], total: 0, page, limit, hasMore: false });
     const q = (url.searchParams.get('q') ?? '').trim().slice(0, 80);
-    const list = (await jobs.list({ activeOnly: true, q })).slice(0, 60);
-    const out = list.map((j) => { const { postedBy: _p, postedByName: _n, ...rest } = publicJob(j); return rest; });
-    sendJson(res, 200, { jobs: out, total: out.length });
+    const remote = url.searchParams.get('remote') === '1';
+    const all = await jobs.list({ activeOnly: true, q, remote, limit: JOBS_CAP });
+    const slice = all.slice((page - 1) * limit, page * limit);
+    const counts = jobs.applicantCounts ? await jobs.applicantCounts().catch(() => ({})) : {};
+    const out = slice.map((j) => {
+      const { postedBy: _p, postedByName: _n, ...rest } = publicJob(j);
+      return { ...rest, applicants: counts[j.id] ?? 0 };
+    });
+    sendJson(res, 200, { jobs: out, total: all.length, page, limit, hasMore: page * limit < all.length });
+  }
+
+  /**
+   * Quick Apply from the public site, no account needed: one CV file (PDF/DOC/DOCX, 5 MB)
+   * plus name, email and phone, sent to up to 10 jobs at once (multipart/form-data:
+   * cv, name, email, phone, consent, jobId or jobIds — repeated or a JSON array).
+   * Recruiters see these with the applicant's contact details and the CV link.
+   * Jobs that apply on the company's own site come back in `external` instead.
+   */
+  async function quickApply(req, res) {
+    if (!jobs) throw new HttpError(503, 'Jobs are not available.');
+    const ip = clientIp(req, trustProxy);
+    const byIp = quickApplyIpLimiter.hit(ip);
+    if (!byIp.ok) throw new HttpError(429, 'Too many applications in a row. Wait a few minutes and try again.', { retryAfterSec: byIp.retryAfterSec });
+    const { fields, files } = await readMultipart(req, 6 * 1024 * 1024);
+    const one = (k) => (Array.isArray(fields[k]) ? fields[k][0] : fields[k]) ?? '';
+    const name = str(one('name'), 120);
+    const email = str(one('email'), 200).toLowerCase();
+    const phone = str(one('phone'), 40);
+    const errs = {};
+    if (name.length < 2) errs.name = 'Enter your name.';
+    if (!EMAIL_RX.test(email)) errs.email = 'Enter a valid email.';
+    if (phone && !/^[+()\d\s.-]{6,40}$/.test(phone)) errs.phone = 'Enter a valid phone number.';
+    if (one('consent') !== 'true') errs.consent = 'Agree to share your CV with these employers.';
+    let ids = [].concat(fields.jobIds ?? [], fields.jobId ?? []).flatMap((v) => {
+      const t = String(v).trim();
+      if (t.startsWith('[')) { try { return JSON.parse(t); } catch { return []; } }
+      return t ? [t] : [];
+    }).map((v) => String(v).slice(0, 64));
+    ids = [...new Set(ids)];
+    if (!ids.length) errs.jobIds = 'Pick at least one job.';
+    if (ids.length > QUICK_APPLY_MAX_JOBS) errs.jobIds = `Pick up to ${QUICK_APPLY_MAX_JOBS} jobs at a time.`;
+    const file = files.find((f) => f.field === 'cv');
+    const ext = (file?.filename.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
+    const contentType = QUICK_APPLY_TYPES[ext];
+    if (!file || !file.data.length) errs.cv = 'Attach your CV.';
+    else if (!contentType) errs.cv = 'Upload a PDF, DOC or DOCX file.';
+    else if (file.data.length > 5 * 1024 * 1024) errs.cv = 'Your CV must be 5 MB or smaller.';
+    if (Object.keys(errs).length) throw new HttpError(400, Object.values(errs)[0], { fields: errs });
+    const byEmail = quickApplyEmailLimiter.hit(email);
+    if (!byEmail.ok) throw new HttpError(429, 'Too many applications from this email. Wait a few minutes and try again.', { retryAfterSec: byEmail.retryAfterSec });
+
+    const found = await Promise.all(ids.map((id) => jobs.byId(id).catch(() => null)));
+    const open = found.filter((j) => j && j.active !== false);
+    const external = open.filter((j) => j.applyUrl).map((j) => ({ jobId: j.id, title: j.title, company: j.company, applyUrl: j.applyUrl }));
+    const targets = open.filter((j) => !j.applyUrl);
+    const missing = ids.filter((id) => !open.some((j) => j.id === id));
+    if (!targets.length) {
+      sendJson(res, 200, { applied: [], external, missing });
+      return;
+    }
+
+    const gid = guestIdFor(email);
+    let cvKey;
+    try {
+      cvKey = await media.putFile({ userId: gid, kind: 'cv', contentType, data: file.data });
+    } catch (err) {
+      if (err instanceof MediaError) throw new HttpError(err.status, err.message, { fields: { cv: err.message } });
+      throw err;
+    }
+    const cvName = safeFilename(file.filename) || `CV.${ext}`;
+    const guest = { email, phone };
+    const applied = [];
+    for (const job of targets) {
+      await jobs.apply({ jobId: job.id, userId: `guest:${gid}`, userName: name, note: '', cvKey, cvName, guest });
+      applied.push(job.id);
+    }
+    log(`quick apply guest:${gid} -> ${applied.join(',')}`);
+    recordAudit({ actorId: null, actorName: `${name} (guest)`, action: 'quick-applied to jobs', category: 'jobs', target: targets.map((j) => `${j.title} · ${j.company}`).join('; ').slice(0, 300) });
+    sendJson(res, 201, { applied, external, missing });
   }
 
   async function getPublicJob(req, res, id) {
@@ -224,8 +319,20 @@ export function createSocial(deps) {
         missingItems: missingProfileItems(profile),
       });
     }
-    const note = str((await readJson(req)).note, 2000);
-    const application = await jobs.apply({ jobId: id, userId: me.id, userName: me.name, note });
+    const body = await readJson(req);
+    const note = str(body.note, 2000);
+    // Optional: the CV picked for this job (rendered + uploaded by the applicant). It must
+    // be the applicant's own file; without one, recruiters see the profile CV.
+    let cvKey;
+    let cvName;
+    if (typeof body.cvKey === 'string' && body.cvKey) {
+      cvKey = body.cvKey.slice(0, 300);
+      if (!isOwnedMediaKey('cv', me.id, cvKey) || !(await media.hasFile(cvKey))) {
+        throw new HttpError(400, 'The CV for this application is invalid or unavailable. Pick it again.');
+      }
+      cvName = safeFilename(body.cvName || 'CV.pdf');
+    }
+    const application = await jobs.apply({ jobId: id, userId: me.id, userName: me.name, note, cvKey, cvName });
     log(`job application ${me.id} -> ${id}`);
     recordAudit({ ...actorOf(me), action: 'applied to a job', category: 'jobs', target: `${job.title} · ${job.company}` });
     sendJson(res, 201, { application: publicApplication(application) });
@@ -675,6 +782,7 @@ export function createSocial(deps) {
     if ((mm = pathname.match(/^\/api\/dm\/([^/]+)$/)) && m === 'POST') return (await dmSend(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/call\/([^/]+)\/invite$/)) && m === 'POST') return (await startCall(req, res, decodeURIComponent(mm[1])), true);
     if (pathname === '/api/public/jobs' && m === 'GET') return (await listPublicJobs(req, res, url), true);
+    if (pathname === '/api/public/quick-apply' && m === 'POST') return (await quickApply(req, res), true);
     if ((mm = pathname.match(/^\/api\/public\/jobs\/([^/]+)$/)) && m === 'GET') return (await getPublicJob(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/jobs\/([^/]+)\/apply$/)) && m === 'POST') return (await applyJob(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/jobs\/([^/]+)$/)) && m === 'GET') return (await getJob(req, res, decodeURIComponent(mm[1])), true);

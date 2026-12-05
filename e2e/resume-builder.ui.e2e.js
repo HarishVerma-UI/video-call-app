@@ -5,7 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, studioNav, savedProfile } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, studioNav, savedProfile, cvPreviewText } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -198,9 +198,8 @@ test.describe('New CV: resume builder', () => {
     await expect(page.locator('.aa-nav__item', { hasText: 'Live AI CV Editor' })).toHaveCount(0);
     await expect(page.locator('.rb-editor__name')).toHaveValue('Master CV');
     await expect(page.getByTestId('rb-preview').locator('.rb-name')).toHaveText(/Editor Link/);
-    // "Use this template & edit in New CV" from the Template Stage reuses the same document
-    await studioNav(page, 'Templates');
-    await page.getByRole('button', { name: /Use this template/ }).click();
+    // Opening the master CV again reuses the same document
+    await openStudio(page, '/career/editor');
     await expect(page).toHaveURL(/\/career\/builder\/\w+$/);
     await page.getByRole('button', { name: 'Documents' }).click();
     await expect(page.getByTestId('rb-doc')).toHaveCount(1);
@@ -307,11 +306,10 @@ test.describe('New CV: resume builder', () => {
     await openDetails(page);
     await page.getByTestId('rb-headline').fill('Senior Data Analyst');
     await expect.poll(async () => (await savedProfile(request, token)).headline, { timeout: 15_000 }).toBe('Senior Data Analyst');
-    await studioNav(page, 'Templates');
-    await expect(page.locator('.tg__card.is-center')).toContainText('Senior Data Analyst');
+    expect(await cvPreviewText(page, null)).toContain('Senior Data Analyst');
+    await openStudio(page, '/career/builder');
 
     // switching the main CV asks first, and moves the badge
-    await studioNav(page, 'My CVs');
     const pm = page.getByTestId('rb-doc').filter({ has: page.getByText('Product Manager') });
     page.once('dialog', (d) => d.accept());
     await pm.getByTestId('rb-make-main').click();

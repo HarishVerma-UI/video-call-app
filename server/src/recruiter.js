@@ -29,6 +29,15 @@ function pageParams(req, def = 25, max = 100) {
   return { page, limit, search, status };
 }
 
+/** Link to the CV sent with an application; older applications fall back to the profile CV. */
+export async function applicationCvUrl(a, profile, media) {
+  if (!media?.viewUrl) return null;
+  const key = a.cvKey || profile?.cvKey;
+  if (!key) return null;
+  const name = (a.cvKey ? a.cvName : profile?.cvName) || 'CV';
+  return media.viewUrl(key, { download: name }).catch(() => null);
+}
+
 export function createRecruiter(opts) {
   const { requireUser, social, log, store, media, alertApplicant = async () => {} } = opts;
   const jobsStore = () => social?.jobs;
@@ -45,7 +54,10 @@ export function createRecruiter(opts) {
   async function withProfiles(apps) {
     const profs = social.profiles ? await social.profiles.getMany(apps.map((a) => a.userId)) : [];
     const byId = new Map(profs.map((p) => [p.userId, p]));
-    return apps.map((a) => ({ ...publicApplication(a), profile: byId.get(a.userId) ? publicProfile(byId.get(a.userId), { full: false }) : undefined }));
+    return Promise.all(apps.map(async (a) => {
+      const p = byId.get(a.userId);
+      return { ...publicApplication(a), profile: p ? publicProfile(p, { full: false }) : undefined, cvUrl: await applicationCvUrl(a, p, media) };
+    }));
   }
 
   async function dashboard(req, res) {

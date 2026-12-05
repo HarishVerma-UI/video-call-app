@@ -10,7 +10,7 @@ type Msg = { ok: boolean; text: string } | null;
 type ProfileTab = 'account' | 'basics' | 'exp_edu' | 'preferences' | 'security' | 'privacy';
 const toList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
-export function ProfessionalProfile({ profileTab, onCompletionChange }: { profileTab: ProfileTab; onCompletionChange: (completion: number) => void }) {
+export function ProfessionalProfile({ profileTab, onCompletionChange, onEditCv }: { profileTab: ProfileTab; onCompletionChange: (completion: number) => void; onEditCv?: () => void }) {
   const { api, user } = useAuth();
   const [p, setP] = useState<Profile | null>(null);
   const [headline, setHeadline] = useState('');
@@ -50,7 +50,7 @@ export function ProfessionalProfile({ profileTab, onCompletionChange }: { profil
 
   // Seed the form from the shared profile once it arrives. Later refreshes (tab focus)
   // don't overwrite the form, so unsaved edits are never lost.
-  const { profile: shared, save: saveShared, uploadCv, replace } = useProfile();
+  const { profile: shared, save: saveShared, uploadCv, replace, syncMainCv } = useProfile();
   useEffect(() => {
     if (shared && !p) fill(shared);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once
@@ -76,8 +76,10 @@ export function ProfessionalProfile({ profileTab, onCompletionChange }: { profil
     setSaving(true);
     setMsg(null);
     try {
-      fill(await saveShared(fields()));
-      setMsg({ ok: true, text: 'Profile saved.' });
+      const saved = await saveShared(fields());
+      fill(saved);
+      await syncMainCv(saved); // the main CV in My CVs gets the same content (design kept)
+      setMsg({ ok: true, text: 'Profile saved. Your CV in My CVs is updated too.' });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't save your profile." });
     } finally {
@@ -192,7 +194,7 @@ export function ProfessionalProfile({ profileTab, onCompletionChange }: { profil
 
       {/* ─ Section: CV / Resume ─ */}
       {showBasics && <section className="pp-section" id="sec-cv">
-        <div className="pp-section__head"><h3>CV / Resume</h3><span className="pp-section__hint">Upload once, we pre-fill the sections below</span></div>
+        <div className="pp-section__head"><h3>CV / Resume</h3><span className="pp-section__hint">Upload once: the same CV is used on your profile, in My CVs, Job match and Jobs</span></div>
         <div className="pp-cv">
           <span>
             {p.hasCv ? 'CV: ' : 'No CV uploaded'}
@@ -203,8 +205,11 @@ export function ProfessionalProfile({ profileTab, onCompletionChange }: { profil
             ) : null}
           </span>
           <button type="button" className="btn btn--secondary btn--small" disabled={busyCv} onClick={() => cvInput.current?.click()} title="We'll read your CV and pre-fill your profile for you to review">
-            {busyCv ? 'Reading CV…' : p.hasCv ? 'Replace CV & auto-fill' : 'Upload CV & auto-fill'}
+            {busyCv ? 'Reading CV…' : p.hasCv ? 'Replace CV' : 'Upload CV'}
           </button>
+          {p.hasCv && onEditCv && (
+            <button type="button" className="btn btn--secondary btn--small" onClick={onEditCv} data-testid="profile-edit-cv" title="Edit your CV's sections; its design stays the same">Edit my CV</button>
+          )}
           <input ref={cvInput} type="file" accept=".pdf,.doc,.docx,.txt" hidden onChange={(e) => void onCv(e)} />
         </div>
       </section>}

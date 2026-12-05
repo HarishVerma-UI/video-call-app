@@ -104,7 +104,7 @@ function Terms() {
         <li><b>Job seekers:</b> you own your CVs, cover letters and content. You let Huddle store, read, score and show them as your settings allow.</li>
         <li><b>Talent Partners:</b> talent partner access is approved by our team. Use candidate data only for genuine hiring. Scraping contact details, mass messaging or charging candidates for interviews is not allowed.</li>
         <li><b>Video calls:</b> behave professionally. Harassment, hate speech and recording others without their consent are not allowed.</li>
-        <li><b>Coming soon:</b> expert CV reviews and mock interviews are not available yet. Joining their waitlist creates no obligation for you or us.</li>
+        <li><b>Mentor sessions:</b> CV reviews and mock interviews are 1:1 sessions with mentors. Mentors are paid by Huddle for their sessions, so never pay a mentor directly.</li>
       </ul>
 
       <h2>3. AI features</h2>

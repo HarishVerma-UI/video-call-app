@@ -4,8 +4,9 @@
 //   profile        latest server copy (null until loaded)
 //   save(patch)    merges into the full profile before PUT — the API replaces every
 //                  field, so partial saves would wipe data
-//   uploadCv(file) reads the CV, fills EMPTY fields from it (never overwrites what
-//                  the member typed), uploads the file and saves — in one step
+//   uploadCv(file) reads the CV, makes it THE CV everywhere (profile fields replaced by
+//                  what the CV says, main CV in My CVs updated with its design kept),
+//                  uploads the file and saves, in one step. Undo is offered for 30 s.
 //
 // The copy refreshes when the tab regains focus, so edits made in another tab or
 // device show up without a reload.
@@ -13,6 +14,7 @@ import { ApiError, type ApiClient, type ParsedCv, type Profile } from '@vca/shar
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { uploadContentType, uploadFile } from '../upload';
+import { putMainCvFromProfile } from '../components/career/mainCvSync';
 
 export type ProfileInput = Parameters<ApiClient['saveProfile']>[0];
 /** Profile fields a CV can fill in. */
@@ -78,6 +80,31 @@ export function mergeCv(base: ProfileInput, parsed: ParsedCv | undefined): { nex
   return { next, filled };
 }
 
+/**
+ * Make a parsed CV the profile's content: every field the CV has replaces the profile's
+ * (headline, summary, location, phone, skills, experience, education). Fields the CV
+ * doesn't have are kept. `filled` lists what changed.
+ */
+export function replaceCv(base: ProfileInput, parsed: ParsedCv | undefined): { next: ProfileInput; filled: CvField[] } {
+  const next = { ...base };
+  const filled: CvField[] = [];
+  if (!parsed) return { next, filled };
+  const same = (a: unknown, b: unknown) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+  const set = <K extends CvField & keyof ProfileInput>(field: K, value: ProfileInput[K] | undefined, has: boolean) => {
+    if (!has || same(next[field], value)) return;
+    next[field] = value as ProfileInput[K];
+    filled.push(field);
+  };
+  set('headline', parsed.headline, !!parsed.headline?.trim());
+  set('bio', parsed.summary, !!parsed.summary?.trim());
+  set('location', parsed.location, !!parsed.location?.trim());
+  set('mobile', parsed.phone, !!parsed.phone?.trim());
+  set('skills', parsed.skills, !!parsed.skills?.length);
+  set('experience', parsed.experience?.filter((x) => x.title || x.company), !!parsed.experience?.some((x) => x.title || x.company));
+  set('education', parsed.education?.filter((x) => x.school || x.degree), !!parsed.education?.some((x) => x.school || x.degree));
+  return { next, filled };
+}
+
 export interface CvResult { profile: Profile; filled: CvField[]; lowConfidence: boolean }
 
 /**
@@ -85,11 +112,11 @@ export interface CvResult { profile: Profile; filled: CvField[]; lowConfidence: 
  * context exists). `base` is the full profile to merge into — pass the form's
  * unsaved values when uploading from the editor.
  */
-export async function attachCv(api: ApiClient, file: File, base: ProfileInput): Promise<CvResult> {
+export async function attachCv(api: ApiClient, file: File, base: ProfileInput, mode: 'replace' | 'merge' = 'replace'): Promise<CvResult> {
   const contentType = uploadContentType(file, 'cv'); // validates type + size first
   const parsed = await api.parseCv(file, contentType).then((r) => r.parsed).catch(() => undefined);
   const cvKey = await uploadFile(api, 'cv', file);
-  const { next, filled } = mergeCv(base, parsed);
+  const { next, filled } = mode === 'replace' ? replaceCv(base, parsed) : mergeCv(base, parsed);
   const { profile } = await api.saveProfile({ ...next, cvKey, cvName: file.name });
   return { profile, filled, lowConfidence: !parsed || parsed.lowConfidence };
 }
@@ -100,8 +127,10 @@ interface ProfileValue {
   refresh: () => Promise<Profile | null>;
   /** Save changes on top of the current profile. */
   save: (patch: Partial<ProfileInput>) => Promise<Profile>;
-  /** Upload a CV and fill empty fields from it. `base` defaults to the saved profile. */
+  /** Upload a CV and make it the CV everywhere. `base` defaults to the saved profile. */
   uploadCv: (file: File, base?: ProfileInput) => Promise<CvResult>;
+  /** Put the current profile into the main CV in My CVs (design kept), e.g. after a profile save. */
+  syncMainCv: (p?: Profile) => Promise<void>;
   /** Adopt a profile the server just returned (e.g. after a photo upload). */
   replace: (p: Profile) => void;
 }
@@ -109,7 +138,9 @@ interface ProfileValue {
 const Ctx = createContext<ProfileValue | null>(null);
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
-  const { api, refreshPhoto } = useAuth();
+  const { api, refreshPhoto, user } = useAuth();
+  const [undo, setUndo] = useState<{ previous: Profile; id: number } | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const latest = useRef<Profile | null>(null);
@@ -150,15 +181,53 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     return p;
   }, [api, adopt, refresh]);
 
+  const syncMainCv = useCallback(async (p?: Profile, versionName?: string) => {
+    const prof = p ?? latest.current;
+    if (!user || !prof) return;
+    // Best effort: the profile is already saved; My CVs catches up on its next sync.
+    await putMainCvFromProfile(api, user, prof, versionName).catch(() => {});
+  }, [api, user]);
+
   const uploadCv = useCallback(async (file: File, base?: ProfileInput) => {
     const current = latest.current ?? (await refresh());
     const result = await attachCv(api, file, base ?? toInput(current));
     adopt(result.profile);
+    await syncMainCv(result.profile, 'Before CV upload');
+    if (current) setUndo({ previous: current, id: Date.now() });
     return result;
-  }, [api, adopt, refresh]);
+  }, [api, adopt, refresh, syncMainCv]);
 
-  const value = useMemo(() => ({ profile, loading, refresh, save, uploadCv, replace: adopt }), [profile, loading, refresh, save, uploadCv, adopt]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  // "Undo" for 30 seconds after an upload: the previous file and details come back everywhere.
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 30_000);
+    return () => clearTimeout(t);
+  }, [undo]);
+  const undoUpload = async () => {
+    if (!undo) return;
+    setUndoBusy(true);
+    try {
+      const prev = undo.previous;
+      const { profile: p } = await api.saveProfile({ ...toInput(prev), cvKey: prev.cvKey ?? '', cvName: prev.cvName ?? '' });
+      adopt(p);
+      await syncMainCv(p, 'Before undo');
+      setUndo(null);
+    } finally { setUndoBusy(false); }
+  };
+
+  const value = useMemo(() => ({ profile, loading, refresh, save, uploadCv, syncMainCv, replace: adopt }), [profile, loading, refresh, save, uploadCv, syncMainCv, adopt]);
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      {undo && (
+        <div className="cv-undo" role="status" data-testid="cv-undo" key={undo.id}>
+          <span>Your CV is updated everywhere: profile, My CVs, Jobs and Job match.</span>
+          <button type="button" onClick={() => void undoUpload()} disabled={undoBusy} data-testid="cv-undo-btn">{undoBusy ? 'Undoing…' : 'Undo'}</button>
+          <button type="button" className="cv-undo__x" onClick={() => setUndo(null)} aria-label="Dismiss">×</button>
+        </div>
+      )}
+    </Ctx.Provider>
+  );
 }
 
 export function useProfile(): ProfileValue {

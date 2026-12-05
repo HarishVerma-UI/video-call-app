@@ -1,5 +1,4 @@
 import {
-  ApiError,
   analyzeJobFit,
   canonicalSkill,
   jobCategoryLabel,
@@ -16,6 +15,7 @@ import {
 import { STATUS_LABEL } from '../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Pager } from './Pager';
+import { ApplyWithCv } from './jobs/ApplyWithCv';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { activeLocale, convert, useMoney, type CurrencyCode } from '../i18n';
@@ -172,65 +172,6 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readin
         >
           {job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? t('jobs.applied') : t('jobs.apply')}
         </button>
-      </div>
-    </div>
-  );
-}
-
-/* ─── apply modal (internal jobs; 70% gate) ────────────── */
-function ApplyModal({ job, completion, onClose, onApplied }: { job: Job; completion: number; onClose: () => void; onApplied: (a: JobApplication) => void }) {
-  const { api } = useAuth();
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const gated = completion < 70;
-
-  const submit = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const { application } = await api.applyToJob(job.id, { note: note.trim() });
-      onApplied(application);
-    } catch (ex) {
-      setErr(ex instanceof ApiError ? ex.message : 'Could not submit your application.');
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={`Apply to ${job.title}`} onClick={onClose}>
-      <div className="modal__card card" onClick={(e: MouseEvent) => e.stopPropagation()}>
-        <header className="card__head">
-          <div>
-            <h2>{gated ? 'Complete your profile first' : `Apply: ${job.title}`}</h2>
-            <p>{gated ? 'Employers need a complete profile to consider you.' : job.company}</p>
-          </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><CloseIcon width={20} height={20} /></button>
-        </header>
-        {gated ? (
-          <div className="job-gate">
-            <div className="job-gate__meter" role="img" aria-label={`Profile ${completion}% complete`}><span style={{ width: `${completion}%` }} /></div>
-            <p>Your profile is <strong>{completion}%</strong> complete. Reach <strong>70%</strong> to apply with one click: add a headline, bio, a few skills, and your experience.</p>
-            <div className="modal__actions">
-              <button className="btn btn--secondary" onClick={onClose}>Not now</button>
-              <a className="btn btn--primary" href="/profile">Complete profile</a>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p className="job-apply__cv">We’ll share your Huddle profile with {job.company}. Add a short note if you like.</p>
-            <div className="line">
-              <label htmlFor="apply-note">Cover note (optional)</label>
-              <div className="line__row"><textarea id="apply-note" className="pp-textarea" rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why you’re a great fit…" /></div>
-              <span className="line__rule" />
-            </div>
-            {err && <p className="form-msg" role="alert">{err}</p>}
-            <div className="modal__actions">
-              <button className="btn btn--secondary" onClick={onClose}>Cancel</button>
-              <button className="btn btn--primary" onClick={() => void submit()} disabled={busy} data-testid="submit-application">{busy ? 'Submitting…' : 'Submit application'}</button>
-            </div>
-          </>
-        )}
       </div>
     </div>
   );
@@ -728,17 +669,20 @@ function MyApplications({ apps, openDetail }: { apps: JobApplication[] | null; o
 /* ─── main view ────────────────────────────────────────── */
 const JOBS_PAGE = 20;
 
-export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProfile, openTailor }: {
+export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProfile, query, onQueryChange }: {
   openUser: (id: string) => void;
   /** Job open in the URL (/jobs/:id), so a job can be shared by link. */
   jobId?: string;
   onJobChange: (id: string | null) => void;
   /** Opens the Resume page's expert CV review. */
   openCvExperts: () => void;
-  /** Open My CVs with a copy of the master CV tailored to this job. */
+  /** Not used any more: Tailor my CV opens a popup on Jobs. Kept so callers still compile. */
   openTailor?: (jobId: string) => void;
   /** Opens Profile & Settings → Basics. */
   openProfile: () => void;
+  /** The top search bar's text on this page (kept in step with the page's own search box). */
+  query?: string;
+  onQueryChange?: (q: string) => void;
 }) {
   const { api } = useAuth();
   const { t } = useTranslation();
@@ -758,6 +702,15 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   const [selected, setSelected] = useState<Job | null>(null);
   const [jobMissing, setJobMissing] = useState(false);
   const [applying, setApplying] = useState<Job | null>(null);
+  const [applyMode, setApplyMode] = useState<'apply' | 'tailor'>('apply');
+  const [applied, setApplied] = useState<string | null>(null);
+  useEffect(() => { if (!applied) return; const t = window.setTimeout(() => setApplied(null), 6000); return () => window.clearTimeout(t); }, [applied]);
+  /** Tailor my CV: for Huddle jobs, a popup right here (edit, see what's missing, apply); other jobs open My CVs. */
+  const tailor = (job: Job) => {
+    setDrawerJob(null);
+    setApplyMode('tailor');
+    setApplying(job);
+  };
   const [apps, setApps] = useState<JobApplication[] | null>(null);
 
   // The shared profile (refreshed app-wide on tab focus, updated by every save or
@@ -807,8 +760,16 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     return () => window.removeEventListener('focus', loadJobs);
   }, [loadJobs]);
 
-  const set = <K extends keyof JobFilters>(k: K, v: JobFilters[K]) => setFilters((f) => ({ ...f, [k]: v }));
-  const clearFilters = () => setFilters(EMPTY);
+  const set = <K extends keyof JobFilters>(k: K, v: JobFilters[K]) => {
+    setFilters((f) => ({ ...f, [k]: v }));
+    if (k === 'q') onQueryChange?.(v as string);
+  };
+  const clearFilters = () => { setFilters(EMPTY); onQueryChange?.(''); };
+  // Typing in the top search bar searches jobs here.
+  useEffect(() => {
+    if (query === undefined) return;
+    setFilters((f) => (f.q === query ? f : { ...f, q: query }));
+  }, [query]);
   const activeFilters = !!(filters.category || filters.type || filters.experience || filters.country || filters.remote || filters.q);
   const visibleJobs = useMemo(() => scoredJobs?.filter((j) => matchesFilters(j, filters)) ?? null, [scoredJobs, filters]);
   const sortedJobs = useMemo(() => (visibleJobs ? sortJobs(visibleJobs, sort) : visibleJobs), [visibleJobs, sort]);
@@ -871,11 +832,9 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     startApply(job);
   };
   const startApply = (job: Job) => {
-    if (job.applyUrl) {
-      window.open(job.applyUrl, '_blank', 'noopener,noreferrer');
-      void api.applyToJob(job.id).catch(() => {});
-      markApplied(job.id);
-    } else {
+    // Every job opens the popup; jobs on other sites finish on the company's page.
+    {
+      setApplyMode('apply');
       setApplying(job);
       openJob(null);
     }
@@ -909,7 +868,14 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
           onApplyJob={guardedApply}
           onOpenCareer={openCvExperts}
         />
-        {applying && <ApplyModal job={applying} completion={completion} onClose={() => setApplying(null)} onApplied={(a) => { markApplied(a.jobId); setApplying(null); }} />}
+        {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={applyMode} completion={completion} onClose={() => setApplying(null)}
+          onApplied={(_a, cvName, external) => {
+            markApplied(applying.id);
+            setApplied(external
+              ? `${cvName ? `“${cvName}” downloaded. ` : ''}${applying.company}’s apply page is open in a new tab${cvName ? ': attach your CV there' : ''}. Tracked under My applications.`
+              : `Applied to ${applying.title} at ${applying.company}${cvName ? ` with “${cvName}”` : ''}. Track it under My applications.`);
+          }} />}
+        {applied && <div className="jobs-toast" role="status" data-testid="apply-toast">{applied}<button type="button" onClick={() => setApplied(null)} aria-label="Dismiss">×</button></div>}
         {blocking && (
           <ReadinessBlocker
             job={blocking}
@@ -1049,7 +1015,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                         onOpen={() => setDrawerJob(j)}
                         onView={() => openJob(j)}
                         onApply={() => guardedApply(j)}
-                        onTailor={openTailor ? () => openTailor(j.id) : undefined}
+                        onTailor={() => tailor(j)}
                       />
                     ))}
                   </div>
@@ -1070,7 +1036,14 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
         </aside>
       </div>
 
-      {applying && <ApplyModal job={applying} completion={completion} onClose={() => setApplying(null)} onApplied={(a) => { markApplied(a.jobId); setApplying(null); }} />}
+      {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={applyMode} completion={completion} onClose={() => setApplying(null)}
+          onApplied={(_a, cvName, external) => {
+            markApplied(applying.id);
+            setApplied(external
+              ? `${cvName ? `“${cvName}” downloaded. ` : ''}${applying.company}’s apply page is open in a new tab${cvName ? ': attach your CV there' : ''}. Tracked under My applications.`
+              : `Applied to ${applying.title} at ${applying.company}${cvName ? ` with “${cvName}”` : ''}. Track it under My applications.`);
+          }} />}
+        {applied && <div className="jobs-toast" role="status" data-testid="apply-toast">{applied}<button type="button" onClick={() => setApplied(null)} aria-label="Dismiss">×</button></div>}
       {drawerJob && (
         <JobDrawer
           job={scoredJobs?.find((j) => j.id === drawerJob.id) ?? drawerJob}

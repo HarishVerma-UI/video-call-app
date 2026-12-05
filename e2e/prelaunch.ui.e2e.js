@@ -1,12 +1,12 @@
-// Pre-launch fixes, end to end: sign-up consent, legal pages, honest "coming soon"
-// expert help with a waitlist, the Resume menu, empty-CV guidance, clear score names,
+// Pre-launch fixes, end to end: sign-up consent, legal pages, expert help that
+// books a mentor, the Resume menu, empty-CV guidance, clear score names,
 // public CV links by handle with hidden contact, New CV saved to the account,
 // Account & Privacy (export / delete), recruiter pipeline alerts, Tailor my CV,
 // recruiter-only "Post Role", the Home checklist and the Meet page.
 
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
-const { freshMember, signInWithCode, signUpAndSignIn, openStudio, textCv, loadDemo } = require('./career-helpers');
+const { freshMember, signInWithCode, signUpAndSignIn, openStudio, textCv, uploadExampleCv } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -59,16 +59,16 @@ test.describe('Sign-up and legal pages', () => {
 });
 
 test.describe('Resume studio', () => {
-  test('menu, empty-CV guidance, score names, honest expert help with a waitlist', async ({ page, request }) => {
+  test('menu, empty-CV guidance, score names, expert help books a mentor', async ({ page, request }) => {
     await signUpAndSignIn(page, request, 'Studio Fresh');
     await page.route('**/api/career/cv-chat/status', (r) => r.fulfill({ json: { configured: false } }));
     await openStudio(page, '/career');
 
     // menu: AI builder hidden when AI is off; no My Profile & Sync / Mock / Directory
     const nav = page.locator('.aa-nav');
-    for (const label of ['Job match', 'My CVs', 'Templates']) await expect(nav.getByText(label, { exact: true }).first()).toBeAttached();
-    await expect(nav.getByRole('button', { name: /Expert help\s*Soon/ })).toBeAttached();
-    for (const gone of ['AI CV Builder', 'My Profile & Sync', 'Mock Interview', 'Experts Directory', 'New CV']) await expect(nav.getByText(gone, { exact: true })).toHaveCount(0);
+    for (const label of ['Job match', 'My CVs']) await expect(nav.getByText(label, { exact: true }).first()).toBeAttached();
+    await expect(nav.getByRole('button', { name: 'Expert help', exact: true })).toBeAttached();
+    for (const gone of ['AI CV Builder', 'Templates', 'My Profile & Sync', 'Mock Interview', 'Experts Directory', 'New CV']) await expect(nav.getByText(gone, { exact: true })).toHaveCount(0);
 
     // a brand-new member: no scores, a guide to add a CV
     await expect(page.getByTestId('cv-empty')).toContainText('Start with your CV');
@@ -76,34 +76,29 @@ test.describe('Resume studio', () => {
     await expect(page.getByTestId('status-ats')).toContainText('CV strength');
     await expect(page.getByTestId('status-ready')).toContainText('Ready to apply');
 
-    // Expert help: coming soon, no fake people, ratings or prices; join a waitlist
+    // Expert help: no "coming soon", no fake people, ratings or prices; books a mentor
     await page.locator('.aa-nav__item', { hasText: 'Expert help' }).click();
     await page.mouse.move(800, 400);
     const help = page.getByTestId('expert-help');
-    await expect(help).toContainText('Coming soon');
+    await expect(help).not.toContainText(/coming soon|waitlist/i);
     await expect(help).not.toContainText('★');
     await expect(help).not.toContainText('₹');
-    await page.getByTestId('join-mock-interview').click();
-    await expect(page.getByTestId('soon-mock-interview')).toContainText('You’re on the waitlist');
-    await page.reload();
-    await expect(page.getByTestId('soon-mock-interview')).toContainText('You’re on the waitlist');
 
     // old links land on Expert help
     await page.goto('/career/mock');
     await expect(page).toHaveURL(/\/career\/expert$/);
     await expect(page.getByTestId('expert-help')).toBeVisible();
-
-    // admins see the sign-up
-    const entries = (await (await request.get('/api/admin/waitlist', { headers: await admin(request) })).json()).entries;
-    expect(entries.some((e) => e.feature === 'mock-interview' && e.name.startsWith('Studio Fresh'))).toBe(true);
+    await page.getByTestId('book-mock-interview').click();
+    await expect(page).toHaveURL(/\/mentors$/);
+    await expect(page.getByRole('heading', { name: 'Book a 1:1 domain mentor' })).toBeVisible();
   });
 
-  test('AI builder appears when AI is on; demo CV shows scores', async ({ page, request }) => {
+  test('AI builder appears when AI is on; an uploaded CV shows scores', async ({ page, request }) => {
     await signUpAndSignIn(page, request, 'Studio AI');
     await page.route('**/api/career/cv-chat/status', (r) => r.fulfill({ json: { configured: true } }));
     await openStudio(page, '/career');
     await expect(page.locator('.aa-nav').getByText('AI CV Builder', { exact: true })).toBeAttached();
-    await loadDemo(page, 'tech');
+    await uploadExampleCv(page, 'tech');
     await expect(page.getByTestId('ats-analyzer')).toBeVisible();
     await expect(page.getByTestId('readiness-card')).toContainText('Ready to apply');
   });
@@ -215,14 +210,14 @@ test.describe('Jobs, recruiters and alerts', () => {
     const card = page.getByTestId('job-card').filter({ hasText: title });
     await expect(card.getByTestId('job-match')).toBeVisible();
 
-    // Tailor my CV → a copy aimed at this job, opened on Checks with the posting
+    // Tailor my CV → a popup right here with a copy aimed at this job; apply from it
     await card.getByTestId('tailor-cv').click();
-    await expect(page).toHaveURL(/\/career\/builder\/\w+\/?/);
-    await expect(page.getByTestId('rb-posting')).toHaveValue(/Build the web app/);
-    await expect(page.locator('.rb-editor__name')).toHaveValue(`CV · ${title} at Globex`);
+    await expect(page).toHaveURL(/\/jobs/);
+    await expect(page.locator('#apply-cv-name')).toHaveValue(`CV for ${title}, Globex`);
+    await page.getByTestId('submit-application').click();
+    await expect(page.getByTestId('apply-toast')).toContainText(`Applied to ${title} at Globex`, { timeout: 30_000 });
 
-    // apply via API, then the recruiter (admin) moves it to interview
-    expect((await request.post(`/api/jobs/${job.id}/apply`, { headers: auth, data: {} })).status()).toBe(201);
+    // the recruiter (admin) moves it to interview
     const apps = (await (await request.get(`/api/recruiter/jobs/${job.id}/applicants`, { headers: H })).json()).applicants;
     expect((await request.patch(`/api/recruiter/applications/${apps[0].id}`, { headers: H, data: { status: 'interview' } })).status()).toBe(200);
 

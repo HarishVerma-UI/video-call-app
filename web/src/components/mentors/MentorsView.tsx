@@ -24,7 +24,9 @@ function stripParams() {
   history.replaceState(history.state, '', url.pathname + url.search);
 }
 
-export function MentorsView({ studio, openStudio, openDirectory, openProfile }: {
+export function MentorsView({ studio, openStudio, openDirectory, openProfile, query, onQueryChange }: {
+  query?: string;
+  onQueryChange?: (q: string) => void;
   studio: boolean;
   openStudio: () => void;
   openDirectory: (replace?: boolean) => void;
@@ -78,7 +80,7 @@ export function MentorsView({ studio, openStudio, openDirectory, openProfile }: 
 
       {showStudio
         ? <MentorStudio onRate={setRating} acceptId={acceptId} refresh={refresh} />
-        : <MentorDirectory sessions={sessions} reloadSessions={loadSessions} onRate={setRating} openProfile={openProfile} />}
+        : <MentorDirectory sessions={sessions} reloadSessions={loadSessions} onRate={setRating} openProfile={openProfile} query={query} onQueryChange={onQueryChange} />}
 
       {rating && (
         <RatingModal

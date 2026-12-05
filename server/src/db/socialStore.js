@@ -764,6 +764,10 @@ export function publicApplication(a) {
     userName: a.userName ?? '',
     note: a.note ?? '',
     status: a.status ?? 'applied',
+    // The CV sent with this application (a copy picked when applying), if any.
+    cvName: a.cvKey ? (a.cvName || 'CV') : '',
+    // Applied from the public site without an account: how to reach them.
+    ...(a.guest ? { guest: { email: a.guest.email ?? '', phone: a.guest.phone ?? '' } } : {}),
     createdAt: iso(a.createdAt),
   };
 }
@@ -835,13 +839,15 @@ export function createMemoryJobStore() {
       for (const [aid, a] of apps) if (a.jobId === id) apps.delete(aid);
       return jobs.delete(id);
     },
-    async apply({ jobId, userId, userName, note }) {
+    async apply({ jobId, userId, userName, note, cvKey, cvName, guest }) {
       const existing = [...apps.values()].find((a) => a.jobId === jobId && a.userId === userId);
       if (existing) {
         if (note) existing.note = note;
+        if (cvKey) { existing.cvKey = cvKey; existing.cvName = cvName ?? ''; }
+        if (guest) { existing.guest = guest; existing.userName = userName ?? existing.userName; }
         return { ...existing };
       }
-      const app = { id: id12(), jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now() };
+      const app = { id: id12(), jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now(), ...(cvKey ? { cvKey, cvName: cvName ?? '' } : {}), ...(guest ? { guest } : {}) };
       apps.set(app.id, app);
       return { ...app };
     },
@@ -904,7 +910,7 @@ export function createMemoryJobStore() {
 function mongoJobStore(jobsCol, appsCol, ObjectId) {
   const oid = (id) => (typeof id === 'string' && ObjectId.isValid(id) ? new ObjectId(id) : null);
   const toJob = (d) => d && { id: d._id.toString(), ...pickJob(d), createdAt: d.createdAt };
-  const toApp = (d) => d && { id: d._id.toString(), jobId: d.jobId, userId: d.userId, userName: d.userName ?? '', note: d.note ?? '', status: d.status ?? 'applied', createdAt: d.createdAt };
+  const toApp = (d) => d && { id: d._id.toString(), jobId: d.jobId, userId: d.userId, userName: d.userName ?? '', note: d.note ?? '', status: d.status ?? 'applied', createdAt: d.createdAt, ...(d.cvKey ? { cvKey: d.cvKey, cvName: d.cvName ?? '' } : {}), ...(d.guest ? { guest: d.guest } : {}) };
   const filterFrom = (f) => {
     const q = {};
     if (f.activeOnly) q.active = { $ne: false };
@@ -952,13 +958,17 @@ function mongoJobStore(jobsCol, appsCol, ObjectId) {
       const res = await jobsCol.deleteOne({ _id });
       return res.deletedCount > 0;
     },
-    async apply({ jobId, userId, userName, note }) {
+    async apply({ jobId, userId, userName, note, cvKey, cvName, guest }) {
       const existing = await appsCol.findOne({ jobId, userId });
       if (existing) {
-        if (note) await appsCol.updateOne({ _id: existing._id }, { $set: { note } });
+        const set = {};
+        if (note) set.note = note;
+        if (cvKey) { set.cvKey = cvKey; set.cvName = cvName ?? ''; }
+        if (guest) { set.guest = guest; if (userName) set.userName = userName; }
+        if (Object.keys(set).length) await appsCol.updateOne({ _id: existing._id }, { $set: set });
         return toApp(await appsCol.findOne({ _id: existing._id }));
       }
-      const doc = { jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now() };
+      const doc = { jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now(), ...(cvKey ? { cvKey, cvName: cvName ?? '' } : {}), ...(guest ? { guest } : {}) };
       const res = await appsCol.insertOne(doc);
       return toApp({ ...doc, _id: res.insertedId });
     },

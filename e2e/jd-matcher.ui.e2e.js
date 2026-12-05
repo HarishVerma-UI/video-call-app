@@ -4,7 +4,7 @@
 // save & sync → upload a CV file.
 
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, savedProfile, textCv, loadDemo, cvPreviewText } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, savedProfile, textCv, uploadExampleCv, cvPreviewText } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -35,9 +35,9 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     await expect(page.getByTestId('jd-text')).toHaveValue(''); // nothing picked for you
     await expect(page.getByTestId('jd-text')).toHaveAttribute('placeholder', 'Add your job description');
 
-    // Step 1: an example CV (from Templates) → used as the CV file; the text box stays empty
-    await loadDemo(page, 'tech');
-    await expect(page.getByTestId('cv-drop')).toContainText('Example · Tech');
+    // Step 1: upload a CV file → used as the CV; the text box stays empty
+    await uploadExampleCv(page, 'tech');
+    await expect(page.locator('.st-chip__text')).toHaveText('tech-cv.txt');
     await expect(page.getByTestId('cv-text')).toBeDisabled();
     await expect(page.getByTestId('cv-text')).toHaveValue('');
 
@@ -140,7 +140,7 @@ test.describe('Career Dashboard: CV × job description matcher', () => {
     await expect(page.getByTestId('jd-roles')).toHaveCount(0);
     // no CV yet: a guide to add one, no scores
     await expect(page.getByTestId('cv-empty')).toContainText('Start with your CV');
-    await loadDemo(page, 'finance');
+    await uploadExampleCv(page, 'finance');
     await page.getByTestId('jd-text').fill('Requirements: Excel, Tally, GST filing');
     await page.getByTestId('jd-analyze').click();
     await expect(page.getByTestId('ats-missing').getByRole('button', { name: /Tally/ })).toBeVisible();

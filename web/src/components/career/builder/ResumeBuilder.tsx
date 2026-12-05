@@ -9,7 +9,7 @@ import { Applications } from './Applications';
 import { Ctx, useBuilder, type BuilderCtx, type View } from './ctx';
 import { LetterEditor } from './LetterEditor';
 import { Library } from './Library';
-import { MASTER_TAG, defaultDesign, fromCvData, newResume, now, pushVersionOf, toCvData, tplFromCvPaper, type Doc, type ResumeDoc } from './model';
+import { MASTER_TAG, applyCvContent, defaultDesign, fromCvData, mainResumeOf, newResume, now, pushVersionOf, sameCvContent, tailoredCopy, toCvData, tplFromCvPaper, type Doc, type ResumeDoc } from './model';
 import { ResumeEditor } from './ResumeEditor';
 import { I, Ic, syncText, useBuilderStore } from './tools';
 import './builder.css';
@@ -31,7 +31,9 @@ function SyncNote() {
 
 export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }) {
   const { user, api } = useAuth();
-  const { store, setStore, savedAt, saveError, sync, syncMsg } = useBuilderStore(user?.id ?? 'anon', api);
+  const { store, setStore, savedAt, saveError, sync, syncMsg, saveNow } = useBuilderStore(user?.id ?? 'anon', api);
+  const storeRef = useRef(store);
+  storeRef.current = store;
   const [view, setView] = useState<View>(viewFromPath);
   const [toastMsg, setToast] = useState<{ text: string; undo?: () => void; id: number } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -107,9 +109,8 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
       handledFrom.current = true;
       history.replaceState(null, '', BASE);
       api.job(tailor).then(({ job }) => {
-        const d = newResume(`CV · ${job.title}${job.company ? ` at ${job.company}` : ''}`, fromCvData(master, defaultDesign('classic')));
-        d.posting = jobText(job);
-        d.tags = ['tailored'];
+        // Same design as the main CV; only the content gets tailored.
+        const d = tailoredCopy(mainResumeOf(store), master, job, jobText(job));
         setStore((s) => ({ ...s, docs: [d, ...s.docs] }));
         nav({ v: 'doc', id: d.id, tab: 'checks' });
         toast(`Made a copy of your CV for ${job.title}. Check the missing keywords below.`);
@@ -119,12 +120,17 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
     if (q.get('from') !== 'master') return;
     handledFrom.current = true;
     const tpl = tplFromCvPaper(q.get('tpl'));
-    const existing = store.docs.find((d): d is ResumeDoc => d.kind === 'resume' && !d.deletedAt && d.tags.includes(MASTER_TAG));
+    const existing = mainResumeOf(store);
     if (existing) {
-      const body = fromCvData(master, tpl ? { ...existing.design, ...defaultDesign(tpl), page: existing.design.page } : existing.design);
-      updateDoc(existing.id, (d) => ({ ...pushVersionOf(d as ResumeDoc, 'Before refresh from master CV'), basics: { ...body.basics, photo: (d as ResumeDoc).basics.photo, website: (d as ResumeDoc).basics.website }, sections: body.sections, design: body.design }));
-      // This refresh came FROM the master CV; don't echo it back.
-      pushed.current = { id: existing.id, key: JSON.stringify(toCvData({ ...existing, basics: { ...body.basics, photo: existing.basics.photo, website: existing.basics.website }, sections: body.sections, design: body.design })) };
+      // "Edit my CV": open the main CV as it is. Only if the CV changed elsewhere (upload,
+      // profile) is its content brought up to date, never its design or extra sections.
+      if (!sameCvContent(toCvData(existing), master) || tpl) {
+        const next = applyCvContent(pushVersionOf(existing, 'Before refresh from master CV'), master);
+        if (tpl) next.design = { ...existing.design, ...defaultDesign(tpl), page: existing.design.page };
+        updateDoc(existing.id, () => next);
+        // This refresh came FROM the master CV; don't echo it back.
+        pushed.current = { id: existing.id, key: JSON.stringify(toCvData(next)) };
+      }
       history.replaceState(null, '', `${BASE}/${existing.id}`);
       setView({ v: 'doc', id: existing.id });
     } else {
@@ -137,8 +143,18 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ctx = useMemo<BuilderCtx>(() => ({ store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio, mainId, makeMain }),
-    [store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio, mainId, makeMain]);
+  const saveDoc = useCallback(async (id: string) => {
+    const ok = await saveNow();
+    const d = storeRef.current.docs.find((x): x is ResumeDoc => x.id === id && x.kind === 'resume');
+    if (!d || !d.tags.includes(MASTER_TAG)) return { ok, everywhere: false };
+    // The main CV: profile, Job match and Jobs get it now (not after the usual pause).
+    const cv = toCvData(d);
+    pushed.current = { id, key: JSON.stringify(cv) };
+    try { await saveToProfile(cv); return { ok, everywhere: ok }; } catch { return { ok: false, everywhere: false }; }
+  }, [saveNow, saveToProfile]);
+
+  const ctx = useMemo<BuilderCtx>(() => ({ store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio, mainId, makeMain, saveDoc }),
+    [store, setStore, updateDoc, addDoc, updateApp, savedAt, saveError, sync, syncMsg, nav, toast, goStudio, mainId, makeMain, saveDoc]);
 
   const doc = view.v === 'doc' ? store.docs.find((d) => d.id === view.id && !d.deletedAt) : undefined;
   const counts = { docs: store.docs.filter((d) => !d.deletedAt).length, trash: store.docs.filter((d) => d.deletedAt).length, apps: store.apps.length };

@@ -3,7 +3,6 @@
    all under the cp- prefix so nothing collides with aa- or the member app. */
 
 .cp-workspace { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.cp-toolbar { position: sticky; top: 66px; z-index: 20; padding: 10px; background: color-mix(in srgb, var(--aa-bg) 92%, transparent); border: 1px solid var(--aa-border); border-radius: var(--aa-r); backdrop-filter: blur(8px); }
 .cp-grid { display: grid; grid-template-columns: minmax(340px, 410px) minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
 @media (max-width: 1050px) { .cp-grid { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); } }
 @media (max-width: 850px) { .cp-grid { grid-template-columns: 1fr; } }
@@ -169,9 +168,6 @@
 }
 @media (max-width: 520px) {
   .cp-details-grid { grid-template-columns: 1fr; }
-  .cp-toolbar { position: static; }
-  .cp-toolbar .aa-spacer { display: none; }
-  .cp-toolbar .aa-btn { flex: 1 1 42%; justify-content: center; }
   .cp-preview-wrap { padding: 10px; }
 }
 
@@ -645,45 +641,6 @@
   .cp-session-row { flex-direction: column; align-items: stretch; }
 }
 
-/* ===== Template gallery (coverflow) ===== */
-.tg { padding: 8px 0 14px; }
-.tg__filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 0 16px 6px; }
-.tg__cat { cursor: pointer; border: 1.5px solid var(--aa-border); background: var(--aa-surface); color: var(--aa-text); border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 600; transition: border-color .15s, background .15s, color .15s; }
-.tg__cat:hover { border-color: var(--aa-accent); }
-.tg__cat.is-on { background: var(--aa-accent); border-color: var(--aa-accent); color: #fff; }
-.tg__hint { margin-left: auto; color: var(--aa-muted); font-size: 11px; }
-@media (max-width: 560px) { .tg__hint { display: none; } }
-
-.tg__stage { position: relative; height: 430px; margin: 4px 0 2px; perspective: 1500px; transform-style: preserve-3d; overflow: hidden; }
-.tg__card { position: absolute; top: 50%; left: 50%; width: 300px; height: 400px; margin: -200px 0 0 -150px; padding: 0; border: 1px solid var(--aa-border); border-radius: 16px; background: #fff; overflow: hidden; cursor: pointer; will-change: transform, opacity;
-  box-shadow: 0 22px 45px -14px rgba(15,23,42,.28), 0 4px 12px rgba(15,23,42,.08);
-  transition: transform .55s cubic-bezier(.22,1,.36,1), opacity .45s cubic-bezier(.22,1,.36,1), filter .45s ease, box-shadow .45s ease; }
-.tg__card.is-center { cursor: default; box-shadow: 0 30px 65px -12px color-mix(in srgb, var(--aa-accent) 40%, transparent), 0 0 0 2px var(--aa-accent); }
-.tg__badge { position: absolute; top: 9px; right: 9px; z-index: 5; padding: 2px 7px; border-radius: 7px; background: rgba(15,23,42,.82); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .02em; backdrop-filter: blur(3px); }
-.tg__paper { width: 794px; transform: scale(.378); transform-origin: top left; pointer-events: none; }
-
-.tg__meta { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 16px 0; }
-.tg__nav { flex-shrink: 0; width: 38px; height: 38px; border-radius: 11px; border: 1.5px solid var(--aa-border); background: var(--aa-surface); color: var(--aa-text); font-size: 20px; line-height: 1; cursor: pointer; transition: border-color .15s, background .15s; }
-.tg__nav:hover { border-color: var(--aa-accent); background: var(--aa-surface-2); }
-.tg__meta-text { text-align: center; min-width: 0; }
-.tg__meta-name { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
-.tg__meta-name b { font-size: 14px; font-weight: 700; }
-.tg__meta-name span { color: var(--aa-accent); font-size: 11px; font-weight: 700; }
-.tg__meta-desc { color: var(--aa-muted); font-size: 12px; margin-top: 1px; }
-
-@media (max-width: 640px) {
-  .tg__stage { height: 360px; }
-  .tg__card { width: 240px; height: 330px; margin: -165px 0 0 -120px; }
-  .tg__paper { transform: scale(.302); }
-}
-
-/* ===== Template stage "use this" bar ===== */
-.cp-stage-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin: 6px 16px 2px; padding: 12px 16px; border: 1px solid var(--aa-border); border-radius: 14px; background: var(--aa-surface-2); }
-.cp-stage-cta__meta { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.cp-stage-cta__num { flex-shrink: 0; font-weight: 700; font-size: 12px; color: var(--aa-accent); font-variant-numeric: tabular-nums; }
-.cp-stage-cta__meta b { font-size: 14px; font-weight: 700; }
-.cp-stage-cta__meta span { display: block; color: var(--aa-muted); font-size: 12px; }
-
 /* ===== Recruiter-grade CV content (skill matrix, per-role stack, links) ===== */
 .cv-paper .cv-contact__links { display: block; margin-top: 2px; color: #4f46e5; font-size: 10px; overflow-wrap: anywhere; }
 .cv-paper .cv-stack { font-size: 10.5px; margin-top: 3px; color: #475569; }
@@ -764,34 +721,7 @@
 /* Docked chat box on wide screens: keep the CV beside it, never under it. */
 @media (min-width: 1100px) { .cp-role--open { padding-right: 424px; } }
 
-/* ---- Template Stage: compact (demos in the toolbar, one-line template header) ---- */
-.cp-stage-page { gap: 12px; }
-.cp-stage-card { padding-top: 12px; padding-bottom: 12px; }
-.tg__title { font-size: 14.5px; font-weight: 700; margin-right: 6px; display: inline-flex; align-items: baseline; gap: 8px; }
-.tg__title em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--aa-muted); }
-.cp-stage-card .tg__meta { justify-content: flex-start; padding: 8px 16px 0; flex-wrap: wrap; }
-.cp-stage-card .tg__meta-text { text-align: left; flex: 0 1 auto; min-width: 180px; }
-.cp-stage-card .tg__meta-name { justify-content: flex-start; }
-.tg__cta { margin-left: auto; }
-.cp-demo { position: relative; }
-.cp-demo__menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; width: 340px; max-width: calc(100vw - 32px); background: var(--aa-surface); border: 1px solid var(--aa-border); border-radius: 12px; box-shadow: 0 14px 36px rgba(0,0,0,.16); padding: 6px; display: flex; flex-direction: column; }
-.cp-demo__hint { margin: 4px 8px 6px; font-size: 11.5px; color: var(--aa-muted); }
-.cp-demo__item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border: 0; background: transparent; color: var(--aa-text); padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; }
-.cp-demo__item:hover, .cp-demo__item:focus-visible { background: var(--aa-accent-soft); }
-.cp-demo__ind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--aa-accent); }
-.cp-demo__role { font-size: 13.5px; font-weight: 600; }
-@media (max-width: 640px) { .tg__cta { margin-left: 0; width: 100%; } .tg__cta .aa-btn { width: 100%; justify-content: center; } }
-.tg__nav { display: inline-grid; place-items: center; padding: 0; font-size: 20px; line-height: 1; }
 
-/* Template filters inside the top toolbar */
-.cp-tplbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-left: 12px; margin-left: 4px; border-left: 1px solid var(--aa-border); }
-.tg__cats { display: flex; flex-wrap: wrap; gap: 6px; }
-.tg__hint--meta { margin-left: 12px; }
-.cp-stage-card { padding-top: 6px; }
-@media (max-width: 900px) { .cp-tplbar { border-left: 0; padding-left: 0; margin-left: 0; width: 100%; } .tg__hint--meta { display: none; } }
-.cp-iconbtn { gap: 6px; padding-left: 10px; padding-right: 10px; }
-.cp-stage-page .cp-toolbar { gap: 8px; }
-@media (max-width: 860px) { .cp-toolbar > .cp-iconbtn { flex: 0 0 auto !important; width: auto !important; } }
 
 /* ================= Career Dashboard: CV × Job Description matcher ================= */
 .cd { display: grid; gap: 14px; }
@@ -932,4 +862,5 @@
 .cd-text--readonly { opacity: .75; cursor: not-allowed; resize: none; }
 .cd-linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--aa-accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
 @media (max-width: 640px) { .cd-card__head { flex-wrap: wrap; } .cd-card__head > .cd-mode { flex: 1 0 100%; order: 3; } .cd-mode button { flex: 1; justify-content: center; } }
-.cp-stage-ctas { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+.cd-examples { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; font-size: 12.5px; color: var(--aa-muted); }

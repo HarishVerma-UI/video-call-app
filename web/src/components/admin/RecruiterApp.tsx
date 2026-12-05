@@ -331,8 +331,13 @@ function CandidatesPage() {
                     <div className="aa-u">
                       <span className="aa-u__av" style={{ background: avColor(a.userName) }}>{initials(a.userName)}</span>
                       <div>
-                        <div className="aa-u__name">{a.userName}</div>
-                        <div className="aa-u__mail">{a.profile?.headline || (a.profile?.skills?.length ? a.profile.skills.slice(0, 3).join(' · ') : '-')}</div>
+                        <div className="aa-u__name">{a.userName}{a.guest && <span className="aa-pill aa-pill--muted" style={{ marginLeft: 6 }} title="Applied from the public site without an account">Quick Apply</span>}</div>
+                        <div className="aa-u__mail">
+                          {a.guest
+                            ? <><a href={`mailto:${a.guest.email}`}>{a.guest.email}</a>{a.guest.phone && <> · <a href={`tel:${a.guest.phone.replace(/[^\d+]/g, '')}`}>{a.guest.phone}</a></>}</>
+                            : (a.profile?.headline || (a.profile?.skills?.length ? a.profile.skills.slice(0, 3).join(' · ') : '-'))}
+                        </div>
+                        {a.cvUrl && <a href={a.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" data-testid="applicant-cv"><Ic d={ICON.download} size={12} /> {a.cvName || 'CV'}</a>}
                       </div>
                     </div>
                   </td>

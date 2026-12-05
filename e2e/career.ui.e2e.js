@@ -1,12 +1,11 @@
 // Resume studio (/career), step by step in a real browser: Job match with an empty CV →
 // a demo CV → a real CV upload (picker + drag & drop, scan, errors) → one CV across
-// Job match / Templates / status bar → Save & sync → Jobs readiness → Templates
+// Job match / status bar → Save & sync → Jobs readiness → New CV
 // downloads → navigation, deep links and old links → mobile layout.
 // Needs the web app built first (npm run build).
 
-const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo, cvPreviewText } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, studioNav, statusAts, savedProfile, textCv, uploadExampleCv, cvPreviewText } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 90_000 });
@@ -34,17 +33,17 @@ test.describe('Resume studio: Job match & upload', () => {
     await expect(page.getByTestId('jd-text')).toHaveAttribute('placeholder', 'Add your job description');
   });
 
-  test('a demo CV loads into masterCV (unsaved) and is scored against the job', async ({ page, request }) => {
-    await signUpAndSignIn(page, request, 'Demo Member');
+  test('an uploaded CV is saved right away and scored against the job', async ({ page, request }) => {
+    await signUpAndSignIn(page, request, 'Upload Member');
     await openStudio(page);
     const before = await statusAts(page);
-    await loadDemo(page, 'callcenter');
-    // the CV file is used as-is: the text box stays empty and locked, the drop zone names the example
+    await uploadExampleCv(page, 'callcenter');
+    // the CV file is used as-is: the text box stays empty and locked, the drop zone names the file
     await expect(page.getByTestId('cv-text')).toHaveValue('');
     await expect(page.getByTestId('cv-text')).toBeDisabled();
     await expect(page.getByTestId('cv-text')).toHaveAttribute('placeholder', /is selected and used for the match/);
-    await expect(page.getByTestId('cv-drop')).toContainText('Example · Call Center');
-    await expect(page.locator('.st-dot')).toHaveText('Unsaved');
+    await expect(page.locator('.st-chip__text')).toHaveText('callcenter-cv.txt');
+    await expect(page.locator('.st-dot')).toHaveCount(0); // saved, nothing pending
     expect(await statusAts(page)).toBeGreaterThan(before);
     // switching to Paste text empties the box; back to Upload file shows the CV again
     await page.getByTestId('cv-mode-text').click();
@@ -101,26 +100,21 @@ test.describe('Resume studio: Job match & upload', () => {
 });
 
 test.describe('Resume studio: one CV everywhere (masterCV)', () => {
-  test('a demo shows in Templates and the status bar, survives reload, then Save & sync updates profile and Jobs', async ({ page, request }) => {
+  test('an upload shows in New CV, the profile and Jobs, and survives a reload', async ({ page, request }) => {
     const { token } = await signUpAndSignIn(page, request, 'One CV');
-    await loadDemo(page, 'tech');
+    await uploadExampleCv(page, 'tech');
     const ats = await statusAts(page);
 
-    // the same CV on the Templates page
-    await studioNav(page, 'Templates');
-    await expect(page.locator('.tg__card.is-center')).toContainText('Harish Kumar Verma');
+    // the same CV in New CV
+    expect(await cvPreviewText(page)).toContain('Front-End Developer');
     expect(await statusAts(page)).toBe(ats);
 
-    // unsaved work survives a reload
+    // saved, so it is still there after a reload
     await page.reload();
-    await expect(page.locator('.st-dot')).toHaveText('Unsaved');
-    await expect(page.locator('.tg__card.is-center')).toContainText('Harish Kumar Verma');
-
-    // Save & sync from Job match → server profile + Jobs readiness follow
-    await studioNav(page, 'Job match');
-    await page.getByTestId('dash-save').click();
-    await expect(page.getByTestId('dash-save')).toHaveText('Synced ✓');
     await expect(page.locator('.st-dot')).toHaveCount(0);
+    expect(await cvPreviewText(page)).toContain('Front-End Developer');
+
+    // the profile and Jobs readiness already follow
     const prof = await savedProfile(request, token);
     expect(prof.headline).toContain('Front-End');
     expect(prof.skills.length).toBeGreaterThanOrEqual(5);
@@ -131,28 +125,24 @@ test.describe('Resume studio: one CV everywhere (masterCV)', () => {
   });
 });
 
-test.describe('Resume studio: Templates', () => {
-  test('filters, demo menu, and PDF / CSV downloads', async ({ page, request }) => {
-    await signUpAndSignIn(page, request, 'Templates');
+test.describe('Resume studio: Templates page removed', () => {
+  test('no Templates in the menu, no example CVs; old /career/cv links open My CVs', async ({ page, request }) => {
+    await signUpAndSignIn(page, request, 'No Templates');
+    await openStudio(page, '/career');
+    await expect(page.locator('.aa-nav').getByText('Templates', { exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('jd-matcher')).not.toContainText('Your CV in 10 templates');
+    await expect(page.getByTestId('demo-menu')).toHaveCount(0);
+    await expect(page.getByTestId('jd-matcher')).not.toContainText('No CV handy');
     await openStudio(page, '/career/cv');
-    await expect(page.locator('.aa-topbar__title')).toHaveText('Templates');
-    await page.getByTestId('demo-menu').click();
-    await page.getByRole('menuitem', { name: /Call Center/ }).click();
-    await page.getByTestId('template-filters').getByRole('button', { name: 'Executive' }).click();
-    await expect(page.locator('.tg__card.is-center')).toHaveAttribute('aria-label', /template/);
-    const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('cv-download-csv').click()]);
-    expect(fs.readFileSync(await csv.path(), 'utf8')).toContain('Experience');
-    const [pdf] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), page.getByTestId('cv-download-pdf').click()]);
-    expect(fs.readFileSync(await pdf.path()).subarray(0, 5).toString()).toBe('%PDF-');
-    await page.getByRole('button', { name: /Use this template/ }).click();
-    await expect(page).toHaveURL(/\/career\/builder\/\w+$/);
+    await expect(page).toHaveURL(/\/career\/builder$/);
+    await expect(page.locator('.aa-topbar__title')).toHaveText('My CVs');
   });
 });
 
 test.describe('Resume studio: navigation & layout', () => {
   test('deep links, old links, Back button, Back to Huddle', async ({ page, request }) => {
     await signUpAndSignIn(page, request, 'Navigator');
-    for (const [path, title] of [['/career', 'Job match'], ['/career/builder', 'My CVs'], ['/career/cv', 'Templates'], ['/career/expert', 'Expert help']]) {
+    for (const [path, title] of [['/career', 'Job match'], ['/career/builder', 'My CVs'], ['/career/expert', 'Expert help']]) {
       await openStudio(page, path);
       await expect(page.locator('.aa-topbar__title')).toHaveText(title);
     }
@@ -165,10 +155,10 @@ test.describe('Resume studio: navigation & layout', () => {
     await page.goto('/career/sync');
     await expect(page).toHaveURL(/\/career$/);
     // Back button moves between sections
-    await studioNav(page, 'Templates');
+    await studioNav(page, 'Expert help');
     await studioNav(page, 'My CVs');
     await page.goBack();
-    await expect(page.locator('.aa-topbar__title')).toHaveText('Templates');
+    await expect(page.locator('.aa-topbar__title')).toHaveText('Expert help');
     await page.getByRole('button', { name: /Back to Huddle/ }).click({ force: true });
     await expect(page.getByTestId('rail-feed')).toBeVisible();
   });

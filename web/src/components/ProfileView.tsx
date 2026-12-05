@@ -56,7 +56,7 @@ function PreferencesCard() {
   );
 }
 
-export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, initialTab }: { onPreviewPublicProfile: () => void; onOpenCareerStudio: () => void; initialTab?: 'basics' | 'privacy' }) {
+export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEditCv, initialTab }: { onPreviewPublicProfile: () => void; onOpenCareerStudio: () => void; onEditCv?: () => void; initialTab?: 'basics' | 'privacy' }) {
   const { user, photoUrl, updateProfile, changePassword, logout } = useAuth();
   const { t, i18n } = useTranslation();
   const [profileTab, setProfileTab] = useState<ProfileTab>(initialTab ?? 'account');
@@ -248,7 +248,7 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, initia
           )}
 
           {/* Always mounted: it reports profile completion to the strength meter. */}
-          <ProfessionalProfile profileTab={profileTab} onCompletionChange={onCompletionChange} />
+          <ProfessionalProfile profileTab={profileTab} onCompletionChange={onCompletionChange} onEditCv={onEditCv} />
 
           {profileTab === 'preferences' && <PreferencesCard />}
 

@@ -5,10 +5,19 @@ import { useCalling } from '../../calling';
 import { ago } from '../../format';
 import { ProfileAvatar } from './common';
 
-export function MessagesView({ initialUser }: { initialUser?: string }) {
+export function MessagesView({ initialUser, query: topQuery, onQueryChange }: {
+  initialUser?: string;
+  /** The top search bar's text on this page (kept in step with the list's own box). */
+  query?: string; onQueryChange?: (q: string) => void;
+}) {
   const { api, user } = useAuth();
   const { callUser, joinRoom } = useCalling();
   const [convs, setConvs] = useState<Conversation[] | null>(null);
+  const [q, setQRaw] = useState(topQuery ?? '');
+  const setQ = (v: string) => { setQRaw(v); onQueryChange?.(v); };
+  useEffect(() => { if (topQuery !== undefined) setQRaw(topQuery); }, [topQuery]);
+  const needle = q.trim().toLowerCase();
+  const hit = (...parts: (string | undefined)[]) => !needle || parts.some((x) => (x ?? '').toLowerCase().includes(needle));
   const [connections, setConnections] = useState<Profile[]>([]);
   const [active, setActive] = useState<string | null>(initialUser ?? null);
   const [messages, setMessages] = useState<DmMessage[]>([]);
@@ -98,14 +107,18 @@ export function MessagesView({ initialUser }: { initialUser?: string }) {
       <aside className="messages__list">
         <div className="messages__list-header">
           <h2>Messages</h2>
+          <input className="messages__search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search conversations" data-testid="messages-search" />
         </div>
         {convs === null ? (
           <div className="skeleton-list" aria-hidden="true"><i /></div>
         ) : (
           <>
+            {needle && !convs.some((c) => hit(c.profile.name, c.profile.headline, c.last.text)) && !connections.some((p) => hit(p.name, p.headline)) && (
+              <p className="card__empty" data-testid="messages-no-match">No conversations match “{q.trim()}”.</p>
+            )}
             {convs.length > 0 && (
               <ul>
-                {convs.slice(0, convPage * CONV_PAGE_SIZE).map((c) => (
+                {convs.filter((c) => hit(c.profile.name, c.profile.headline, c.last.text)).slice(0, convPage * CONV_PAGE_SIZE).map((c) => (
                   <li key={c.other}>
                     <button className={`messages__conv${active === c.other ? ' is-on' : ''}`} onClick={() => setActive(c.other)}>
                       <div className="messages__conv-avatar">
@@ -123,7 +136,7 @@ export function MessagesView({ initialUser }: { initialUser?: string }) {
                 ))}
               </ul>
             )}
-            {convs.length > convPage * CONV_PAGE_SIZE && (
+            {convs.filter((c) => hit(c.profile.name, c.profile.headline, c.last.text)).length > convPage * CONV_PAGE_SIZE && (
               <button className="btn btn--secondary btn--small btn--full" onClick={() => setConvPage((p) => p + 1)} style={{ margin: '0.5rem' }}>
                 Show more conversations
               </button>
@@ -132,8 +145,8 @@ export function MessagesView({ initialUser }: { initialUser?: string }) {
             {/* People you know — start a new conversation with a connection. */}
             {(() => {
               const convIds = new Set((convs ?? []).map((c) => c.other));
-              const startable = connections.filter((p) => !convIds.has(p.userId)).slice(0, 20);
-              if (convs.length === 0 && startable.length === 0)
+              const startable = connections.filter((p) => !convIds.has(p.userId) && hit(p.name, p.headline)).slice(0, 20);
+              if (!needle && convs.length === 0 && startable.length === 0)
                 return <p className="card__empty">No messages yet. Connect with people to start chatting.</p>;
               if (startable.length === 0) return null;
               return (

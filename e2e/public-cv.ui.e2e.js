@@ -1,10 +1,10 @@
-// Public CV link from the Templates page, step by step: publish at /cv/<handle> →
+// Public CV link from New CV (a CV uploaded on Job match), step by step: publish at /cv/<handle> →
 // a visitor views and downloads it (phone and email hidden) → show contact → move to
 // a new handle → turn off. Plus: someone else can't take your handle.
 
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio } = require('./career-helpers');
+const { signUpAndSignIn, uploadExampleCv, openMasterCv } = require('./career-helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 90_000 });
@@ -14,17 +14,16 @@ const tag = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 test.describe('Public CV link', () => {
   test('publish → visitor views & downloads → show contact → new handle → turn off', async ({ page, request, browser }) => {
     await signUpAndSignIn(page, request, 'Public Owner');
-    await openStudio(page, '/career/cv');
 
-    // Step 1: load a demo CV so there's something to share
-    await page.getByTestId('demo-menu').click();
-    await page.getByRole('menuitem', { name: /Healthcare/ }).click();
-    await expect(page.locator('.aa-msg--ok')).toContainText('Example loaded');
+    // Step 1: upload a CV so there's something to share, and open it in New CV → Export
+    await uploadExampleCv(page, 'healthcare', null);
+    await openMasterCv(page);
+    await page.getByTestId('rb-tab-export').click();
 
     // Step 2: open the panel: handle suggested from the name, contact hidden by default
     await page.getByTestId('cv-public-link').click();
     const panel = page.getByTestId('cv-public-panel');
-    await expect(panel.getByTestId('cv-handle')).toHaveValue(/^dr-priya-nair/);
+    await expect(panel.getByTestId('cv-handle')).toHaveValue(/^public-owner/);
     await expect(panel.getByTestId('cv-show-contact')).not.toBeChecked();
     const handle = `priya-${tag()}`;
     await panel.getByTestId('cv-handle').fill(handle);
@@ -41,7 +40,7 @@ test.describe('Public CV link', () => {
     const visitor = await ctx.newPage();
     await visitor.goto(`/cv/${handle}`);
     const paper = visitor.getByTestId('pcv-paper');
-    await expect(paper).toContainText('Priya Nair');
+    await expect(paper).toContainText('Clinical Operations');
     await expect(paper).not.toContainText('@example.com');
     await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
     const [pdf] = await Promise.all([visitor.waitForEvent('download'), visitor.getByTestId('pcv-pdf').click()]);
@@ -65,7 +64,7 @@ test.describe('Public CV link', () => {
     await visitor.reload();
     await expect(visitor.getByTestId('pcv-missing')).toBeVisible();
     await visitor.goto(`/cv/${moved}`);
-    await expect(visitor.getByTestId('pcv-paper')).toContainText('Priya Nair');
+    await expect(visitor.getByTestId('pcv-paper')).toContainText('Clinical Operations');
 
     // Step 7: turn the link off
     await panel.getByTestId('cv-unpublish').click();
@@ -81,9 +80,9 @@ test.describe('Public CV link', () => {
     expect((await request.put('/api/career/public-cv', { headers: { Authorization: `Bearer ${other.token}` }, data: { cv: { name: 'First Owner' }, handle } })).status()).toBe(200);
 
     await signUpAndSignIn(page, request, 'Second Owner');
-    await openStudio(page, '/career/cv');
-    await page.getByTestId('demo-menu').click();
-    await page.getByRole('menuitem', { name: /Finance/ }).click();
+    await uploadExampleCv(page, 'finance', null);
+    await openMasterCv(page);
+    await page.getByTestId('rb-tab-export').click();
     await page.getByTestId('cv-public-link').click();
     const panel = page.getByTestId('cv-public-panel');
     await panel.getByTestId('cv-handle').fill(handle);

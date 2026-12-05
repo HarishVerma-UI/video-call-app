@@ -261,16 +261,9 @@ export function MasterCvProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
   const uploadCv = useCallback(async (file: File) => {
-    const base = latest.current?.cv;
+    // The upload becomes THE CV: profile, main CV in My CVs and this studio all match it.
     const { profile: p, filled, lowConfidence } = await uploadToProfile(file);
-    // The profile now holds the CV (empty fields filled from it); masterCV follows it.
-    // If there were unsaved edits, they win over the profile for the fields they set.
-    const fromProfile = cvFromProfile(p, fallback);
-    const wasDirty = !!latest.current?.meta.dirty && latest.current.meta.source !== 'sample';
-    setState((s) => ({
-      cv: wasDirty && base ? { ...fromProfile, ...Object.fromEntries(Object.entries(base).filter(([, v]) => (Array.isArray(v) ? v.length : String(v).trim()))) } as CvData : fromProfile,
-      meta: { ...metaFromProfile(p, s?.meta.roleId ?? null), source: 'upload', dirty: wasDirty },
-    }));
+    setState((s) => ({ cv: cvFromProfile(p, fallback), meta: { ...metaFromProfile(p, s?.meta.roleId ?? null), source: 'upload', dirty: false } }));
     return { filled, lowConfidence };
   }, [uploadToProfile, fallback]);
   const saveToProfile = useCallback(async (override?: CvData) => {

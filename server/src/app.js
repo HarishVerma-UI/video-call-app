@@ -22,6 +22,7 @@ import { createCvAiExtract } from './cvAi.js';
 import { createPdfExtractor } from './cvWorkerPool.js';
 import { createPublicCv } from './publicCv.js';
 import { createCareer } from './career.js';
+import { createLeads } from './leads.js';
 import { createApplicationAlerts } from './applicationAlerts.js';
 import { createMailer } from './mailer.js';
 import { createLogStore } from './logStore.js';
@@ -153,10 +154,11 @@ export function createApp(
   const notify = (userId, payload) => signaling?.notifyUser(userId, payload) ?? 0;
   const cvAiExtract = createCvAiExtract({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, log });
   const pdfExtractor = createPdfExtractor({ size: config.cv?.parseWorkers, log });
-  const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, peekSignupTicket: auth.peekSignupTicket, notify, isOnline: (id) => signaling?.isOnline(id) ?? false, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
+  const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, peekSignupTicket: auth.peekSignupTicket, trustProxy: config.trustProxy, notify, isOnline: (id) => signaling?.isOnline(id) ?? false, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
   const cvChat = createCvChat({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, settings: social.settings ?? createMemorySettingsStore(), log, generate: cvChatGenerate });
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
   const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
+  const leads = createLeads({ settings: social.settings, requireUser: auth.requireUser, mailer, notifyTo: config.leadsEmails?.length ? config.leadsEmails : [config.adminEmail], trustProxy: config.trustProxy, log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant });
   const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
   const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000 });
@@ -201,6 +203,7 @@ export function createApp(
     if (await auth.handle(req, res, path)) return;
     if (await cvChat.handle(req, res, path)) return; // before admin: owns /api/admin/ai/*
     if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
+    if (await leads.handle(req, res, path, url)) return; // before admin: owns /api/admin/enquiries
     if (await mentors.handle(req, res, path, url)) return; // before admin: owns /api/admin/mentor-sessions
     if (await adminCv.handle(req, res, path)) return; // before admin: /api/admin/users/from-cv
     if (await admin.handle(req, res, path, url)) return;

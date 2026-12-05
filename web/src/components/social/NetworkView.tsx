@@ -14,7 +14,11 @@ function scrollToSection(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-export function NetworkView({ openUser, openMessages }: { openUser: (id: string) => void; openMessages: (id: string) => void }) {
+export function NetworkView({ openUser, openMessages, query: topQuery, onQueryChange }: {
+  openUser: (id: string) => void; openMessages: (id: string) => void;
+  /** The top search bar's text on this page (kept in step with the box below). */
+  query?: string; onQueryChange?: (q: string) => void;
+}) {
   const { api } = useAuth();
   const { callUser } = useCalling();
   const [requests, setRequests] = useState<Profile[] | null>(null);
@@ -22,7 +26,9 @@ export function NetworkView({ openUser, openMessages }: { openUser: (id: string)
   const [counts, setCounts] = useState<ConnCounts>({ total: 0, matched: 0, mentors: 0, online: 0 });
   const [connPage, setConnPage] = useState(1);
   const [suggestions, setSuggestions] = useState<Profile[]>([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearchRaw] = useState(topQuery ?? '');
+  const setSearch = (v: string) => { setSearchRaw(v); onQueryChange?.(v); };
+  useEffect(() => { if (topQuery !== undefined) setSearchRaw(topQuery); }, [topQuery]);
   const [filter, setFilter] = useState<ConnectionFilter>('all');
   const [error, setError] = useState('');
   const [suggestionError, setSuggestionError] = useState('');

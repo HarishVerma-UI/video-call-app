@@ -10,10 +10,11 @@ export const LANDING_ROUTES = {
   home: {
     path: '/',
     appWhenSignedIn: true,
-    title: 'huddlex: Free AI CV Builder, ATS Resume Checker & Jobs',
+    title: 'huddlex | The Professional Growth & Hiring Ecosystem',
     description:
-      'Build an ATS-friendly CV, check your resume score free, apply to jobs and jump into live video interviews with recruiters, all in one shared career hub.',
+      'Huddlex connects mentors, recruiters, job seekers and companies in one hiring ecosystem. Apply to live jobs with one CV, build an ATS-ready CV with AI, practise with mentors, or request talent.',
     keywords: [
+      'hiring ecosystem', 'request talent', 'IT recruitment', 'recruitment services', 'quick apply jobs', 'mock interviews',
       'free AI CV builder', 'ATS resume checker', 'smart resume builder', 'live video interview app', 'tech jobs India',
       'resume score', 'job portal', 'fresher jobs', 'remote jobs', 'CV templates', 'career network', 'public CV link',
     ],
@@ -37,17 +38,17 @@ export const LANDING_ROUTES = {
   },
   experts: {
     path: '/experts',
-    title: '1:1 CV Review & Career Mentors (Coming Soon) | huddlex',
+    title: '1:1 CV Review & Career Mentors | huddlex',
     description:
-      'Expert CV reviews and 1:1 sessions with hiring managers and senior engineers are coming to huddlex. Join the waitlist to be first to book a personalised resume rewrite.',
+      'Book a 30-minute 1:1 with an experienced mentor: CV review, AI coaching, frontend or backend guidance, in a private browser video room. Mentors are paid based on experience.',
     keywords: ['1 on 1 tech mentorship', 'professional CV writer India', 'career coach for developers', 'resume review service', 'career mentorship platform'],
     crumb: 'Experts & mentors',
   },
   'mock-interviews': {
     path: '/mock-interviews',
-    title: 'Live Mock Interviews in Your Browser (Coming Soon) | huddlex',
+    title: 'Live Mock Interviews in Your Browser | huddlex',
     description:
-      'Practise technical and behavioural interviews in browser video rooms, no downloads. Mock interviews are coming soon: join the waitlist and meet recruiters on video today.',
+      'Practise technical and behavioural interviews with an experienced mentor in a browser video room, no downloads. Book a 30-minute 1:1 and get feedback before the real interview.',
     keywords: ['online mock interview platform', 'live coding interview practice', 'frontend mock interview', 'system design mock interview', 'WebRTC video interview'],
     crumb: 'Mock interviews',
   },

@@ -12,17 +12,22 @@ import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Star
 
 const MENTOR_PAGE = 12;
 
-export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile }: {
+export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile, query: topQuery, onQueryChange }: {
   sessions: MentorSession[] | null;
   reloadSessions: () => void;
   onRate: (s: MentorSession) => void;
   openProfile: () => void;
+  /** The top search bar's text on this page (kept in step with the box below). */
+  query?: string;
+  onQueryChange?: (q: string) => void;
 }) {
   const { api, user } = useAuth();
   const { profile } = useProfile();
   const { joinRoom } = useCalling();
   const [category, setCategory] = useState<MentorCategory | ''>('');
-  const [q, setQ] = useState('');
+  const [q, setQRaw] = useState(topQuery ?? '');
+  const setQ = (v: string) => { setQRaw(v); onQueryChange?.(v); };
+  useEffect(() => { if (topQuery !== undefined) setQRaw(topQuery); }, [topQuery]);
   const [query, setQuery] = useState('');
   const [mentors, setMentors] = useState<MentorCard[] | null>(null);
   const [allCount, setAllCount] = useState<number | null>(null);

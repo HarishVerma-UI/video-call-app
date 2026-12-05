@@ -4,12 +4,12 @@ import { BrandMark } from '../Brand';
 // plus Users / Connections / Posts / Comments / Jobs / Applications / Logs,
 // every management table with checkbox selection and CRUD / bulk actions.
 import { STATUS_OPTIONS, statusLabel, statusPill } from '../../applicationStatus';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ROLE_LABEL, normalizeRole, jobCategoryLabel, JOB_CATEGORIES,
   type AdminApplication, type AdminComment, type AdminConnection, type AdminPost,
   type AdminStats, type AdminUser, type ApiClient, type MentorSessionStatus, type AuditEvent, type AuditCategory, type CvPromptSettings,
-  type Job, type JobCategory, type JobExperience, type JobInput, type JobType, type UserRole,
+  type Job, type JobCategory, type JobExperience, type JobInput, type JobType, type Lead, type LeadStatus, type UserRole,
 } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
 import '../../admin.css';
@@ -155,6 +155,7 @@ const ICON = {
   edit: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
   mentor: 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
+  lead: 'M4 4h16v12H5.2L4 17.2V4zM8 9h8M8 12h5',
 };
 
 function roleCls(role?: UserRole | string): string {
@@ -605,6 +606,86 @@ function ApplicationsPage() {
   );
 }
 
+/* ================= LEADS (Request Talent enquiries) ================= */
+const LEAD_STATUS: [LeadStatus, string, string][] = [
+  ['new', 'New', 'warn'], ['contacted', 'Contacted', 'recruiter'], ['qualified', 'Qualified', 'admin'], ['won', 'Won', 'good'], ['lost', 'Lost', 'muted'],
+];
+const leadPill = (s: LeadStatus) => LEAD_STATUS.find((x) => x[0] === s)?.[2] ?? 'muted';
+
+function LeadsPage() {
+  const { api } = useAuth();
+  const { search, setSearch, debounced, filters, setFilter, page, setPage } = useListControls({ status: '' });
+  const { data, loading, reload } = usePage(() => api.adminEnquiries({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
+  const leads = data?.leads ?? [];
+  const services = data?.services ?? {};
+  const [open, setOpen] = useState<string | null>(null);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const save = async (l: Lead, patch: { status?: LeadStatus; note?: string }) => {
+    setBusy(l.id);
+    try { await api.updateEnquiry(l.id, patch); reload(); } finally { setBusy(null); }
+  };
+  const exportAll = () => {
+    const rows: (string | number)[][] = [['Received', 'Name', 'Company', 'Email', 'Phone', 'Service', 'Roles', 'Message', 'Status', 'Note']];
+    for (const l of leads) rows.push([l.at, l.name, l.company, l.email, l.phone, services[l.service] ?? l.service, l.roles, l.message, l.status, l.note]);
+    downloadCsv('huddle-talent-requests.csv', rows);
+  };
+  return (
+    <>
+      <div className="aa-toolbar">
+        <SearchBox value={search} onChange={setSearch} placeholder="Search by name, company, email or message…" />
+        <FilterSelect value={filters.status} onChange={(v) => setFilter('status', v)} label="Filter by status"
+          options={[['', `All (${Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0)})`], ...LEAD_STATUS.map(([v, l]) => [v, `${l} (${data?.counts?.[v] ?? 0})`] as [string, string])]} />
+        <span className="aa-spacer" />
+        <button className="aa-btn aa-btn--sm" onClick={exportAll} disabled={!leads.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
+      </div>
+      <div className="aa-card">
+        <div className="aa-table-wrap">
+          <table data-testid="admin-leads">
+            <thead><tr><th>Company</th><th>Contact</th><th>Service</th><th>Status</th><th>Received</th><th /></tr></thead>
+            <tbody>
+              {loading && !data && <tr><td colSpan={6} className="aa-empty">Loading…</td></tr>}
+              {!loading && leads.length === 0 && <tr><td colSpan={6} className="aa-empty">No talent requests yet. They arrive from the Request Talent form on the home page.</td></tr>}
+              {leads.map((l) => (
+                <Fragment key={l.id}>
+                  <tr>
+                    <td><strong>{l.company}</strong>{l.roles && <div style={{ color: 'var(--aa-muted)', fontSize: 12 }}>{l.roles}</div>}</td>
+                    <td>{l.name}<div style={{ fontSize: 12 }}><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone && <> · <a href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a></>}</div></td>
+                    <td style={{ color: 'var(--aa-text-2)' }}>{services[l.service] ?? l.service}</td>
+                    <td>
+                      <select className={`aa-pill aa-pill--${leadPill(l.status)}`} value={l.status} disabled={busy === l.id} aria-label={`Status for ${l.company}`}
+                        onChange={(e) => void save(l, { status: e.target.value as LeadStatus })} data-testid="lead-status">
+                        {LEAD_STATUS.map(([v, lab]) => <option key={v} value={v}>{lab}</option>)}
+                      </select>
+                    </td>
+                    <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(l.at)}</td>
+                    <td><button className="aa-btn aa-btn--sm" onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}>{open === l.id ? 'Hide' : 'Details'}</button></td>
+                  </tr>
+                  {open === l.id && (
+                    <tr>
+                      <td colSpan={6} style={{ background: 'var(--aa-bg-2, transparent)' }}>
+                        <p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 10px' }}>{l.message}</p>
+                        <label style={{ display: 'grid', gap: 6, fontSize: 12 }}>
+                          Internal note
+                          <textarea rows={2} value={notes[l.id] ?? l.note} onChange={(e) => setNotes((n) => ({ ...n, [l.id]: e.target.value }))} style={{ width: '100%' }} />
+                        </label>
+                        <div className="aa-form__actions" style={{ marginTop: 8 }}>
+                          <button className="aa-btn aa-btn--primary aa-btn--sm" disabled={busy === l.id || (notes[l.id] ?? l.note) === l.note} onClick={() => void save(l, { note: notes[l.id] ?? '' })}>Save note</button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? leads.length} onPage={setPage} />
+      </div>
+    </>
+  );
+}
+
 /* ================= MENTOR SESSIONS ================= */
 const MS_STATUS: [MentorSessionStatus, string, string][] = [
   ['pending', 'Awaiting mentor', 'warn'], ['confirmed', 'Confirmed', 'recruiter'], ['completed', 'Done', 'good'],
@@ -934,7 +1015,7 @@ function AiPromptPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'mentor-sessions' | 'ai-prompt' | 'logs';
+type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'mentor-sessions' | 'ai-prompt' | 'logs';
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'users', label: 'Users', icon: ICON.users, group: 'People & social' },
@@ -945,6 +1026,7 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
   { id: 'jobs', label: 'Jobs', icon: ICON.jobs, group: 'Jobs & hiring' },
   { id: 'create-job', label: 'Post a Job', icon: ICON.plus, group: 'Jobs & hiring' },
   { id: 'applications', label: 'Applications', icon: ICON.apps, group: 'Jobs & hiring' },
+  { id: 'leads', label: 'Talent Requests', icon: ICON.lead, group: 'Jobs & hiring' },
   { id: 'mentor-sessions', label: 'Mentor Sessions', icon: ICON.mentor, group: 'Mentoring' },
   { id: 'ai-prompt', label: 'AI CV Prompt', icon: ICON.spark, group: 'System' },
   { id: 'logs', label: 'Activity Logs', icon: ICON.logs, group: 'System' },
@@ -959,6 +1041,7 @@ const TITLES: Record<Section, [string, string]> = {
   jobs: ['Jobs', 'Every job on the board'],
   'create-job': ['Post a Job', 'Create a job or import several from JSON'],
   applications: ['Applications', 'Candidate applications across roles'],
+  leads: ['Talent Requests', 'Request Talent enquiries from companies: your lead list'],
   'mentor-sessions': ['Mentor Sessions', 'Every 1:1 booking, its status and both ratings'],
   'ai-prompt': ['AI CV Prompt', 'Control how the AI CV Builder talks to members'],
   logs: ['Activity Logs', 'Full audit trail of platform events'],
@@ -998,6 +1081,7 @@ export function AdminApp({ exit }: { exit: () => void }) {
       case 'jobs': return <JobsPage />;
       case 'create-job': return <CreateJobPage goJobs={() => go('jobs')} />;
       case 'applications': return <ApplicationsPage />;
+      case 'leads': return <LeadsPage />;
       case 'mentor-sessions': return <MentorSessionsPage />;
       case 'ai-prompt': return <AiPromptPage />;
       case 'logs': return <LogsPage />;

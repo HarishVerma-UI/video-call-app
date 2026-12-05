@@ -79,20 +79,71 @@ async function studioNav(page, label) {
   if (vp) await page.mouse.move(Math.round(vp.width * 0.6), Math.round(vp.height * 0.6));
 }
 
-/** Load an example CV into masterCV (from the Templates page's "Examples by industry" menu), then open `then`. */
-const DEMO_LABEL = { tech: /Tech/, healthcare: /Healthcare/, civil: /Civil/, callcenter: /Call Center/, hr: /^HR/, finance: /Finance/ };
-async function loadDemo(page, id, then = '/career') {
-  await openStudio(page, '/career/cv');
-  await page.getByTestId('demo-menu').click();
-  await page.getByRole('menuitem', { name: DEMO_LABEL[id] }).click();
-  await expect(page.locator('.aa-msg--ok')).toContainText('Example loaded');
-  if (then) await openStudio(page, then);
+/** Plain-text example CVs by industry (uploaded through the file picker like a member would). */
+const EXAMPLE_CVS = {
+  tech: [
+    'Harish Kumar Verma', 'Senior UI / Front-End Developer, Angular & AI Technical Lead',
+    'harish.verma@example.com | +91 90000 00001 | Bengaluru, Karnataka, India', '',
+    'SUMMARY', 'Results-driven UI / Front-End Architect with 10+ years designing scalable web applications, Micro Frontend architectures (Module Federation, Nx Monorepo), and LLM / Agentic AI workflows.', '',
+    'SKILLS', 'Angular, TypeScript, JavaScript, RxJS, NgRx, Node.js, Module Federation, Micro Frontends, Nx Monorepo, AWS, Docker, Tailwind CSS', '',
+    'EXPERIENCE',
+    'Senior UI / Front-End Lead - Eurofins (2025 - Present)', '- Architected enterprise web apps with Micro Frontends and Module Federation across 4 product squads.', '- Mentored 8+ front-end engineers.',
+    'UI Developer & Component Lead - DevOn Software (2021 - 2025)', '- Built shared Angular Material component libraries across 5 products, boosting feature velocity by 28%.',
+    'Full Stack / Front-End Developer - Snapcheck.com (2019 - 2021)', '- Built secure B2B payment portals with Angular, Node.js and MongoDB.', '',
+    'EDUCATION', 'Master of Computer Applications (MCA) - Swami Vivekanand Subharti University - 2021', '',
+  ],
+  healthcare: [
+    'Priya Nair', 'Clinical Operations & Hospital Quality Lead',
+    'priya.nair@example.com | +91 90000 00002 | Mumbai, Maharashtra, India', '',
+    'SUMMARY', 'Patient-first Clinical Operations & NABH Quality Specialist with 6+ years streamlining OPD/IPD workflows and EHR compliance.', '',
+    'SKILLS', 'Clinical Operations, NABH Accreditation, EHR, Patient Safety, ICU Triage, HIPAA Audits', '',
+    'EXPERIENCE',
+    'Senior Clinical Operations Manager - Apollo Multispecialty Care (2022 - Present)', '- Reduced emergency triage and OPD wait times by 34% across 450+ daily patient visits.',
+    'Resident Medical Officer - Fortis Healthcare (2020 - 2022)', '- Coordinated care plans for 40+ inpatient beds.', '',
+    'EDUCATION', 'MBBS + Master in Hospital Administration - TISS Mumbai - 2020', '',
+  ],
+  finance: [
+    'Rohan Malhotra', 'Finance Controller & FP&A Manager',
+    'rohan.ca@example.com | +91 90000 00006 | Mumbai, India', '',
+    'SUMMARY', 'Chartered Accountant and FP&A Manager with 6+ years owning P&L budgets, IFRS reporting and statutory audits.', '',
+    'SKILLS', 'Financial Modeling, FP&A, Budgeting, IFRS, Ind-AS, SAP, NetSuite, Excel, Audit', '',
+    'EXPERIENCE',
+    'Finance Controller - PayBridge FinTech (2022 - Present)', '- Owned a 140 Cr annual P&L forecast, expanding gross margins by 640 bps.',
+    'Senior Audit Associate - Deloitte (2019 - 2022)', '- Executed statutory audits for 15+ enterprise clients.', '',
+    'EDUCATION', 'Chartered Accountant (CA) - ICAI - 2019', '',
+  ],
+  callcenter: [
+    'Sneha Kulkarni', 'Customer Experience & BPO Team Leader',
+    'sneha.kulkarni@example.com | +91 90000 00004 | Hyderabad, Telangana, India', '',
+    'SUMMARY', 'Customer Support and BPO Operations Lead with 5+ years managing 35+ voice, chat and email specialists, lifting CSAT to 96%.', '',
+    'SKILLS', 'Zendesk, Salesforce Service Cloud, CSAT, NPS, Escalation Handling, Quality Calibration, Team Leadership', '',
+    'EXPERIENCE',
+    'Customer Support Team Lead - GlobalServe CX Solutions (2022 - Present)', '- Led a 32-agent support pod, lifting CSAT from 84% to 96% in 2 quarters.',
+    'Senior Customer Experience Associate - Concentrix (2020 - 2022)', '- Resolved 65+ daily Tier-2 billing escalations with 98% QA accuracy.', '',
+    'EDUCATION', 'B.Com - Osmania University - 2020', '',
+  ],
+};
+const exampleCv = (id) => Buffer.from(EXAMPLE_CVS[id].join('\n'), 'utf8');
+
+/** Upload an example CV on Job match (saved to the profile and the main CV, like any upload), then open `then`. */
+async function uploadExampleCv(page, id, then = '/career') {
+  await openStudio(page, '/career');
+  await page.getByTestId('cv-file-input').setInputFiles({ name: `${id}-cv.txt`, mimeType: 'text/plain', buffer: exampleCv(id) });
+  await expect(page.getByTestId('cv-scan')).toHaveClass(/is-done/, { timeout: 20_000 });
+  if (then && then !== '/career') await openStudio(page, then);
 }
 
-/** The CV as the Templates page shows it (the same masterCV every studio page uses), then back to `back`. */
+/** Open the master CV in New CV (the same masterCV every studio page uses). */
+async function openMasterCv(page) {
+  await openStudio(page, '/career/builder?from=master');
+  await expect(page).toHaveURL(/\/career\/builder\/\w+$/);
+  await expect(page.getByTestId('rb-preview')).toBeVisible({ timeout: 15_000 });
+}
+
+/** The CV as New CV renders it, then back to `back`. */
 async function cvPreviewText(page, back = 'Job match') {
-  await studioNav(page, 'Templates');
-  const text = await page.locator('.tg__card.is-center').innerText();
+  await openMasterCv(page);
+  const text = await page.getByTestId('rb-preview').innerText();
   if (back) await studioNav(page, back);
   return text;
 }
@@ -120,4 +171,4 @@ function textCv({ name = 'Rahul Verma', phone = '+91 98111 22334' } = {}) {
   ].join('\n'), 'utf8');
 }
 
-module.exports = { freshMember, freshPhone, signInWithCode, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, loadDemo, cvPreviewText };
+module.exports = { openMasterCv, freshMember, freshPhone, signInWithCode, signUpAndSignIn, signInAsAdmin, openStudio, studioNav, statusAts, savedProfile, textCv, uploadExampleCv, exampleCv, cvPreviewText };

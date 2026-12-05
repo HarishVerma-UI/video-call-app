@@ -196,7 +196,7 @@ function SignedInApp() {
   ) : route.view === 'recruiter' && isRecruiter(user.role) ? (
     <RecruiterApp exit={() => go({ view: 'feed' })} />
   ) : route.view === 'career' ? (
-    <CareerApp exit={() => go({ view: 'feed' })} openProfile={() => go({ view: 'profile' })} />
+    <CareerApp exit={() => go({ view: 'feed' })} openProfile={() => go({ view: 'profile' })} openMentors={() => go({ view: 'mentors' })} />
   ) : (
     <Shell user={user} media={media} route={route} go={go} notice={notice} onJoin={join} />
   );
