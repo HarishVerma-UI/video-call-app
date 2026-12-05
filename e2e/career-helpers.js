@@ -23,10 +23,19 @@ function freshPhone() {
 async function signInWithCode(page, email, { goto = true } = {}) {
   if (goto) await page.goto('/login');
   await page.getByLabel('Email').fill(email);
+  // Wait for the server's answers instead of racing the screen: on a slow CI runner the
+  // code step can still be settling when the digits arrive.
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/auth/email-code') && r.request().method() === 'POST');
   await page.getByTestId('code-send').click();
-  const code = (await page.getByTestId('code-dev').locator('strong').textContent()).trim();
-  await page.getByTestId('code-digit-0').click();
-  await page.keyboard.type(code); // 6 digits → verifies automatically
+  const sendRes = await sent;
+  if (!sendRes.ok()) throw new Error(`Sending the sign-in code failed (${sendRes.status()}): ${await sendRes.text()}`);
+  const { devCode } = await sendRes.json();
+  const code = devCode ?? (await page.getByTestId('code-dev').locator('strong').textContent()).trim();
+  const verified = page.waitForResponse((r) => r.url().endsWith('/api/auth/email-code/verify') && r.request().method() === 'POST');
+  await expect(page.getByTestId('code-digit-0')).toBeEnabled();
+  await page.getByTestId('code-digit-0').fill(code); // all 6 digits at once → verifies automatically
+  const v = await verified;
+  if (!v.ok()) throw new Error(`Code sign-in failed (${v.status()}): ${await v.text()}`);
 }
 
 /**

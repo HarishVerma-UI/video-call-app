@@ -57,6 +57,9 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
   const [track, setTrack] = useState<'returning' | 'new' | null>(null);
   const [email, setEmail] = useState(initialEmail);
   const [digits, setDigits] = useState<string[]>(() => Array(6).fill(''));
+  // Latest digits, also between two key presses that arrive before a re-render.
+  const digitsRef = useRef(digits);
+  digitsRef.current = digits;
   const [shake, setShake] = useState(0);
   const [devCode, setDevCode] = useState('');
   const [ticket, setTicket] = useState('');
@@ -94,7 +97,12 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
     const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [resendIn]);
-  useEffect(() => { if (step === 'code') setTimeout(() => boxes.current[0]?.focus(), 40); }, [step]);
+  // Focus the first box when the code step opens, unless the person is already typing in one.
+  useEffect(() => {
+    if (step !== 'code') return;
+    const t = setTimeout(() => { if (!boxes.current.includes(document.activeElement as HTMLInputElement)) boxes.current[0]?.focus(); }, 40);
+    return () => clearTimeout(t);
+  }, [step]);
 
   const fail = (err: unknown) => {
     if (err instanceof ApiError) {
@@ -155,8 +163,10 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
   const setDigit = (i: number, raw: string) => {
     const v = raw.replace(/\D/g, '');
     if (v.length > 1) { fill(v); return; } // typed or autofilled several digits at once
-    const next = [...digits];
+    // Read the latest digits from the ref: fast typing can deliver two keys before React re-renders.
+    const next = [...digitsRef.current];
     next[i] = v;
+    digitsRef.current = next;
     setDigits(next);
     if (v && i < 5) boxes.current[i + 1]?.focus();
     if (v && next.every(Boolean)) void verify(next.join(''));
@@ -165,6 +175,7 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
     const v = text.replace(/\D/g, '').slice(0, 6).split('');
     if (!v.length) return;
     const next = Array(6).fill('').map((_, i) => v[i] ?? '');
+    digitsRef.current = next;
     setDigits(next);
     boxes.current[Math.min(v.length, 5)]?.focus();
     if (v.length === 6) void verify(next.join(''));
