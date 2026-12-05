@@ -43,7 +43,7 @@ export function createMailer({ log, env = process.env } = {}) {
      * Returns { delivered: boolean }. Never throws.
      * `attachments`: [{ filename, content (string), contentType }], e.g. a calendar invite (.ics).
      */
-    async send({ to, subject, text, html, attachments: files = [] }) {
+    async send({ to, subject, text, html, replyTo, attachments: files = [] }) {
       if (!configured) return { delivered: false };
       try {
         if (smtp) {
@@ -53,7 +53,7 @@ export function createMailer({ log, env = process.env } = {}) {
               : []),
             ...files.map((f) => ({ filename: f.filename, content: f.content, contentType: f.contentType })),
           ];
-          await smtp.sendMail({ from, to, subject, text, html, attachments: attachments.length ? attachments : undefined });
+          await smtp.sendMail({ from, to, subject, text, html, ...(replyTo ? { replyTo } : {}), attachments: attachments.length ? attachments : undefined });
           return { delivered: true };
         }
         // HTTP mail APIs get the logo from the site instead of an embedded image.
@@ -61,7 +61,7 @@ export function createMailer({ log, env = process.env } = {}) {
         const res = await fetch(apiUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({ from, to, subject, text, html: apiHtml, ...(files.length ? { attachments: files.map((f) => ({ filename: f.filename, content: Buffer.from(f.content).toString('base64'), content_type: f.contentType })) } : {}) }),
+          body: JSON.stringify({ from, to, subject, text, html: apiHtml, ...(replyTo ? { reply_to: replyTo } : {}), ...(files.length ? { attachments: files.map((f) => ({ filename: f.filename, content: Buffer.from(f.content).toString('base64'), content_type: f.contentType })) } : {}) }),
         });
         if (!res.ok) { log?.(`mail   send failed (${res.status})`); return { delivered: false }; }
         return { delivered: true };

@@ -14,6 +14,7 @@ import { hashPassword } from './password.js';
 import { isSuperAdmin, isValidRole, normalizeRole } from './roles.js';
 import { APPLICATION_STATUSES, JOB_CATS, emptyStatusCounts, jobPatchFrom } from '../jobsValidate.js';
 import { recordAudit, actorOf } from '../audit.js';
+import { applicationCvUrl } from '../recruiter.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const cleanName = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
@@ -544,10 +545,12 @@ export function createAdmin(opts) {
     const jobIds = [...new Set(items.map((a) => a.jobId))];
     const jobsById = {};
     await Promise.all(jobIds.map(async (id) => { jobsById[id] = await store.byId(id); }));
-    const applications = items.map((a) => {
+    const profs = opts.social?.profiles ? await opts.social.profiles.getMany([...new Set(items.map((a) => a.userId))]) : [];
+    const profById = new Map(profs.map((p) => [p.userId, p]));
+    const applications = await Promise.all(items.map(async (a) => {
       const j = jobsById[a.jobId];
-      return { ...publicApplication(a), jobTitle: j?.title ?? '-', company: j?.company ?? '', jobCategory: j?.category ?? '' };
-    });
+      return { ...publicApplication(a), jobTitle: j?.title ?? '-', company: j?.company ?? '', jobCategory: j?.category ?? '', cvUrl: await applicationCvUrl(a, profById.get(a.userId), opts.media) };
+    }));
     sendJson(res, 200, { applications, total, page, limit });
   }
 

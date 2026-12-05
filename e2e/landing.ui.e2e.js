@@ -8,14 +8,14 @@ const { signInWithCode } = require('./career-helpers');
 test.use({ launchOptions: { slowMo: 0 } });
 
 const PAGES = [
-  { path: '/', title: /Free AI CV Builder, ATS Resume Checker/, h1: 'Good things happen when people connect.' },
+  { path: '/', title: /The Professional Growth (&|&amp;) Hiring Ecosystem/, h1: 'Three people. One connected ecosystem. Better hiring.' },
   { path: '/for-job-seekers', title: /ATS CV Checker for Job Seekers/, h1: /Upload once\. Build a stronger CV/ },
   { path: '/for-recruiters', title: /Post Jobs Free/, h1: /Complete, ATS-scored candidates/ },
   { path: '/public-cv-link', title: /Online CV Link/, h1: 'One link for your CV. Share it anywhere.' },
   { path: '/cv-builder', title: /Free AI Resume (&|&amp;) CV Builder/, h1: 'Free AI resume & CV builder with ATS-ready templates' },
   { path: '/ats-checker', title: /Free ATS Resume Checker/, h1: 'Free ATS resume checker: score your CV against any job' },
-  { path: '/experts', title: /Career Mentors \(Coming Soon\)/, h1: 'Expert CV reviews and 1:1 career mentors, coming soon' },
-  { path: '/mock-interviews', title: /Mock Interviews in Your Browser \(Coming Soon\)/, h1: 'Live mock interviews in your browser, coming soon' },
+  { path: '/experts', title: /1:1 CV Review (&|&amp;) Career Mentors \| huddlex/, h1: 'Expert CV reviews and 1:1 career mentors' },
+  { path: '/mock-interviews', title: /Live Mock Interviews in Your Browser \| huddlex/, h1: 'Live mock interviews in your browser' },
   { path: '/jobs', title: /Tech Jobs (&|&amp;) Direct Recruiter Video Connect/, h1: 'Jobs where you can talk to the hiring team' },
   { path: '/community', title: /Career Community, CV Tips/, h1: 'A career community where people actually talk' },
 ];
@@ -101,7 +101,7 @@ test.describe('Public website: SEO (no JavaScript)', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/jobs/${job.id}$`));
   });
 
-  test('every page title names huddlex, and coming-soon pages say so', async ({ request }) => {
+  test('every page title names huddlex; mentor pages are live and link to booking', async ({ request }) => {
     for (const p of PAGES) {
       const html = await (await request.get(p.path)).text();
       expect(html).toMatch(/<title>[^<]*huddlex[^<]*<\/title>/);
@@ -109,8 +109,8 @@ test.describe('Public website: SEO (no JavaScript)', () => {
     }
     for (const path of ['/experts', '/mock-interviews']) {
       const html = await (await request.get(path)).text();
-      expect(html).toContain('coming soon');
-      expect(html).toContain('href="/career/expert"'); // the waitlist
+      expect(html.toLowerCase()).not.toContain('coming soon');
+      expect(html).toContain('href="/mentors"'); // book a mentor
     }
   });
 
@@ -135,9 +135,11 @@ test.describe('Public website: in the browser', () => {
     // visitor
     await page.goto('/jobs');
     await expect(page.locator('.hl h1')).toHaveText('Jobs where you can talk to the hiring team');
-    const list = page.getByTestId('public-jobs');
-    await list.getByRole('searchbox').fill(title);
-    await expect(list.getByRole('link', { name: new RegExp(title) })).toHaveAttribute('href', `/jobs/${job.id}`);
+    const list = page.getByTestId('live-jobs');
+    await list.getByTestId('jobs-search').fill(title);
+    await list.getByRole('button', { name: title }).click();
+    await expect(page.getByTestId('job-drawer').getByRole('link', { name: 'Open full job page' })).toHaveAttribute('href', `/jobs/${job.id}`);
+    await page.getByTestId('drawer-close').click();
     // signed-in member at /jobs → the app's Jobs page, not the public page
     const { signUpAndSignIn } = require('./career-helpers');
     await signUpAndSignIn(page, request, 'Jobs Member');
@@ -153,14 +155,15 @@ test.describe('Public website: in the browser', () => {
     await page.goto('/');
     await expect(page.locator('.hl h1')).toHaveText(PAGES[0].h1);
     await expect(page).toHaveTitle(PAGES[0].title);
-    // Step 2: header links
-    const nav = page.getByRole('navigation', { name: 'Primary Navigation' });
-    await nav.getByRole('link', { name: 'For Talent Partners' }).click();
+    // Step 2: page links (footer)
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+    const footer = page.locator('footer');
+    await footer.getByRole('link', { name: 'Talent Partner Console' }).click();
     await expect(page).toHaveURL(/\/for-recruiters$/);
     await expect(page).toHaveTitle(PAGES[2].title);
     await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', /\/for-recruiters$/);
     await expect(page.locator('.hl h1')).toHaveText(PAGES[2].h1);
-    await nav.getByRole('link', { name: 'Public CV link' }).click();
+    await footer.getByRole('link', { name: 'Public CV link' }).click();
     await expect(page).toHaveURL(/\/public-cv-link$/);
     // Step 3: browser Back / Forward
     await page.goBack();
@@ -180,7 +183,7 @@ test.describe('Public website: in the browser', () => {
 
   test('Sign in goes to /login, the logo and "Back to home" return to the website', async ({ page }) => {
     await page.goto('/');
-    await page.locator('header').getByRole('link', { name: /Sign in/ }).click();
+    await page.locator('header').getByRole('link', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByTestId('tab-login')).toHaveAttribute('aria-selected', 'true');
     await expect(page).toHaveTitle('Sign in | Huddle');
@@ -197,7 +200,7 @@ test.describe('Public website: in the browser', () => {
 
   test('Get started and Start hiring buttons open registration (recruiter preselected for hiring)', async ({ page }) => {
     await page.goto('/');
-    await page.locator('header').getByRole('link', { name: 'Get started' }).click();
+    await page.getByRole('link', { name: 'Build my CV free' }).first().click();
     await expect(page).toHaveURL(/\/register$/);
     await expect(page.getByTestId('email-code')).toBeVisible(); // email code first
     await expect(page.getByRole('list', { name: '4-step onboarding' })).toBeVisible();
@@ -256,7 +259,10 @@ test.describe('Public website: in the browser', () => {
     await page.goto('/');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Open navigation menu' }).click();
-    await page.getByRole('link', { name: 'For Job Seekers' }).last().click();
+    await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'FAQ' }).click();
+    await expect(page).toHaveURL(/\/#faq$/);
+    await expect(page.locator('#faq')).toBeInViewport();
+    await page.locator('footer').getByRole('link', { name: 'AI CV Builder & ATS' }).click();
     await expect(page).toHaveURL(/\/for-job-seekers$/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });

@@ -28,7 +28,8 @@ const SWATCHES = ['#1f2937', '#4f46e5', '#0ea5e9', '#0f766e', '#16a34a', '#ca8a0
 interface Sel { sectionId?: string; itemId?: string; line?: number; n: number }
 
 export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?: string }) {
-  const { updateDoc, nav, savedAt, saveError, sync, syncMsg } = useBuilder();
+  const { updateDoc, nav, savedAt, saveError, sync, syncMsg, saveDoc, mainId } = useBuilder();
+  const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initialTab) ? initialTab as Tab : 'content');
   const [sel, setSel] = useState<Sel>({ n: 0 });
   const [open, setOpen] = useState<Set<string>>(() => new Set(doc.sections.slice(0, 2).map((s) => s.id)));
@@ -188,7 +189,18 @@ export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?:
           <button className="aa-iconbtn" onClick={hist.undo} disabled={!hist.canUndo} title={`Undo (${MOD} Z)`} aria-label="Undo" data-testid="rb-undo"><Ic d={I.undo} /></button>
           <button className="aa-iconbtn" onClick={hist.redo} disabled={!hist.canRedo} title={`Redo (${MOD} ⇧ Z)`} aria-label="Redo" data-testid="rb-redo"><Ic d={I.redo} /></button>
           <button className="aa-btn aa-btn--sm" onClick={() => setCmd(true)} title={`Command bar (${MOD} K)`} data-testid="rb-cmd"><Ic d={I.search} size={14} /> Commands <kbd>{MOD} K</kbd></button>
-          <button className="aa-btn aa-btn--sm aa-btn--primary" onClick={() => void exportAs('pdf')} disabled={!!busy} data-testid="rb-pdf">{busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button>
+          <button className="aa-btn aa-btn--sm" onClick={() => void exportAs('pdf')} disabled={!!busy} data-testid="rb-pdf">{busy === 'pdf' ? 'Preparing…' : 'Download PDF'}</button>
+          <button className="aa-btn aa-btn--sm aa-btn--primary" disabled={saving} data-testid="rb-save"
+            title={mainId === doc.id ? 'Save, and update your profile, Job match and Jobs' : 'Save to your account'}
+            onClick={async () => {
+              setSaving(true);
+              updateDoc(doc.id, (d) => ({ ...(d as ResumeDoc), versions: pushVersion((d as ResumeDoc).versions, resumeBody(d as ResumeDoc), `Saved ${new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`, false) }));
+              const r = await saveDoc(doc.id);
+              setSaving(false);
+              say(!r.ok ? 'Couldn’t save to your account. Your changes are kept on this device; press Save to try again.' : r.everywhere ? 'Saved everywhere ✓' : 'Saved ✓');
+            }}>
+            <Ic d={I.check} size={14} /> {saving ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </div>
       <div className="rb-mobile-toggle rb-seg" role="group" aria-label="Show">

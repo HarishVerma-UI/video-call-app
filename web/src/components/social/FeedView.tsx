@@ -325,12 +325,11 @@ function FeedSidebar({ suggestions, ads, api, nav, onConn }: { suggestions: Prof
 
       <div className="sidebar-card feed-expert-card" data-testid="feed-expert-card">
         <div className="feed-expert-card__top">
-          <span>1:1 CV review</span>
-          <span className="feed-expert-card__soon">Coming soon</span>
+          <span>1:1 with a mentor</span>
         </div>
         <h3>Get your CV reviewed by a domain expert</h3>
-        <p>We’re lining up reviewers. Join the waitlist and we’ll tell you first.</p>
-        <button type="button" className="feed-expert-card__button" onClick={nav.openExpert}>Join the waitlist</button>
+        <p>Book a 30-minute CV review or mock interview with an experienced mentor.</p>
+        <button type="button" className="feed-expert-card__button" onClick={nav.openExpert}>Find a mentor</button>
       </div>
 
       <div className="sidebar-card feed-team-card">

@@ -23,6 +23,9 @@ import { PersonView } from './social/PersonView';
 import { MentorsView } from './mentors/MentorsView';
 import { useProfile } from '../profile/ProfileContext';
 
+const SEARCH_PAGES = ['feed', 'jobs', 'network', 'mentors', 'messages'] as const;
+type SearchPage = typeof SEARCH_PAGES[number];
+
 export type Route =
   | { view: 'feed' }
   | { view: 'network' }
@@ -133,7 +136,8 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
   const { api, photoUrl, logout } = useAuth();
   const { profile } = useProfile();
   const { t } = useTranslation();
-  const [search, setSearch] = useState('');
+  // The top search bar searches the page you are on; each page keeps its own text.
+  const [searches, setSearches] = useState<Partial<Record<SearchPage, string>>>({});
   const [pendingReqs, setPendingReqs] = useState(0);
   const [composeRoleSignal, setComposeRoleSignal] = useState(0);
   const [savedPostIds, setSavedPostIds] = useState<Set<string>>(() => new Set());
@@ -178,12 +182,14 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
     if (route.view === 'network') loadRequests();
   }, [route.view, loadRequests]);
 
-  // One global search for posts + people. Typing jumps to the Home feed, which
-  // shows the results.
-  const onSearch = (v: string) => {
-    setSearch(v);
-    if (v && route.view !== 'feed') go({ view: 'feed' });
-  };
+  const searchPage: SearchPage | null =
+    route.view === 'mentors' ? (route.studio ? null : 'mentors')
+    : (SEARCH_PAGES as readonly string[]).includes(route.view) ? route.view as SearchPage : null;
+  const search = searchPage ? searches[searchPage] ?? '' : '';
+  const setSearchFor = useCallback((page: SearchPage) => (v: string) => setSearches((cur) => (cur[page] === v ? cur : { ...cur, [page]: v })), []);
+  const onSearch = (v: string) => { if (searchPage) setSearchFor(searchPage)(v); };
+  const searchHint = searchPage === 'jobs' ? t('top.searchJobs') : searchPage === 'network' ? t('top.searchNetwork')
+    : searchPage === 'mentors' ? t('top.searchMentors') : searchPage === 'messages' ? t('top.searchMessages') : t('top.searchPlaceholder');
 
   const open = (view: Route['view']) => {
     if (view === 'meet') go({ view: 'meet', room: '' });
@@ -223,22 +229,22 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
           <HuddleLogo />
           {route.view === 'feed' && <span className="titlebar__home-tag">Home</span>}
         </a>
-        <form className="titlebar__search" onSubmit={(e) => e.preventDefault()} role="search">
+        {searchPage ? <form className="titlebar__search" onSubmit={(e) => e.preventDefault()} role="search" data-page={searchPage}>
           <SearchIcon width={16} height={16} />
           <input
             value={search}
             onChange={(e) => onSearch(e.target.value)}
-            placeholder={t('top.searchPlaceholder')}
-            aria-label={t('top.searchPlaceholder')}
+            placeholder={searchHint}
+            aria-label={searchHint}
             spellCheck={false}
             data-testid="global-search"
           />
           {search && (
-            <button type="button" className="titlebar__search-clear" onClick={() => setSearch('')} aria-label={t('top.clearSearch')}>
+            <button type="button" className="titlebar__search-clear" onClick={() => onSearch('')} aria-label={t('top.clearSearch')}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
             </button>
           )}
-        </form>
+        </form> : <div className="titlebar__search-spacer" aria-hidden />}
         <div className="titlebar__end">
           {route.view === 'feed' && isStaff(user.role) && (
             // Posting roles is for recruiters; job seekers never see it.
@@ -341,7 +347,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
         )}
         {route.view === 'chat' && <ChatView user={user} room={route.room} openRoom={(room) => go({ view: 'chat', room })} onJoin={onJoin} />}
         {route.view === 'calls' && <CallsView onJoin={onJoin} openChat={(room) => go({ view: 'chat', room })} />}
-        {route.view === 'profile' && <ProfileView key={route.section ?? 'account'} initialTab={route.section} onPreviewPublicProfile={() => go({ view: 'person', id: user.id })} onOpenCareerStudio={() => go({ view: 'career' })} />}
+        {route.view === 'profile' && <ProfileView key={route.section ?? 'account'} initialTab={route.section} onPreviewPublicProfile={() => go({ view: 'person', id: user.id })} onOpenCareerStudio={() => go({ view: 'career' })} onEditCv={() => go({ view: 'career', section: 'builder', query: 'from=master' })} />}
         {route.view === 'admin' && isSuperAdmin(user.role) && <AdminView />}
         {route.view === 'recruiter' && isStaff(user.role) && !isSuperAdmin(user.role) && <RecruiterDashboard />}
         {route.view === 'logs' && <LogsView />}
@@ -351,6 +357,8 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
             openStudio={() => go({ view: 'mentors', studio: true })}
             openDirectory={(replace) => go({ view: 'mentors' }, replace)}
             openProfile={() => go({ view: 'profile', section: 'basics' })}
+            query={searches.mentors ?? ''}
+            onQueryChange={setSearchFor('mentors')}
           />
         )}
         {route.view === 'jobs' && (
@@ -358,14 +366,16 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
             jobId={route.job}
             onJobChange={(id) => go(id ? { view: 'jobs', job: id } : { view: 'jobs' })}
             openUser={(id) => go({ view: 'person', id })}
-            openCvExperts={() => go({ view: 'career', section: 'expert' })}
+            openCvExperts={() => go({ view: 'mentors' })}
             openTailor={(jobId) => go({ view: 'career', section: 'builder', query: `tailor=${encodeURIComponent(jobId)}` })}
             openProfile={() => go({ view: 'profile', section: 'basics' })}
+            query={searches.jobs ?? ''}
+            onQueryChange={setSearchFor('jobs')}
           />
         )}
-        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={() => go({ view: 'career' })} openExpert={() => go({ view: 'career', section: 'expert' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={search} onQueryChange={setSearch} />}
-        {route.view === 'network' && <NetworkView openUser={(id) => go({ view: 'person', id })} openMessages={(id) => go({ view: 'messages', user: id })} />}
-        {route.view === 'messages' && <MessagesView key={route.user} initialUser={route.user || undefined} />}
+        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={() => go({ view: 'career' })} openExpert={() => go({ view: 'mentors' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={searches.feed ?? ''} onQueryChange={setSearchFor('feed')} />}
+        {route.view === 'network' && <NetworkView openUser={(id) => go({ view: 'person', id })} openMessages={(id) => go({ view: 'messages', user: id })} query={searches.network ?? ''} onQueryChange={setSearchFor('network')} />}
+        {route.view === 'messages' && <MessagesView key={route.user} initialUser={route.user || undefined} query={searches.messages ?? ''} onQueryChange={setSearchFor('messages')} />}
         {route.view === 'person' && (
           <PersonView
             key={route.id}

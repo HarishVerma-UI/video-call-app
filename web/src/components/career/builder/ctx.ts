@@ -26,6 +26,8 @@ export interface BuilderCtx {
   /** Make a resume the main CV: it replaces the master CV and the profile now, and its
    *  later edits keep syncing there. Resolves false if the save failed. */
   makeMain: (id: string) => Promise<boolean>;
+  /** The Save button: save the workspace now and, for the main CV, the profile too. */
+  saveDoc: (id: string) => Promise<{ ok: boolean; everywhere: boolean }>;
 }
 export const Ctx = createContext<BuilderCtx | null>(null);
 export function useBuilder(): BuilderCtx {

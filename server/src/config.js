@@ -82,6 +82,8 @@ export const config = {
   adminEmail: (process.env.ADMIN_EMAIL ?? 'admin').trim().toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD,
   adminName: process.env.ADMIN_NAME ?? 'Administrator',
+  /** Who gets an email for each Request Talent enquiry (comma-separated). Falls back to ADMIN_EMAIL if that is an address. */
+  leadsEmails: (process.env.LEADS_EMAIL ?? '').split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean),
 
   // --- social login (OAuth) ---
   /** Public base URL used to build OAuth redirect URIs, e.g. https://harish007.duckdns.org.

@@ -222,6 +222,63 @@ export const tplFromCvPaper = (id: string | null): TplId | null => (id && PAPER_
 const TPL_TO_PAPER: Record<TplId, TemplateId> = { classic: 'executive-classic', minimal: 'minimalist-creative', compact: 'startup-compact', modern: 'modern-tech', slate: 'modern-geometric', banner: 'split-banner' };
 export const cvPaperFor = (t: TplId) => TPL_TO_PAPER[t];
 
+/* ---------- one CV everywhere: the main CV ---------- */
+/** The member's main CV (the resume tagged MASTER_TAG), if any. */
+export const mainResumeOf = (s: Store): ResumeDoc | null =>
+  s.docs.find((d): d is ResumeDoc => d.kind === 'resume' && !d.deletedAt && d.tags.includes(MASTER_TAG)) ?? null;
+
+/** Sections a CV (profile / upload) fills; every other section of the main CV is kept as it is. */
+const CV_KINDS: SectionKind[] = ['summary', 'profiles', 'experience', 'education', 'skills'];
+/** Same CV content? (compares only what a CV carries, never the design) */
+export const sameCvContent = (a: CvData, b: CvData) => {
+  const pick = (c: CvData) => JSON.stringify([c.name, c.title, c.email, c.phone, c.location, c.summary, c.skills, c.experience, c.education]);
+  return pick(a) === pick(b);
+};
+
+/**
+ * Put a CV's content into a resume WITHOUT changing its style: design, photo, website
+ * and any extra sections (projects, certificates…) stay; the CV's sections replace the
+ * matching ones in place (same order, titles, columns), missing ones are added.
+ */
+export function applyCvContent(d: ResumeDoc, cv: CvData): ResumeDoc {
+  const body = fromCvData(cv, d.design);
+  const incoming = new Map(body.sections.map((x) => [x.kind, x]));
+  const sections = d.sections.map((sec) => {
+    if (!CV_KINDS.includes(sec.kind)) return sec;
+    const next = incoming.get(sec.kind);
+    incoming.delete(sec.kind);
+    if (!next) return sec.kind === 'profiles' ? sec : { ...sec, items: [], text: '' };
+    return { ...sec, items: next.items, text: next.text };
+  });
+  return {
+    ...d,
+    basics: { ...body.basics, photo: d.basics.photo, website: d.basics.website },
+    sections: [...sections, ...incoming.values()],
+  };
+}
+
+/** Make `cv` the main CV's content (version saved first); creates "Main CV" when there is none. */
+export function withMainCv(s: Store, cv: CvData, versionName = 'Before CV update'): { store: Store; id: string; changed: boolean } {
+  const main = mainResumeOf(s);
+  if (main) {
+    if (sameCvContent(toCvData(main), cv)) return { store: s, id: main.id, changed: false };
+    const next = { ...applyCvContent(pushVersionOf(main, versionName), cv), updatedAt: now() };
+    return { store: { ...s, docs: s.docs.map((x) => (x.id === main.id ? next : x)) }, id: main.id, changed: true };
+  }
+  const d = newResume('Main CV', fromCvData(cv, defaultDesign('classic')));
+  d.tags = [MASTER_TAG];
+  return { store: { ...s, docs: [d, ...s.docs] }, id: d.id, changed: true };
+}
+
+/** A copy of the main CV for one job: same design and sections, named for the job. */
+export function tailoredCopy(main: ResumeDoc | null, cv: CvData, job: { id: string; title: string; company: string }, posting: string): ResumeDoc {
+  const name = `CV for ${job.title}${job.company ? `, ${job.company}` : ''}`;
+  const d = main ? newResume(name, structuredClone({ basics: main.basics, sections: main.sections, design: main.design })) : newResume(name, fromCvData(cv, defaultDesign('classic')));
+  d.posting = posting;
+  d.tags = ['tailored', `job:${job.id}`];
+  return d;
+}
+
 export const resumeBody = (d: ResumeDoc): ResumeBody => structuredClone({ basics: d.basics, sections: d.sections, design: d.design });
 export function pushVersionOf(d: ResumeDoc, name: string): ResumeDoc {
   const v = { id: uid(), name, at: now(), auto: false, data: resumeBody(d) };

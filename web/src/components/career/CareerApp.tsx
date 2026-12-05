@@ -1,37 +1,22 @@
 // Resume (route /career): a full-screen member app built the same way as the admin and
-// recruiter consoles (the isolated .admin-app / aa- shell): Job match, My CVs, Templates,
-// the AI CV Builder chat, and Expert help (coming soon, with a waitlist).
+// recruiter consoles (the isolated .admin-app / aa- shell): Job match, My CVs,
+// the AI CV Builder chat, and Expert help (book a mentor).
 import {
   useCallback, useEffect, useMemo, useRef, useState,
-  type ReactNode,
 } from 'react';
-import type { CvChatMessage, WaitlistFeature } from '@vca/shared';
+import type { CvChatMessage } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
 import { BrandMark } from '../Brand';
 import { cvErrorText } from '../../profile/ProfileContext';
 import { CvExportBar } from './CvExport';
 import { StudioDashboard, StudioStatus, type StudioSection } from './CareerDashboard';
-import { EMPTY_CV, MasterCvProvider, PERSONAS, useMasterCv } from './MasterCv';
-import { CV_LABELS, CvPaper, initials, type CvData, type TemplateId } from './CvPaper';
-import { TemplateFilters, TemplateGallery, type GalleryTemplate, type TemplateFilter } from './TemplateGallery';
+import { EMPTY_CV, MasterCvProvider, useMasterCv } from './MasterCv';
+import { CV_LABELS, CvPaper, initials } from './CvPaper';
 import { ResumeBuilder } from './builder/ResumeBuilder';
 import '../../admin.css';
 import './career.css';
 
 /* ================= model ================= */
-
-const TEMPLATES: GalleryTemplate[] = [
-  { id: 'modern-tech', name: 'Modern Tech Clean', desc: 'Two columns, dark rail, pill skills', category: 'Tech' },
-  { id: 'executive-classic', name: 'Executive Classic', desc: 'Serif, centered header, formal', category: 'Executive' },
-  { id: 'minimalist-creative', name: 'Minimalist Creative', desc: 'Whitespace, oversized name', category: 'Minimal' },
-  { id: 'startup-compact', name: 'Startup & Compact', desc: 'Dense one-page, two columns', category: 'Tech' },
-  { id: 'ats-pro', name: 'ATS & Ivy League', desc: 'ATS-safe, clean hierarchy', category: 'Minimal' },
-  { id: 'split-banner', name: 'Split Banner Pro', desc: 'Full-width header, two-column body', category: 'Executive' },
-  { id: 'timeline-eng', name: 'Timeline Engineer', desc: 'Career timeline, monospace accents', category: 'Tech' },
-  { id: 'nordic-right', name: 'Nordic Right Rail', desc: 'Soft sidebar, crisp grid', category: 'Minimal' },
-  { id: 'bold-editorial', name: 'Bold Editorial', desc: 'Left accent bar, split header', category: 'Executive' },
-  { id: 'modern-geometric', name: 'Modern Geometric', desc: 'Tinted header and initials badge', category: 'Tech' },
-];
 
 /* ================= helpers ================= */
 function Ic({ d, size = 18 }: { d: string; size?: number }) {
@@ -61,116 +46,6 @@ const ICON = {
   layers: 'M12 2 2 7l10 5 10-5-10-5z|M2 17l10 5 10-5|M2 12l10 5 10-5',
   edit: 'M12 20h9|M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
 };
-async function copyText(text: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(text); return true; }
-  catch { return false; }
-}
-function cvToText(cv: CvData, t: typeof CV_LABELS): string {
-  const lines = [cv.name, cv.title, [cv.email, cv.phone, cv.location].filter(Boolean).join(' · '), '', t.summary.toUpperCase(), cv.summary, ''];
-  lines.push(t.experience.toUpperCase());
-  cv.experience.forEach((e) => { lines.push(`${e.title}, ${e.company} (${[e.start, e.end].filter(Boolean).join('–')})`); if (e.description) lines.push(e.description); lines.push(''); });
-  lines.push(t.education.toUpperCase());
-  cv.education.forEach((e) => lines.push(`${e.degree}, ${e.school} ${e.year ?? ''}`.trim()));
-  lines.push('', t.skills.toUpperCase(), cv.skills.join(', '));
-  return lines.join('\n');
-}
-
-/* ================= CV GENERATOR ================= */
-/** Shared top toolbar for both CV build views (sync, sample, copy, export). */
-/** `middle`: extra controls between the left and right groups (e.g. template filters). */
-function CvToolbar({ tpl, middle }: { tpl: TemplateId; middle?: ReactNode }) {
-  const { cv, meta, pullFromProfile, loadSample } = useMasterCv();
-  const [msg, setMsg] = useState('');
-  const [syncing, setSyncing] = useState(false);
-  const t = CV_LABELS;
-  const syncFromProfile = async () => {
-    if (meta.dirty && !confirm('Replace your unsaved changes with your saved profile?')) return;
-    setSyncing(true); setMsg('');
-    try { await pullFromProfile(); setMsg('Synced from your Huddle profile.'); }
-    catch { setMsg('Could not reach your profile, nothing changed.'); }
-    finally { setSyncing(false); }
-  };
-  const copy = async () => setMsg((await copyText(cvToText(cv, t))) ? 'CV text copied to clipboard.' : 'Copy failed, select the preview manually.');
-  return (
-    <>
-      <div className="cp-toolbar aa-toolbar cp-noprint">
-        <button className="aa-btn cp-iconbtn" onClick={syncFromProfile} disabled={syncing} aria-label="Sync from my profile" title="Sync from my profile"><Ic d={ICON.sync} size={15} />{syncing && <span>Syncing…</span>}</button>
-        <DemoMenu onPick={(p) => {
-          if (meta.dirty && !confirm('Replace your unsaved changes with this example CV?')) return;
-          loadSample(p.id);
-          setMsg(`Example loaded: ${p.label}. It's an editable copy; your profile isn't changed.`);
-        }} />
-        {middle}
-        <span className="aa-spacer" />
-        <button className="aa-btn cp-iconbtn" onClick={copy} aria-label="Copy CV text" title="Copy CV text"><Ic d={ICON.copy} size={15} /></button>
-        <CvExportBar cv={cv} tpl={tpl} />
-      </div>
-      {msg && <p className="aa-msg aa-msg--ok cp-noprint" role="status">{msg}</p>}
-    </>
-  );
-}
-
-/** "Start from an example": recruiter-grade example CVs by industry in one compact dropdown. */
-function DemoMenu({ onPick }: { onPick: (p: (typeof PERSONAS)[number]) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', close); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  return (
-    <div className="cp-demo" ref={ref}>
-      <button className="aa-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" title="Start from a recruiter-grade example CV" data-testid="demo-menu">
-        <Ic d={ICON.spark} size={15} /> Examples by industry <Ic d="M6 9l6 6 6-6" size={14} />
-      </button>
-      {open && (
-        <div className="cp-demo__menu" role="menu">
-          <p className="cp-demo__hint">Recruiter-grade example CVs. Loads an editable copy, your profile isn't changed.</p>
-          {PERSONAS.map((p) => {
-            const [industry, role] = p.label.split(': ');
-            return (
-              <button key={p.id} role="menuitem" className="cp-demo__item" onClick={() => { setOpen(false); onPick(p); }}>
-                <span className="cp-demo__ind">{industry}</span><span className="cp-demo__role">{role ?? p.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 3D Template Stage — browse every template pre-filled with the member's real CV. */
-function TemplateStagePage({ tpl, setTpl, go, aiOn }: { tpl: TemplateId; setTpl: (id: TemplateId) => void; go: (s: StudioSection) => void; aiOn: boolean }) {
-  const { cv } = useMasterCv();
-  const [cat, setCat] = useState<TemplateFilter>('All');
-  return (
-    <div className="cp-workspace cp-stage-page">
-      <CvToolbar tpl={tpl} middle={(
-        <div className="cp-tplbar" data-testid="template-filters">
-          <span className="tg__title">Choose a template</span>
-          <TemplateFilters value={cat} onChange={setCat} total={TEMPLATES.length} />
-        </div>
-      )} />
-      <div className="aa-card cp-card cp-noprint cp-stage-card">
-        <TemplateGallery
-          templates={TEMPLATES} cv={cv} tpl={tpl} onSelect={setTpl} t={CV_LABELS} cat={cat} onCat={setCat}
-          cta={(
-            <div className="cp-stage-ctas">
-              {aiOn && <button className="aa-btn" onClick={() => go('role')} data-testid="stage-ai">
-                <Ic d={ICON.wand} size={15} /> Write it with AI
-              </button>}
-              <button className="aa-btn aa-btn--primary" onClick={() => go('editor')} data-testid="stage-use">Use this template &amp; edit <Ic d={ICON.next} size={15} /></button>
-            </div>
-          )}
-        />
-      </div>
-    </div>
-  );
-}
 
 /* ================= AI ROLE BUILDER ================= */
 /* ─── AI CV builder: chat with Gemini (server-side), live CV preview ─── */
@@ -356,44 +231,27 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
     </div>
   );
 }
-/* ================= EXPERT HELP (coming soon + waitlist) ================= */
-// Expert CV reviews and mock interviews launch once real experts are on board.
-// Until then this page says so plainly and lets members join a waitlist.
-const HELP_FEATURES: { id: WaitlistFeature; title: string; what: string[]; icon: string }[] = [
-  { id: 'expert-review', title: 'Expert CV review', icon: ICON.expert, what: ['30 minutes, 1:1 over Huddle video', 'An expert from your field reviews your CV with you, or writes it with you', 'You leave with a CV ready to send'] },
-  { id: 'mock-interview', title: 'Mock interview', icon: ICON.mic, what: ['A practice interview with someone who hires for your role', 'Behavioural, technical or HR rounds', 'Written feedback on what to improve'] },
+/* ================= EXPERT HELP → mentors ================= */
+// Expert CV reviews and mock interviews are 1:1 sessions with mentors: this page
+// explains them and opens the Mentors directory to book one.
+const HELP_FEATURES: { id: string; title: string; what: string[]; icon: string }[] = [
+  { id: 'expert-review', title: 'Expert CV review', icon: ICON.expert, what: ['30 minutes, 1:1 over Huddle video', 'A mentor from your field reviews your CV with you', 'You leave with a CV ready to send'] },
+  { id: 'mock-interview', title: 'Mock interview', icon: ICON.mic, what: ['A practice interview in the frontend, backend or AI track', 'Technical, behavioural or HR rounds', 'Feedback on what to improve'] },
 ];
-function ExpertHelpPage({ go, aiOn }: { go: (s: StudioSection) => void; aiOn: boolean }) {
-  const { api } = useAuth();
-  const [joined, setJoined] = useState<WaitlistFeature[] | null>(null);
-  const [busy, setBusy] = useState<WaitlistFeature | ''>('');
-  const [err, setErr] = useState('');
-  useEffect(() => { api.myWaitlists().then((r) => setJoined(r.joined)).catch(() => setJoined([])); }, [api]);
-  const join = async (f: WaitlistFeature) => {
-    setBusy(f); setErr('');
-    try { await api.joinWaitlist(f); setJoined((j) => [...new Set([...(j ?? []), f])]); }
-    catch { setErr('Could not join the waitlist. Please try again.'); }
-    finally { setBusy(''); }
-  };
+function ExpertHelpPage({ go, aiOn, openMentors }: { go: (s: StudioSection) => void; aiOn: boolean; openMentors: () => void }) {
   return (
     <div className="cp-help-page" data-testid="expert-help">
       <div className="cp-help-grid">
-        {HELP_FEATURES.map((f) => {
-          const on = joined?.includes(f.id);
-          return (
-            <section key={f.id} className="aa-card cp-soon" data-testid={`soon-${f.id}`}>
-              <div className="cp-soon__head"><span className="cp-soon__ic"><Ic d={f.icon} size={20} /></span><h3>{f.title}</h3><span className="cp-soon__badge">Coming soon</span></div>
-              <ul>{f.what.map((w) => <li key={w}>{w}</li>)}</ul>
-              {on
-                ? <p className="cp-soon__done" role="status"><Ic d={ICON.check} size={15} /> You’re on the waitlist. We’ll email you when it opens.</p>
-                : <button className="aa-btn aa-btn--primary" onClick={() => void join(f.id)} disabled={busy === f.id || joined === null} data-testid={`join-${f.id}`}>{busy === f.id ? 'Joining…' : 'Join the waitlist'}</button>}
-            </section>
-          );
-        })}
+        {HELP_FEATURES.map((f) => (
+          <section key={f.id} className="aa-card cp-soon" data-testid={`help-${f.id}`}>
+            <div className="cp-soon__head"><span className="cp-soon__ic"><Ic d={f.icon} size={20} /></span><h3>{f.title}</h3></div>
+            <ul>{f.what.map((w) => <li key={w}>{w}</li>)}</ul>
+            <button className="aa-btn aa-btn--primary" onClick={openMentors} data-testid={`book-${f.id}`}>Book a mentor</button>
+          </section>
+        ))}
       </div>
-      {err && <p className="aa-msg" role="alert">{err}</p>}
       <section className="aa-card cp-soon cp-soon--now">
-        <h3>What you can do today</h3>
+        <h3>Get ready before your session</h3>
         <div className="cp-soon__now">
           <button className="aa-btn" onClick={() => go('dashboard')}><Ic d={ICON.target} size={15} /> Match your CV to a job</button>
           <button className="aa-btn" onClick={() => go('builder')}><Ic d={ICON.cv} size={15} /> Improve a CV with checks</button>
@@ -407,37 +265,37 @@ function ExpertHelpPage({ go, aiOn }: { go: (s: StudioSection) => void; aiOn: bo
 /* ================= SHELL ================= */
 // 'editor' (the old Live CV Editor) is now an alias: it opens the master CV in New CV.
 // 'mock' / 'experts' now live on the Expert help page; 'sync' opens the Huddle profile.
-type Section = 'dashboard' | 'builder' | 'cv' | 'role' | 'expert';
+type Section = 'dashboard' | 'builder' | 'role' | 'expert';
 const SECTIONS: { id: Section; label: string; icon: string; group: string; soon?: boolean }[] = [
   { id: 'dashboard', label: 'Job match', icon: ICON.target, group: 'Your CV' },
   { id: 'builder', label: 'My CVs', icon: ICON.cv, group: 'Your CV' },
-  { id: 'cv', label: 'Templates', icon: ICON.layers, group: 'Your CV' },
   { id: 'role', label: 'AI CV Builder', icon: ICON.wand, group: 'Your CV' },
-  { id: 'expert', label: 'Expert help', icon: ICON.expert, group: 'Get help', soon: true },
+  { id: 'expert', label: 'Expert help', icon: ICON.expert, group: 'Get help' },
 ];
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Job match', 'Your CV scored against a real job, see what to fix before you apply'],
   builder: ['My CVs', 'Build several CVs and cover letters, and track your job applications'],
-  cv: ['Templates', 'See your CV in every template and pick one'],
   role: ['AI CV Builder', 'Chat with AI, your CV builds itself as you answer'],
-  expert: ['Expert help', 'CV reviews and mock interviews with real experts are coming soon'],
+  expert: ['Expert help', 'Book a CV review or mock interview with a mentor'],
 };
 function sectionFromPath(): Section {
   const seg = location.pathname.split('/').filter(Boolean);
   const s = seg[1] as string;
   if (SECTIONS.some((x) => x.id === s)) return s as Section;
+  // The Templates page was removed: My CVs (New CV) has every template.
+  if (s === 'cv') { history.replaceState(null, '', '/career/builder'); return 'builder'; }
   if (s === 'editor') { history.replaceState(null, '', '/career/builder?from=master'); return 'builder'; } // old Live CV Editor links
   if (s === 'mock' || s === 'experts') { history.replaceState(null, '', '/career/expert'); return 'expert'; }
   if (seg.length > 1) history.replaceState(null, '', '/career'); // unknown or removed page (e.g. /career/jd)
   return 'dashboard';
 }
 
-export function CareerApp({ exit, openProfile }: { exit: () => void; openProfile: () => void }) {
+export function CareerApp({ exit, openProfile, openMentors }: { exit: () => void; openProfile: () => void; openMentors: () => void }) {
   // masterCV wraps the whole studio: one CV for every tab and modal.
-  return <MasterCvProvider><CareerStudio exit={exit} openProfile={openProfile} /></MasterCvProvider>;
+  return <MasterCvProvider><CareerStudio exit={exit} openProfile={openProfile} openMentors={openMentors} /></MasterCvProvider>;
 }
 
-function CareerStudio({ exit, openProfile }: { exit: () => void; openProfile: () => void }) {
+function CareerStudio({ exit, openProfile, openMentors }: { exit: () => void; openProfile: () => void; openMentors: () => void }) {
   const { user, api } = useAuth();
   const { loading } = useMasterCv();
   // The AI CV Builder only appears when the server has an AI key.
@@ -448,22 +306,19 @@ function CareerStudio({ exit, openProfile }: { exit: () => void; openProfile: ()
   // Desktop: the menu auto-hides to an icon rail (expands on hover) unless pinned.
   const [pinned, setPinned] = useState(() => { try { return localStorage.getItem('huddle.resumeMenuPinned') === '1'; } catch { return false; } });
   const togglePin = () => setPinned((p) => { try { localStorage.setItem('huddle.resumeMenuPinned', p ? '0' : '1'); } catch { /* ignore */ } return !p; });
-  // The selected template is shared between the Template Stage and the Editor.
-  const [tpl, setTpl] = useState<TemplateId>('modern-tech');
 
   useEffect(() => {
     const onPop = () => setSection(sectionFromPath());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
-  const tplRef = useRef(tpl);
-  tplRef.current = tpl;
   const go = useCallback((s: StudioSection) => {
     if (s === 'sync') { openProfile(); return; } // one profile editor: Huddle's Profile page
     if (s === 'mock' || s === 'experts') s = 'expert';
+    if (s === 'cv') s = 'builder';
     // The master CV is edited in New CV: open (or refresh) its "Master CV" document there.
     if (s === 'editor') {
-      history.pushState(null, '', `/career/builder?from=master&tpl=${tplRef.current}`);
+      history.pushState(null, '', '/career/builder?from=master');
       setSection('builder'); setMenuOpen(false); window.scrollTo(0, 0);
       return;
     }
@@ -476,9 +331,8 @@ function CareerStudio({ exit, openProfile }: { exit: () => void; openProfile: ()
   const body = (() => {
     switch (section) {
       case 'builder': return <ResumeBuilder goStudio={go} />;
-      case 'cv': return <TemplateStagePage tpl={tpl} setTpl={setTpl} go={go} aiOn={!!aiOn} />;
       case 'role': return <AiCvChatPage go={go} />;
-      case 'expert': return <ExpertHelpPage go={go} aiOn={!!aiOn} />;
+      case 'expert': return <ExpertHelpPage go={go} aiOn={!!aiOn} openMentors={openMentors} />;
       default: return <StudioDashboard go={go} aiOn={!!aiOn} />;
     }
   })();

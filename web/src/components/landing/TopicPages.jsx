@@ -1,13 +1,11 @@
 // Public topic pages (/cv-builder, /ats-checker, /experts, /mock-interviews, /jobs,
 // /community): one layout, content below. Rendered by Landing.jsx and prerendered to
 // static HTML at build time (titles, descriptions and keywords live in routes.js).
-// Claims stay honest: mentors and mock interviews are "coming soon" with a waitlist.
-import { useEffect, useMemo, useState } from 'react';
-import { createApi } from '@vca/shared';
-import { API_BASE } from '../../config';
+// Claims stay honest: only features members can use today are described.
+import { LiveJobsSection } from './LiveJobs';
 
-/** Waitlist and studio links: signed-out visitors sign in first, then land there. */
-const WAITLIST = '/career/expert';
+/** Mentors directory: signed-out visitors sign in first, then land there. */
+const MENTORS = '/mentors';
 
 export const TOPIC_PAGES = {
   'cv-builder': {
@@ -55,43 +53,46 @@ export const TOPIC_PAGES = {
     ],
   },
   experts: {
-    soon: true,
-    badge: 'Experts & mentors · coming soon',
-    h1: 'Expert CV reviews and 1:1 career mentors, coming soon',
+    badge: 'Experts & mentors',
+    h1: 'Expert CV reviews and 1:1 career mentors',
     intro:
-      'We are inviting hiring managers, senior engineers and professional CV writers to review CVs and mentor job seekers one to one. Join the waitlist and we will tell you first when booking opens.',
-    cta: [{ label: 'Join the waitlist', href: WAITLIST, primary: true }, { label: 'Check my ATS score', route: 'ats-checker' }],
-    featuresTitle: 'What is planned',
+      'Book a 1:1 with an experienced mentor for a CV review, AI coaching, or frontend and backend guidance. Pick an open slot, share your goal, and meet in a private browser video room.',
+    cta: [{ label: 'Find a mentor', href: MENTORS, primary: true }, { label: 'Become a mentor', href: '/register' }],
+    featuresTitle: 'How mentoring works on huddlex',
     features: [
-      ['30-minute CV review', 'A domain expert reviews your CV with you and suggests a personalised rewrite.'],
-      ['1:1 career mentoring', 'Sessions with senior engineers and hiring managers about interviews, switching roles and growth.'],
-      ['In your browser', 'Sessions run on huddlex video rooms, no downloads or meeting links to copy.'],
+      ['Four tracks', 'CV Builder, AI Coach, Frontend and Backend: pick the mentor who fits what you want to improve.'],
+      ['Book an open slot', 'See each mentor’s available times in your time zone and send a request with your goal.'],
+      ['Mentor sees your CV first', 'Your mentor gets your profile, CV and ATS score before the session, so the time goes on what matters.'],
+      ['In your browser', 'Sessions run in a private huddlex video room, with no downloads or meeting links to copy.'],
+      ['Reminders and ratings', 'Both of you get email reminders, and rate the session afterwards.'],
+      ['Mentors are paid', 'Huddlex pays mentors for their sessions, with rates based on their experience.'],
     ],
-    todayTitle: 'You can use today',
-    today: [['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder'], ['Jobs with direct talent partner contact', 'jobs']],
+    steps: ['Choose a track and mentor', 'Pick an open time slot', 'Mentor accepts your request', 'Meet on video and get feedback'],
+    todayTitle: 'Get ready before your session',
+    today: [['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder'], ['Open jobs', 'jobs']],
     faq: [
-      ['When will mentor sessions open?', 'We will open booking once enough reviewers are on board. People on the waitlist hear first.'],
-      ['Will it cost money?', 'Pricing is not decided yet. Everything on huddlex today is free.'],
+      ['How long is a session?', 'Each 1:1 is 30 minutes, in a private browser video room.'],
+      ['How do I become a mentor?', 'Create an account, choose the mentor option and set your tracks and time slots in Mentor Studio. Huddlex pays mentors for sessions, with rates based on experience.'],
     ],
   },
   'mock-interviews': {
-    soon: true,
-    badge: 'Mock interviews · coming soon',
-    h1: 'Live mock interviews in your browser, coming soon',
+    badge: 'Mock interviews',
+    h1: 'Live mock interviews in your browser',
     intro:
-      'Practise technical and behavioural interviews with an interviewer in a browser video room, no downloads. Mock interviews are coming soon; join the waitlist, and meet talent partners on huddlex video today.',
-    cta: [{ label: 'Join the waitlist', href: WAITLIST, primary: true }, { label: 'See open jobs', route: 'jobs' }],
-    featuresTitle: 'What is planned',
+      'Practise technical and behavioural interviews with an experienced mentor in a private browser video room, no downloads. Book a 1:1 in the frontend, backend or AI track and get feedback before the real interview.',
+    cta: [{ label: 'Book a mock interview', href: MENTORS, primary: true }, { label: 'See open jobs', route: 'jobs' }],
+    featuresTitle: 'What you get',
     features: [
-      ['Technical and behavioural rounds', 'Front-end, back-end and system design practice, plus HR and behavioural questions.'],
-      ['Browser video rooms', 'The same WebRTC video rooms huddlex members already use with talent partners, with a camera check before you join.'],
+      ['Technical and behavioural rounds', 'Frontend, backend and system design practice, plus HR and behavioural questions.'],
+      ['Browser video rooms', 'The same video rooms huddlex members use with talent partners, with a camera check before you join.'],
       ['Feedback you can act on', 'Notes on what went well and what to work on before the real interview.'],
     ],
-    todayTitle: 'You can use today',
+    steps: ['Pick the frontend, backend or AI track', 'Book an open slot with a mentor', 'Share the role you are preparing for', 'Practise on video and get feedback'],
+    todayTitle: 'Also on huddlex',
     today: [['Video calls with talent partners', 'recruiters'], ['ATS resume checker', 'ats-checker'], ['AI CV builder', 'cv-builder']],
     faq: [
       ['Do I need to install anything?', 'No. Calls run in Chrome, Edge, Firefox or Safari on desktop and phone.'],
-      ['When can I book a mock interview?', 'When interviewers are on board. Join the waitlist to hear first.'],
+      ['How do I book a mock interview?', 'Sign in, open Mentors, choose the track for your role and book an open slot. Each session is 30 minutes.'],
     ],
   },
   jobs: {
@@ -133,45 +134,13 @@ export const TOPIC_PAGES = {
   },
 };
 
-/** Open jobs for /jobs (fetched in the browser; the static HTML shows the page around it). */
-function LiveJobs({ cardSurface, subtleSurface, mutedText }) {
-  const api = useMemo(() => createApi(API_BASE, () => null), []);
-  const [jobs, setJobs] = useState(null);
-  const [q, setQ] = useState('');
-  useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => api.publicJobs(q.trim()).then((r) => live && setJobs(r.jobs)).catch(() => live && setJobs([])), q ? 250 : 0);
-    return () => { live = false; clearTimeout(t); };
-  }, [api, q]);
+/** Open jobs for /jobs: the same Live Jobs board (Quick Apply, 20 a page) as the home page. */
+function LiveJobs({ cardSurface }) {
   return (
-    <section className={`border rounded-2xl p-6 space-y-4 ${cardSurface}`} aria-labelledby="open-jobs" data-testid="public-jobs">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <h2 id="open-jobs" className="text-lg font-extrabold">Open jobs</h2>
-        <input
-          type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, company or skill"
-          aria-label="Search open jobs" className={`w-full sm:w-72 px-3 py-2 rounded-xl border text-sm ${subtleSurface}`}
-        />
-      </div>
-      {jobs === null ? (
-        <p className={`text-sm ${mutedText}`}>Loading open jobs…</p>
-      ) : jobs.length === 0 ? (
-        <p className={`text-sm ${mutedText}`}>{q ? 'No open jobs match your search.' : 'No open jobs right now. Create an account to hear when new roles are posted.'}</p>
-      ) : (
-        <ul className="hl-grid grid-cols-1 md:grid-cols-2 gap-3">
-          {jobs.map((j) => (
-            <li key={j.id}>
-              <a href={`/jobs/${encodeURIComponent(j.id)}`} className={`block p-4 rounded-xl border hover:border-[#1E6BFF] transition-colors ${subtleSurface}`}>
-                <span className="block text-sm font-bold">{j.title}</span>
-                <span className={`block text-xs mt-0.5 ${mutedText}`}>
-                  {[j.company, j.remote ? 'Remote' : j.country, j.type.replace('-', ' ')].filter(Boolean).join(' · ')}
-                </span>
-                {j.skills.length > 0 && <span className={`block text-xs mt-2 ${mutedText}`}>{j.skills.slice(0, 5).join(', ')}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <div className={`border rounded-2xl p-4 sm:p-6 ${cardSurface}`}>
+      <h2 id="open-jobs" className="text-lg font-extrabold">Open jobs</h2>
+      <LiveJobsSection id="open-jobs-list" heading={false} />
+    </div>
   );
 }
 
@@ -201,7 +170,7 @@ export function TopicPage({ id, cardSurface, subtleSurface, mutedText, navigateT
         </div>
       </div>
 
-      {p.liveJobs && <LiveJobs cardSurface={cardSurface} subtleSurface={subtleSurface} mutedText={mutedText} />}
+      {p.liveJobs && <LiveJobs cardSurface={cardSurface} />}
 
       <section className="space-y-4" aria-labelledby={`${id}-features`}>
         <h2 id={`${id}-features`} className="text-xl font-extrabold">{p.featuresTitle}</h2>

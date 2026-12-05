@@ -228,6 +228,12 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
               placeholder="Paste your CV here: name, headline, SUMMARY, SKILLS, EXPERIENCE, EDUCATION…"
               onChange={(e) => { setText(e.target.value); setTextEdited(true); }} />
           )}
+          {!cvEmpty && (
+            <div className="cd-examples">
+              <span>Change a section without touching the design:</span>
+              <button type="button" className="aa-btn aa-btn--sm" onClick={() => go('editor')} data-testid="edit-my-cv"><I d={P.file} size={13} /> Edit my CV</button>
+            </div>
+          )}
           <div className="cd-card__foot">
             <span>{textEdited && text.trim() ? <b className="cd-edited">Analyze reads this into your CV</b> : mode === 'text' ? <>Paste your CV, then press Analyze</> : !cvEmpty ? <>Using your CV file · or <button type="button" className="cd-linkbtn" onClick={pasteText}>paste CV text</button> instead</> : <><I d={P.check} size={12} /> Same CV as your profile tools · {meta.dirty ? 'not saved yet' : 'in sync'}</>}</span>
             <span className="cd-mono">{wordsCount} words</span>
@@ -350,9 +356,8 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
       <section className="aa-card cd-tools">
         {([
           ['builder', P.cv, 'My CVs', 'Build and tailor CVs'],
-          ['cv', P.cv, 'Templates', 'Your CV in 10 templates'],
           ...(aiOn ? [['role', P.wand, 'AI CV Builder', 'Chat, AI writes your CV'] as const] : []),
-          ['expert', P.expert, 'Expert help', 'Coming soon · join the waitlist'],
+          ['expert', P.expert, 'Expert help', 'CV review or mock interview with a mentor'],
           ['sync', P.sync, 'Edit profile', 'Your Huddle profile'],
         ] as const).map(([id, ic, title, desc]) => (
           <button key={id} className="cd-tool" onClick={() => go(id)}><span><I d={ic} size={16} /></span><strong>{title}</strong><small>{desc}</small></button>

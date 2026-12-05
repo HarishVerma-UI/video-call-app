@@ -14,6 +14,9 @@
 @tailwind utilities source(none);
 @source "./Landing.jsx";
 @source "./TopicPages.jsx";
+@source "./EcosystemHome.jsx";
+@source "./LiveJobs.jsx";
+@source "./SiteHeader.jsx";
 @source not inline("grid");
 
 /* Dark mode follows the landing's toggle (a `.dark` class on the root, set from

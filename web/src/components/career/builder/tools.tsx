@@ -155,7 +155,18 @@ export function useBuilderStore(userId: string, api: ApiClient | null) {
     window.addEventListener('pagehide', flush);
     return () => { window.removeEventListener('pagehide', flush); flush(); };
   }, [userId]);
-  return { store, setStore, savedAt, saveError: localError || sync === 'error', sync, syncMsg };
+  /** Save to the account right now (the Save button). Resolves true when it's saved. */
+  const saveNow = useCallback(async () => {
+    clearTimeout(pushTimer.current);
+    await new Promise((r) => setTimeout(r, 0)); // let the last edit land in `latest`
+    saveStore(userId, latest.current);
+    if (!api) return true;
+    setMeta({ pending: true });
+    await push();
+    return !meta.current.pending;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, userId, push]);
+  return { store, setStore, savedAt, saveError: localError || sync === 'error', sync, syncMsg, saveNow };
 }
 
 /* ---------- undo / redo (200 steps, typing is grouped) ---------- */
@@ -217,7 +228,18 @@ export function renderOffscreen<R>(node: ReactNode, width: number, fn: (el: HTML
     .finally(() => { root.unmount(); host.remove(); });
 }
 
-export async function downloadPagePdf(node: ReactNode, opts: { page: 'a4' | 'letter'; fileName: string; title: string; text: string }) {
+type PdfOpts = { page: 'a4' | 'letter'; fileName: string; title: string; text: string };
+export async function downloadPagePdf(node: ReactNode, opts: PdfOpts) {
+  const { pdf, pages } = await buildPagePdf(node, opts);
+  pdf.save(opts.fileName);
+  return pages;
+}
+/** The same PDF as a Blob (to attach to a job application instead of downloading). */
+export async function pagePdfBlob(node: ReactNode, opts: Omit<PdfOpts, 'fileName'>): Promise<Blob> {
+  const { pdf } = await buildPagePdf(node, { ...opts, fileName: '' });
+  return pdf.output('blob');
+}
+async function buildPagePdf(node: ReactNode, opts: PdfOpts) {
   const [{ toPng }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
   const P = PAGE[opts.page];
   return renderOffscreen(node, P.w, async (paper) => {
@@ -239,8 +261,7 @@ export async function downloadPagePdf(node: ReactNode, opts: { page: 'a4' | 'let
     pdf.setFontSize(6);
     pdf.text(pdf.splitTextToSize(opts.text.replace(/[^\x20-\x7E\n -ÿ•–]/g, ' '), P.mmW - 20), 10, 10, { renderingMode: 'invisible' });
     pdf.setProperties({ title: opts.title, creator: 'Huddle Resume' });
-    pdf.save(opts.fileName);
-    return pages;
+    return { pdf, pages };
   });
 }
 

@@ -129,6 +129,8 @@ export interface Profile {
   openToReferrals?: boolean;
   hasCv?: boolean;
   cvName?: string;
+  /** Your own CV's storage key (only on your own profile; used to undo a CV upload). */
+  cvKey?: string;
   cvUrl?: string | null;
 }
 
@@ -420,6 +422,8 @@ export interface Job {
   appliedByMe?: boolean;
   /** How many people applied (admin views only). */
   applicantCount?: number;
+  /** How many people applied (public job list). */
+  applicants?: number;
 }
 
 export interface JobApplication {
@@ -430,10 +434,55 @@ export interface JobApplication {
   note: string;
   status: ApplicationStatus;
   createdAt: string | null;
+  /** File name of the CV sent with this application ('' = the profile CV was used). */
+  cvName?: string;
+  /** Link to that CV (Talent Partner and admin views; falls back to the profile CV). */
+  cvUrl?: string | null;
   /** The job, included in "my applications". */
   job?: Job;
   /** The applicant's profile, included in the admin applicants list. */
   profile?: Profile;
+  /** Applied from the public site without an account: how to reach them. */
+  guest?: { email: string; phone: string };
+}
+
+/** Result of a Quick Apply from the public site. */
+export interface QuickApplyResult {
+  /** Job ids the CV was sent to. */
+  applied: string[];
+  /** Jobs that take applications on the company's own site. */
+  external: { jobId: string; title: string; company: string; applyUrl: string }[];
+  /** Job ids that are closed or gone. */
+  missing: string[];
+}
+
+export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'won' | 'lost';
+/** A Request Talent enquiry from the public site. */
+export interface Lead {
+  id: string;
+  name: string;
+  email: string;
+  company: string;
+  phone: string;
+  service: string;
+  roles: string;
+  message: string;
+  status: LeadStatus;
+  note: string;
+  at: string;
+  updatedAt: string;
+}
+export interface EnquiryInput {
+  name: string;
+  email: string;
+  company: string;
+  phone?: string;
+  service: string;
+  roles?: string;
+  message: string;
+  consent: boolean;
+  /** Honeypot: leave empty. */
+  website?: string;
 }
 
 /** Fields an admin supplies to create or edit a job. */
@@ -679,7 +728,13 @@ export interface ApiClient {
   /** A shared job, viewable without an account. */
   publicJob(id: string): Promise<{ job: Job }>;
   /** Open jobs for the public /jobs page (no sign-in). */
-  publicJobs(q?: string): Promise<{ jobs: Job[]; total: number }>;
+  publicJobs(q?: string, opts?: { page?: number; limit?: number; remote?: boolean }): Promise<{ jobs: Job[]; total: number; page: number; limit: number; hasMore: boolean }>;
+  /** Public site, no account: send one CV file to up to 10 jobs. */
+  quickApply(input: { cv: File | Blob; fileName: string; name: string; email: string; phone?: string; jobIds: string[]; consent: boolean }): Promise<QuickApplyResult>;
+  /** Public site: Request Talent form. */
+  submitEnquiry(input: EnquiryInput): Promise<{ ok: true; id?: string }>;
+  adminEnquiries(q?: { status?: string; search?: string; page?: number; limit?: number }): Promise<{ leads: Lead[]; total: number; page: number; limit: number; counts: Record<LeadStatus, number>; services: Record<string, string> }>;
+  updateEnquiry(id: string, patch: { status?: LeadStatus; note?: string }): Promise<{ lead: Lead }>;
   getProfile(userId: string): Promise<{ profile: Profile; posts: Post[] }>;
   searchPeople(opts?: { q?: string; role?: string }): Promise<{ people: Profile[] }>;
   uploadUrl(input: { kind: 'photo' | 'cv' | 'post'; contentType: string }): Promise<{ uploadUrl: string; key: string }>;
@@ -710,7 +765,8 @@ export interface ApiClient {
   /** A single job's full details (with match score + whether you applied). */
   job(id: string): Promise<{ job: Job }>;
   /** Apply to a job with an optional cover note. */
-  applyToJob(id: string, input?: { note?: string }): Promise<{ application: JobApplication }>;
+  /** `cvKey`/`cvName`: a CV picked for this job (uploaded first, kind 'cv'). */
+  applyToJob(id: string, input?: { note?: string; cvKey?: string; cvName?: string }): Promise<{ application: JobApplication }>;
   /** Jobs you've applied to, newest first, each with its status. */
   myApplications(): Promise<{ applications: JobApplication[] }>;
 
@@ -909,7 +965,41 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     deleteMyAccount: (input) => request('DELETE', '/api/account', input),
     publicCv: (slug) => request('GET', `/api/public/cv/${encodeURIComponent(slug)}`),
     publicJob: (id) => request('GET', `/api/public/jobs/${encodeURIComponent(id)}`),
-    publicJobs: (q = '') => request('GET', `/api/public/jobs${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+    publicJobs: (q = '', opts = {}) => {
+      const sp = new URLSearchParams();
+      if (q) sp.set('q', q);
+      if (opts.page) sp.set('page', String(opts.page));
+      if (opts.limit) sp.set('limit', String(opts.limit));
+      if (opts.remote) sp.set('remote', '1');
+      const qs = sp.toString();
+      return request('GET', `/api/public/jobs${qs ? `?${qs}` : ''}`);
+    },
+    quickApply: async ({ cv, fileName, name, email, phone, jobIds, consent }) => {
+      const fd = new FormData();
+      fd.append('name', name);
+      fd.append('email', email);
+      if (phone) fd.append('phone', phone);
+      fd.append('consent', consent ? 'true' : 'false');
+      for (const id of jobIds) fd.append('jobIds', id);
+      fd.append('cv', cv, fileName);
+      let res: Response;
+      try {
+        res = await fetch(`${baseUrl}/api/public/quick-apply`, { method: 'POST', headers: { Accept: 'application/json' }, body: fd });
+      } catch {
+        throw new ApiError(0, null);
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new ApiError(res.status, data);
+      return data as QuickApplyResult;
+    },
+    submitEnquiry: (input) => request('POST', '/api/public/enquiries', input),
+    adminEnquiries: (q = {}) => {
+      const sp = new URLSearchParams();
+      for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') sp.set(k, String(v));
+      const qs = sp.toString();
+      return request('GET', `/api/admin/enquiries${qs ? `?${qs}` : ''}`);
+    },
+    updateEnquiry: (id, patch) => request('PATCH', `/api/admin/enquiries/${encodeURIComponent(id)}`, patch),
     requestConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/request`, {}),
     acceptConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/accept`, {}),
     declineConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/decline`, {}),

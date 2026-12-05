@@ -6,6 +6,7 @@ import { cvErrorText } from '../../profile/ProfileContext';
 import { atsTone } from './ats';
 import { PERSONAS, READY_GATE, SCAN_STAGES, useMasterCv } from './MasterCv';
 
+/** 'cv' was the Templates page; it now opens My CVs (kept so old links still work). */
 export type StudioSection = 'dashboard' | 'builder' | 'cv' | 'editor' | 'role' | 'expert' | 'experts' | 'mock' | 'sync';
 
 export const P = {

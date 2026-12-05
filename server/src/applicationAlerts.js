@@ -31,6 +31,15 @@ export function createApplicationAlerts({ social, users, notify = () => 0, maile
   return async function alertApplicant(app, job, status, actor) {
     const message = statusMessage(status, job);
     if (!message || !app?.userId) return;
+    // Applied from the public site without an account: email only, to the address they gave.
+    if (app.guest) {
+      try {
+        if (app.guest.email && mailer?.configured) {
+          await mailer.send({ to: app.guest.email, ...applicationStatusEmail({ name: app.userName, company: job?.company, message, jobsUrl: `${appUrl || ''}/jobs` }) });
+        }
+      } catch (e) { log(`alert  email failed for guest applicant: ${e?.message || e}`); }
+      return;
+    }
     try {
       const n = await social?.notifications?.add({
         userId: app.userId, kind: 'application', actorId: actor?.id ?? null,
