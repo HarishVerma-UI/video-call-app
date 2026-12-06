@@ -5,6 +5,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { connectMentorSessionStore, createMemoryMentorSessionStore } from './mentorStore.js';
+import { connectMailStore, createMemoryMailStore } from './mailStore.js';
 
 const now = () => new Date();
 const id12 = () => randomBytes(12).toString('hex');
@@ -1127,8 +1128,9 @@ export async function connectSocialStores(db, log = () => {}) {
   await db.collection('auditEvents').createIndex({ ts: -1 }, { name: 'audit_recent' });
   await db.collection('auditEvents').createIndex({ category: 1, ts: -1 }, { name: 'audit_category' });
   const mentorSessions = await connectMentorSessionStore(db);
+  const mailCampaigns = await connectMailStore(db);
   log('social stores ready (profiles, connections, posts, dms, ads, notifications, jobs, audit, mentor sessions)');
-  return { profiles, connections, posts, dms, ads, notifications, jobs, audit, publicCvs, settings, mentorSessions };
+  return { profiles, connections, posts, dms, ads, notifications, jobs, audit, publicCvs, settings, mentorSessions, mailCampaigns };
 }
 
 export function createMemorySocialStores() {
@@ -1144,5 +1146,6 @@ export function createMemorySocialStores() {
     publicCvs: createMemoryPublicCvStore(),
     settings: createMemorySettingsStore(),
     mentorSessions: createMemoryMentorSessionStore(),
+    mailCampaigns: createMemoryMailStore(),
   };
 }

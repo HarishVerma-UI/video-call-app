@@ -456,6 +456,59 @@ export interface QuickApplyResult {
   missing: string[];
 }
 
+/** Admin bulk email: someone on the platform who can be picked as a recipient. */
+export interface BulkAudienceUser {
+  id: string;
+  email: string;
+  name: string;
+  role: 'member' | 'recruiter' | 'super_admin';
+  headline: string;
+  skills: string[];
+  mentor: boolean;
+  unsubscribed: boolean;
+  createdAt?: string;
+}
+export interface BulkRecipientInput { email: string; name?: string; userId?: string }
+export interface BulkMessage { name?: string; template?: string; from?: string; subject: string; body: string; ctaLabel?: string; ctaUrl?: string }
+export type BulkRecipientStatus = 'queued' | 'sent' | 'failed' | 'skipped';
+export interface BulkRecipient {
+  email: string;
+  name: string;
+  userId?: string;
+  status: BulkRecipientStatus;
+  error?: string;
+  sentAt?: string;
+  opens?: number;
+  firstOpenAt?: string;
+  lastOpenAt?: string;
+  clicks?: number;
+  lastClickAt?: string;
+  unsubscribedAt?: string;
+}
+export interface BulkCampaign {
+  id: string;
+  name: string;
+  template?: string;
+  subject: string;
+  body: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  from?: string;
+  status: 'sending' | 'done' | 'stopped';
+  createdAt: string;
+  finishedAt?: string;
+  createdByName?: string;
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  opened: number;
+  opens: number;
+  clicked: number;
+  clicks: number;
+  unsubscribed: number;
+  recipients?: BulkRecipient[];
+}
 export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'won' | 'lost';
 /** A Request Talent enquiry from the public site. */
 export interface Lead {
@@ -735,6 +788,12 @@ export interface ApiClient {
   submitEnquiry(input: EnquiryInput): Promise<{ ok: true; id?: string }>;
   adminEnquiries(q?: { status?: string; search?: string; page?: number; limit?: number }): Promise<{ leads: Lead[]; total: number; page: number; limit: number; counts: Record<LeadStatus, number>; services: Record<string, string> }>;
   updateEnquiry(id: string, patch: { status?: LeadStatus; note?: string }): Promise<{ lead: Lead }>;
+  bulkMailAudience(): Promise<{ users: BulkAudienceUser[]; senders: string[]; mailConfigured: boolean; perSec: number; maxRecipients: number }>;
+  bulkMailTest(msg: BulkMessage): Promise<{ ok: true; to: string }>;
+  bulkMailSend(msg: BulkMessage & { recipients: BulkRecipientInput[] }): Promise<{ campaign: BulkCampaign; invalid: number; duplicates: number }>;
+  bulkMailCampaigns(page?: number): Promise<{ campaigns: BulkCampaign[]; total: number; page: number; limit: number; mailConfigured: boolean }>;
+  bulkMailCampaign(id: string): Promise<{ campaign: BulkCampaign }>;
+  bulkMailStop(id: string): Promise<{ campaign: BulkCampaign }>;
   getProfile(userId: string): Promise<{ profile: Profile; posts: Post[] }>;
   searchPeople(opts?: { q?: string; role?: string }): Promise<{ people: Profile[] }>;
   uploadUrl(input: { kind: 'photo' | 'cv' | 'post'; contentType: string }): Promise<{ uploadUrl: string; key: string }>;
@@ -1000,6 +1059,12 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
       return request('GET', `/api/admin/enquiries${qs ? `?${qs}` : ''}`);
     },
     updateEnquiry: (id, patch) => request('PATCH', `/api/admin/enquiries/${encodeURIComponent(id)}`, patch),
+    bulkMailAudience: () => request('GET', '/api/admin/bulk-mail/audience'),
+    bulkMailTest: (msg) => request('POST', '/api/admin/bulk-mail/test', msg),
+    bulkMailSend: (msg) => request('POST', '/api/admin/bulk-mail/campaigns', msg),
+    bulkMailCampaigns: (page = 1) => request('GET', `/api/admin/bulk-mail/campaigns?page=${page}`),
+    bulkMailCampaign: (id) => request('GET', `/api/admin/bulk-mail/campaigns/${encodeURIComponent(id)}`),
+    bulkMailStop: (id) => request('POST', `/api/admin/bulk-mail/campaigns/${encodeURIComponent(id)}/stop`, {}),
     requestConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/request`, {}),
     acceptConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/accept`, {}),
     declineConnect: (userId) => request('POST', `/api/connections/${encodeURIComponent(userId)}/decline`, {}),

@@ -43,8 +43,9 @@ export function createMailer({ log, env = process.env } = {}) {
      * Returns { delivered: boolean }. Never throws.
      * `attachments`: [{ filename, content (string), contentType }], e.g. a calendar invite (.ics).
      */
-    async send({ to, subject, text, html, replyTo, attachments: files = [] }) {
+    async send({ to, subject, text, html, replyTo, headers, from: sender, attachments: files = [] }) {
       if (!configured) return { delivered: false };
+      const fromAddr = sender || from;
       try {
         if (smtp) {
           const attachments = [
@@ -53,7 +54,7 @@ export function createMailer({ log, env = process.env } = {}) {
               : []),
             ...files.map((f) => ({ filename: f.filename, content: f.content, contentType: f.contentType })),
           ];
-          await smtp.sendMail({ from, to, subject, text, html, ...(replyTo ? { replyTo } : {}), attachments: attachments.length ? attachments : undefined });
+          await smtp.sendMail({ from: fromAddr, to, subject, text, html, ...(replyTo ? { replyTo } : {}), ...(headers ? { headers } : {}), attachments: attachments.length ? attachments : undefined });
           return { delivered: true };
         }
         // HTTP mail APIs get the logo from the site instead of an embedded image.
@@ -61,14 +62,14 @@ export function createMailer({ log, env = process.env } = {}) {
         const res = await fetch(apiUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({ from, to, subject, text, html: apiHtml, ...(replyTo ? { reply_to: replyTo } : {}), ...(files.length ? { attachments: files.map((f) => ({ filename: f.filename, content: Buffer.from(f.content).toString('base64'), content_type: f.contentType })) } : {}) }),
+          body: JSON.stringify({ from: fromAddr, to, subject, text, html: apiHtml, ...(replyTo ? { reply_to: replyTo } : {}), ...(headers ? { headers } : {}), ...(files.length ? { attachments: files.map((f) => ({ filename: f.filename, content: Buffer.from(f.content).toString('base64'), content_type: f.contentType })) } : {}) }),
         });
-        if (!res.ok) { log?.(`mail   send failed (${res.status})`); return { delivered: false }; }
+        if (!res.ok) { log?.(`mail   send failed (${res.status})`); return { delivered: false, error: `Mail API answered ${res.status}` }; }
         return { delivered: true };
       } catch (err) {
         // Log the reason, never the credentials (nodemailer errors don't include them).
         log?.('mail   send error', err?.code || '', err?.responseCode || '', err?.message || err);
-        return { delivered: false };
+        return { delivered: false, error: String(err?.response || err?.message || err?.code || 'Send failed').slice(0, 200) };
       }
     },
     /** Check the SMTP login without sending anything (for setup checks). */

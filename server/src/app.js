@@ -23,6 +23,7 @@ import { createPdfExtractor } from './cvWorkerPool.js';
 import { createPublicCv } from './publicCv.js';
 import { createCareer } from './career.js';
 import { createLeads } from './leads.js';
+import { createBulkMail, parseSenders } from './bulkMail.js';
 import { createApplicationAlerts } from './applicationAlerts.js';
 import { createMailer } from './mailer.js';
 import { createLogStore } from './logStore.js';
@@ -159,6 +160,7 @@ export function createApp(
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
   const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
   const leads = createLeads({ settings: social.settings, requireUser: auth.requireUser, mailer, notifyTo: config.leadsEmails?.length ? config.leadsEmails : [config.adminEmail], trustProxy: config.trustProxy, log });
+  const bulkMail = createBulkMail({ users: store, profiles: social.profiles, settings: social.settings, campaigns: social.mailCampaigns, requireUser: auth.requireUser, mailer, secret: config.jwtSecret, appUrl: config.appUrl, perSec: config.bulkMailPerSec ?? 5, senders: parseSenders(config.bulkMailSenders), log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant });
   const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
   const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000 });
@@ -204,6 +206,7 @@ export function createApp(
     if (await cvChat.handle(req, res, path)) return; // before admin: owns /api/admin/ai/*
     if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
     if (await leads.handle(req, res, path, url)) return; // before admin: owns /api/admin/enquiries
+    if (await bulkMail.handle(req, res, path, url)) return; // /api/admin/bulk-mail, /api/mail/*
     if (await mentors.handle(req, res, path, url)) return; // before admin: owns /api/admin/mentor-sessions
     if (await adminCv.handle(req, res, path)) return; // before admin: /api/admin/users/from-cv
     if (await admin.handle(req, res, path, url)) return;
@@ -376,6 +379,7 @@ export function createApp(
         cvChat.close();
         publicCv.close();
         mentors.close();
+        bulkMail.close();
         pdfExtractor.shutdown();
         server.close(() => resolve());
       }),
