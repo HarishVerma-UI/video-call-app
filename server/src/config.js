@@ -79,6 +79,8 @@ export const config = {
 
   // --- admin dashboard ---
   /** Seeded admin account. Defaults to admin/admin for a quick start — CHANGE THESE in production. */
+  bulkMailSenders: process.env.BULK_MAIL_SENDERS ?? '',
+  bulkMailPerSec: Math.max(0.2, Number(process.env.BULK_MAIL_PER_SEC) || 5),
   adminEmail: (process.env.ADMIN_EMAIL ?? 'admin').trim().toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD,
   adminName: process.env.ADMIN_NAME ?? 'Administrator',

@@ -17,6 +17,7 @@ import { AreaChart, BarChart, Donut, Funnel } from './charts';
 import { UserDetailDrawer } from './UserDetail';
 import { UserEditDrawer } from './UserEditDrawer';
 import { CreateFromCvPage } from './CreateFromCv';
+import { BulkMailPage } from './BulkMail';
 
 /* ---------- helpers ---------- */
 const AV = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#6250d6', '#008300', '#e34948'];
@@ -156,6 +157,7 @@ const ICON = {
   spark: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z',
   mentor: 'M22 10 12 5 2 10l10 5 10-5ZM6 12v5c3 2 9 2 12 0v-5',
   lead: 'M4 4h16v12H5.2L4 17.2V4zM8 9h8M8 12h5',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
 };
 
 function roleCls(role?: UserRole | string): string {
@@ -1015,7 +1017,7 @@ function AiPromptPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'mentor-sessions' | 'ai-prompt' | 'logs';
+type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'mentor-sessions' | 'ai-prompt' | 'logs';
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'users', label: 'Users', icon: ICON.users, group: 'People & social' },
@@ -1028,6 +1030,7 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
   { id: 'applications', label: 'Applications', icon: ICON.apps, group: 'Jobs & hiring' },
   { id: 'leads', label: 'Talent Requests', icon: ICON.lead, group: 'Jobs & hiring' },
   { id: 'mentor-sessions', label: 'Mentor Sessions', icon: ICON.mentor, group: 'Mentoring' },
+  { id: 'bulk-mail', label: 'Bulk Email', icon: ICON.mail, group: 'Communication' },
   { id: 'ai-prompt', label: 'AI CV Prompt', icon: ICON.spark, group: 'System' },
   { id: 'logs', label: 'Activity Logs', icon: ICON.logs, group: 'System' },
 ];
@@ -1042,6 +1045,7 @@ const TITLES: Record<Section, [string, string]> = {
   'create-job': ['Post a Job', 'Create a job or import several from JSON'],
   applications: ['Applications', 'Candidate applications across roles'],
   leads: ['Talent Requests', 'Request Talent enquiries from companies: your lead list'],
+  'bulk-mail': ['Bulk Email', 'Email users or an uploaded list, with opens, clicks and unsubscribes tracked'],
   'mentor-sessions': ['Mentor Sessions', 'Every 1:1 booking, its status and both ratings'],
   'ai-prompt': ['AI CV Prompt', 'Control how the AI CV Builder talks to members'],
   logs: ['Activity Logs', 'Full audit trail of platform events'],
@@ -1082,6 +1086,7 @@ export function AdminApp({ exit }: { exit: () => void }) {
       case 'create-job': return <CreateJobPage goJobs={() => go('jobs')} />;
       case 'applications': return <ApplicationsPage />;
       case 'leads': return <LeadsPage />;
+      case 'bulk-mail': return <BulkMailPage />;
       case 'mentor-sessions': return <MentorSessionsPage />;
       case 'ai-prompt': return <AiPromptPage />;
       case 'logs': return <LogsPage />;
