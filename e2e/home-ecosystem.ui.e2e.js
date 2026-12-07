@@ -1,5 +1,5 @@
 // Home page (/): ecosystem hero + workspace card, Live Jobs (20 a page, details
-// drawer, Quick Apply with one CV to one job or up to 10), and Request Talent landing
+// drawer, Quick Apply with one CV, real applicant counts), and Request Talent landing
 // in the admin's Talent Requests. Needs the web app built (npm run build).
 const { test, expect } = require('@playwright/test');
 
@@ -65,7 +65,7 @@ test('header: five links, Services menu, Request Talent jumps to the form; works
   expect(errors).toEqual([]);
 });
 
-test('Live Jobs: 20 jobs a page with Load more, details drawer, skill match', async ({ page, request }) => {
+test('Live Jobs: 20 at a time, more load on scroll, details drawer, skill match', async ({ page, request }) => {
   const token = await adminToken(request);
   const prefix = `Paged${tag()}`;
   await makeJobs(request, token, prefix, 22);
@@ -74,14 +74,16 @@ test('Live Jobs: 20 jobs a page with Load more, details drawer, skill match', as
   await board.getByTestId('jobs-search').fill(prefix);
   await expect(board.getByTestId('job-card')).toHaveCount(20);
   await expect(board.getByTestId('jobs-count')).toHaveText('Showing 20 of 22 open jobs');
-  await board.getByTestId('jobs-load-more').click();
+  await expect(board.getByTestId('job-select')).toHaveCount(0); // no checkboxes any more
+  await board.getByTestId('jobs-sentinel').scrollIntoViewIfNeeded();
   await expect(board.getByTestId('job-card')).toHaveCount(22);
-  await expect(board.getByTestId('jobs-load-more')).toHaveCount(0);
+  await expect(board.getByTestId('jobs-count')).toHaveText('Showing 22 of 22 open jobs');
+  await expect(board.getByTestId('jobs-sentinel')).toHaveCount(0);
 
   const first = board.getByTestId('job-card').first();
   await expect(first).toContainText('HomeCo');
   await expect(first).toContainText('On-site');
-  await expect(first).toContainText('0 applicants');
+  await expect(first.getByTestId('applicants-count')).toHaveText('Be the first to apply');
   await expect(first).toContainText(/₹/);
 
   // skill match from skills the visitor types
@@ -135,7 +137,7 @@ test('Quick Apply one job: file checks, upload, Applied badge, recruiter gets CV
   await modal.getByRole('button', { name: 'Done' }).click();
   await expect(card.getByTestId('applied-badge')).toBeVisible();
   await expect(card.getByTestId('quick-apply')).toBeDisabled();
-  await expect(card.getByTestId('job-select')).toBeDisabled();
+  await expect(card.getByTestId('applicants-count')).toHaveText('1 applied');
   await expect(board.getByTestId('quick-apply-notice')).toContainText(`Applied to ${prefix} Role 00 at HomeCo`);
 
   // the recruiter sees the guest's contact details and a link to the CV
@@ -152,40 +154,23 @@ test('Quick Apply one job: file checks, upload, Applied badge, recruiter gets CV
   await expect(card.getByTestId('applied-badge')).toBeVisible();
 });
 
-test('Quick Apply selected: up to 10 jobs, one CV, all marked Applied', async ({ page, request }) => {
+test('applicant counts are real: a second applicant shows "2 applied"', async ({ page, request }) => {
   const token = await adminToken(request);
-  const prefix = `Multi${tag()}`;
-  const jobs = await makeJobs(request, token, prefix, 11);
+  const prefix = `Count${tag()}`;
+  const [job] = await makeJobs(request, token, prefix, 1);
+  for (const who of ['Ravi Kumar', 'Meera Nair']) {
+    const fd = { name: who, email: `${who.split(' ')[0].toLowerCase()}-${tag()}@example.com`, consent: 'true', jobId: job.id,
+      cv: { name: 'cv.pdf', mimeType: 'application/pdf', buffer: PDF } };
+    const r = await request.post('/api/public/quick-apply', { multipart: fd });
+    expect(r.status()).toBe(201);
+  }
   await page.goto('/');
   const board = page.getByTestId('live-jobs');
   await board.getByTestId('jobs-search').fill(prefix);
-  await expect(board.getByTestId('job-card')).toHaveCount(11);
-  const boxes = board.getByTestId('job-select');
-  for (let i = 0; i < 10; i++) await boxes.nth(i).check();
-  await expect(board.getByTestId('selection-bar')).toContainText('10 / 10 selected');
-  await boxes.nth(10).click();
-  await expect(boxes.nth(10)).not.toBeChecked();
-  await expect(board.getByTestId('cap-note')).toHaveText('You can select up to 10 jobs at a time.');
-  // keep 3, apply to them together
-  for (let i = 3; i < 10; i++) await boxes.nth(i).uncheck();
-  const picked = await Promise.all([0, 1, 2].map((i) => board.getByTestId('job-card').nth(i).getAttribute('data-job-id')));
-  await board.getByTestId('quick-apply-selected').click();
-  const modal = page.getByTestId('quick-apply-modal');
-  await expect(modal.getByRole('list', { name: 'Jobs you are applying to' }).getByRole('listitem')).toHaveCount(3);
-  await modal.getByTestId('qa-file-input').setInputFiles({ name: 'cv.pdf', mimeType: 'application/pdf', buffer: PDF });
-  await modal.getByTestId('qa-name').fill('Ravi Kumar');
-  await modal.getByTestId('qa-email').fill(`ravi-${tag()}@example.com`);
-  await modal.getByTestId('qa-consent').check();
-  await modal.getByTestId('qa-submit').click();
-  await expect(modal.getByTestId('quick-apply-done')).toContainText('Your CV was sent to 3 jobs');
-  await modal.getByTestId('quick-apply-close').click();
-  await expect(board.getByTestId('applied-badge')).toHaveCount(3);
-  await expect(board.getByTestId('selection-bar')).toHaveCount(0);
-  expect(picked.every((id) => jobs.some((j) => j.id === id))).toBe(true);
-  for (const id of picked) {
-    const apps = await (await request.get(`/api/recruiter/jobs/${id}/applicants`, { headers: { Authorization: `Bearer ${token}` } })).json();
-    expect(apps.applicants.some((x) => x.userName === 'Ravi Kumar')).toBe(true);
-  }
+  const card = board.locator(`[data-job-id="${job.id}"]`);
+  await expect(card.getByTestId('applicants-count')).toHaveText('2 applied');
+  await card.getByTestId('view-details').click();
+  await expect(page.getByTestId('job-drawer')).toContainText('Applicants');
 });
 
 test('Request Talent: validation, success, and the lead in admin Talent Requests', async ({ page, request }) => {
@@ -241,4 +226,23 @@ test('phone: home fits the screen, Quick Apply opens as a sheet, dark mode works
     await expect(page.getByTestId('quick-apply-modal')).toHaveCount(0);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test.describe('Jobs header on a phone (signed in)', () => {
+  test('390px: the title stays readable, nothing scrolls sideways', async ({ page, request }) => {
+    const { signUpAndSignIn } = require('./career-helpers');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await signUpAndSignIn(page, request, 'Phone Jobs Member');
+    await page.goto('/jobs');
+    const h1 = page.locator('.jobs__titles h1');
+    await expect(h1).toBeVisible();
+    // the title is at most two short lines (it used to break one word per line)
+    const box = await h1.boundingBox();
+    const lineHeight = await h1.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.2);
+    expect(box.height).toBeLessThanOrEqual(lineHeight * 2 + 2);
+    expect(box.width).toBeGreaterThan(200);
+    // "My applications" is on screen and the page doesn't scroll sideways
+    await expect(page.getByTestId('my-applications')).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
 });

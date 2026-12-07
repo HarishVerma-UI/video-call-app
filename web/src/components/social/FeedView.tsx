@@ -8,6 +8,7 @@ import { ago } from '../../format';
 import { uploadFile } from '../../upload';
 import { RichText } from './RichText';
 import { ConnectButton, EmojiPicker, ProfileAvatar, roleBadges } from './common';
+import { confirmDialog } from '../ConfirmDialog';
 
 type FeedNav = {
   openUser: (id: string) => void;
@@ -74,7 +75,7 @@ function PostCard({ post, api, me, isAdmin, onChange, onDelete, nav, saved, onTo
     }
   };
   const del = async () => {
-    if (!window.confirm('Delete this post?')) return;
+    if (!(await confirmDialog({ title: 'Delete this post?', message: 'This cannot be undone.', danger: true }))) return;
     try {
       await api.deletePost(post.id);
       onDelete(post.id);

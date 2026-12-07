@@ -86,8 +86,9 @@ test.describe('UI: Admin dashboard', () => {
     await page.getByLabel('Filter by role').selectOption('');
 
     // Step 6: delete (with confirmation)
-    page.once('dialog', (dialog) => dialog.accept());
     await row.getByTitle('Delete user').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('Delete 1 user?');
+    await page.getByTestId('confirm-ok').click();
     await expect(row).toHaveCount(0);
     // Step 7: the deletion is in the audit log
     await adminNav(page, 'Activity Logs');

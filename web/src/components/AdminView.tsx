@@ -6,6 +6,7 @@ import { BriefcaseIcon, CloseIcon, PencilIcon, PlusIcon, ShieldIcon, TrashIcon, 
 import { Line } from './Line';
 import { Avatar } from './RoomBadge';
 import { uploadFile } from '../upload';
+import { confirmDialog } from './ConfirmDialog';
 
 type Draft = { name: string; email: string; password: string; role: UserRole };
 const ADMIN_DIRECTORY_PAGE_SIZE = 50;
@@ -365,7 +366,7 @@ function AdsManager() {
     try { await api.adminUpdateAd(ad.id, { active: !ad.active }); load(); } catch (ex) { setErr(ex instanceof ApiError ? ex.message : 'Could not update the ad.'); }
   };
   const remove = async (ad: Ad) => {
-    if (!window.confirm(`Delete ad “${ad.title}”?`)) return;
+    if (!(await confirmDialog({ title: 'Delete this ad?', message: `“${ad.title}” will be removed.`, danger: true }))) return;
     setErr(null);
     try { await api.adminDeleteAd(ad.id); load(); } catch (ex) { setErr(ex instanceof ApiError ? ex.message : 'Could not delete the ad.'); }
   };
@@ -822,7 +823,7 @@ function JobsManager() {
   useEffect(() => load(), [load]);
 
   const remove = async (job: Job) => {
-    if (!window.confirm(`Delete “${job.title}”? Applications to it will be removed too.`)) return;
+    if (!(await confirmDialog({ title: 'Delete this job?', message: `“${job.title}” and its applications will be removed.`, danger: true }))) return;
     setErr(null);
     try { await api.adminDeleteJob(job.id); load(); } catch (ex) { setErr(ex instanceof ApiError ? ex.message : 'Could not delete the job.'); }
   };
@@ -959,7 +960,7 @@ export function AdminView() {
     void loadDashboard();
   };
   const remove = async (u: AuthUser) => {
-    if (!window.confirm(`Delete ${u.name || u.email}? This cannot be undone.`)) return;
+    if (!(await confirmDialog({ title: `Delete ${u.name || u.email}?`, message: 'This cannot be undone.', danger: true }))) return;
     setFlash(null);
     setError(null);
     try {

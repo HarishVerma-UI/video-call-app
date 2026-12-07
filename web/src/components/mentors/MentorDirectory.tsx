@@ -9,6 +9,7 @@ import { atsScore } from '../career/ats';
 import { cvFromProfile } from '../career/MasterCv';
 import { Pager } from '../Pager';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Stars, Toast, useToast } from './shared';
+import { confirmDialog } from '../ConfirmDialog';
 
 const MENTOR_PAGE = 12;
 
@@ -59,7 +60,7 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
   const past = mine.filter((s) => s.status !== 'pending' && s.status !== 'confirmed').slice(0, 8);
 
   const cancel = async (s: MentorSession) => {
-    if (!window.confirm(`Cancel your 1:1 with ${s.mentorName} on ${fmtWhen(s.startAt)}?`)) return;
+    if (!(await confirmDialog({ title: 'Cancel this session?', message: `Your 1:1 with ${s.mentorName} on ${fmtWhen(s.startAt)} will be cancelled and your mentor told.`, confirmLabel: 'Cancel session', cancelLabel: 'Keep it', danger: true }))) return;
     try { await api.mentorSessionAction(s.id, 'cancel'); setToast('Session cancelled. We told your mentor.'); reloadSessions(); load(); } catch (e) { setToast(errText(e, 'Could not cancel.')); }
   };
 

@@ -6,6 +6,7 @@
 // devices. "Save to my profile" makes a resume the master CV that the profile, Jobs
 // and talent partners use; a resume can also be published at /cv/<handle>.
 import type { CvData, TemplateId } from '../CvPaper';
+import { bestGroupIndex, hasSkill, joinSkills, splitSkills } from '../skillPlace.ts';
 
 /* ================= types ================= */
 export type SectionKind =
@@ -231,7 +232,8 @@ export const mainResumeOf = (s: Store): ResumeDoc | null =>
 const CV_KINDS: SectionKind[] = ['summary', 'profiles', 'experience', 'education', 'skills'];
 /** Same CV content? (compares only what a CV carries, never the design) */
 export const sameCvContent = (a: CvData, b: CvData) => {
-  const pick = (c: CvData) => JSON.stringify([c.name, c.title, c.email, c.phone, c.location, c.summary, c.skills, c.experience, c.education]);
+  const skillSet = (c: CvData) => [...new Set(c.skills.map((x) => x.trim().toLowerCase()))].sort();
+  const pick = (c: CvData) => JSON.stringify([c.name, c.title, c.email, c.phone, c.location, c.summary, skillSet(c), c.experience, c.education]);
   return pick(a) === pick(b);
 };
 
@@ -243,17 +245,36 @@ export const sameCvContent = (a: CvData, b: CvData) => {
 export function applyCvContent(d: ResumeDoc, cv: CvData): ResumeDoc {
   const body = fromCvData(cv, d.design);
   const incoming = new Map(body.sections.map((x) => [x.kind, x]));
+  // Skills keep the member's own layout: their sections and groups ("Frontend: React,
+  // Angular") stay; skills the CV dropped are removed, new ones go where they fit.
+  // Only a grouped CV (an upload with categories) replaces grouped sections outright.
+  const want = cv.skills;
+  const cvGroups = incoming.get('skills');
+  incoming.delete('skills');
+  const hasSkillsSection = d.sections.some((sec) => sec.kind === 'skills');
+  const keep = (name: string) => !want.length || hasSkill(want, name);
   const sections = d.sections.map((sec) => {
     if (!CV_KINDS.includes(sec.kind)) return sec;
+    if (sec.kind === 'skills') {
+      if (cv.skillGroups?.length && isGrouped(sec) && cvGroups) return { ...sec, items: cvGroups.items };
+      return {
+        ...sec,
+        items: sec.items
+          .map((i) => (i.keywords?.trim() ? { ...i, keywords: splitSkills(i.keywords).filter(keep).join(', ') } : i))
+          .filter((i) => i.keywords?.trim() || (i.title && (isGrouped(sec) ? false : keep(i.title)))),
+      };
+    }
     const next = incoming.get(sec.kind);
     incoming.delete(sec.kind);
     if (!next) return sec.kind === 'profiles' ? sec : { ...sec, items: [], text: '' };
     return { ...sec, items: next.items, text: next.text };
   });
+  let out: ResumeBody = { ...d, sections: [...sections, ...incoming.values(), ...(!hasSkillsSection && cvGroups?.items.length ? [cvGroups] : [])] };
+  if (hasSkillsSection) for (const sk of want) out = addSkillToResume(out, sk);
   return {
     ...d,
     basics: { ...body.basics, photo: d.basics.photo, website: d.basics.website },
-    sections: [...sections, ...incoming.values()],
+    sections: out.sections,
   };
 }
 
@@ -303,7 +324,18 @@ export function saveMeta(userId: string, m: SyncMeta) { try { localStorage.setIt
 export function normalizeStore(s: Partial<Store> | null | undefined): Store {
   const cutoff = Date.now() - TRASH_DAYS * 864e5;
   const docs = (s?.docs ?? []).filter((d) => !d.deletedAt || Date.parse(d.deletedAt) > cutoff).map(normalizeDoc);
-  return { docs, apps: (s?.apps ?? []).map((a) => ({ ...newApplication(), ...a })) };
+  return oneMainCv({ docs, apps: (s?.apps ?? []).map((a) => ({ ...newApplication(), ...a })) });
+}
+/**
+ * Exactly one main CV. Two can appear when a second device (or an early page load)
+ * created one before the account's copy arrived; the oldest is the member's real CV,
+ * so it keeps the tag and its design, and the newer one becomes an ordinary CV.
+ */
+export function oneMainCv(s: Store): Store {
+  const mains = s.docs.filter((d) => d.kind === 'resume' && !d.deletedAt && d.tags.includes(MASTER_TAG));
+  if (mains.length < 2) return s;
+  const keep = mains.reduce((a, b) => (String(a.createdAt) <= String(b.createdAt) ? a : b));
+  return { ...s, docs: s.docs.map((d) => (d !== keep && mains.includes(d) ? { ...d, tags: d.tags.filter((t) => t !== MASTER_TAG) } : d)) };
 }
 export function loadStore(userId: string): Store {
   try {
@@ -321,7 +353,7 @@ export function mergeStores(a: Store, b: Store): Store {
     for (const d of [...x, ...y]) { const cur = m.get(d.id); if (!cur || String(d.updatedAt) > String(cur.updatedAt)) m.set(d.id, d); }
     return [...m.values()].sort((p, q) => String(q.updatedAt).localeCompare(String(p.updatedAt)));
   };
-  return { docs: pick(a.docs, b.docs), apps: pick(a.apps, b.apps) };
+  return oneMainCv({ docs: pick(a.docs, b.docs), apps: pick(a.apps, b.apps) });
 }
 function normalizeDoc(d: Doc): Doc {
   if (d.kind === 'letter') return { ...newLetter(), ...d };
@@ -439,6 +471,49 @@ export function toCvData(r: ResumeBody): CvData {
     })),
     education: itemsOf(r, 'education').map((e) => ({ degree: e.title, school: e.subtitle, year: fmtDate(e.end || e.start, f) })),
     ...(links.length ? { links: links.join(' • ') } : {}),
+  };
+}
+
+/* ---------- adding a skill where the member keeps their skills ---------- */
+const isGrouped = (sec: Section) => sec.items.some((i) => i.keywords?.trim());
+const sectionSkills = (sec: Section) => sec.items.flatMap((i) => (i.keywords?.trim() ? splitSkills(i.keywords) : i.title ? [i.title] : []));
+/** Does the resume list this skill anywhere in a skills section? */
+export const resumeHasSkill = (r: ResumeBody, skill: string) => r.sections.filter((s) => s.kind === 'skills').some((s) => hasSkill(sectionSkills(s), skill));
+
+export interface SkillTarget { key: string; label: string; sectionId: string; itemId?: string }
+/** Where a skill can go: each group of a grouped skills section, or a flat section itself. */
+export function skillTargets(r: ResumeBody): SkillTarget[] {
+  return r.sections.filter((s) => s.kind === 'skills').flatMap((s) => (isGrouped(s)
+    ? s.items.filter((i) => i.title || i.keywords).map((i) => ({ key: `${s.id}:${i.id}`, label: i.title || s.title, sectionId: s.id, itemId: i.id }))
+    : [{ key: s.id, label: s.title, sectionId: s.id }]));
+}
+/** The target a skill fits best (first skills section; best group inside it). */
+export function suggestSkillTarget(r: ResumeBody, skill: string): SkillTarget | null {
+  const sec = r.sections.find((s) => s.kind === 'skills');
+  if (!sec) return null;
+  if (!isGrouped(sec)) return { key: sec.id, label: sec.title, sectionId: sec.id };
+  const items = sec.items.filter((i) => i.title || i.keywords);
+  const i = bestGroupIndex(items.map((x) => ({ name: x.title, items: splitSkills(x.keywords) })), skill);
+  const it = items[i];
+  return it ? { key: `${sec.id}:${it.id}`, label: it.title || sec.title, sectionId: sec.id, itemId: it.id } : null;
+}
+/**
+ * Add one skill to the member's own skills section: into the right group's keywords when
+ * they group skills, as one entry when they don't. Never into every section, never a new
+ * "Additional" group; only creates a Skills section when the resume has none.
+ */
+export function addSkillToResume(r: ResumeBody, skill: string, target?: SkillTarget | null): ResumeBody {
+  const s = skill.trim();
+  if (!s || resumeHasSkill(r, s)) return r;
+  const t = target ?? suggestSkillTarget(r, s);
+  if (!t) return { ...r, sections: [...r.sections, newSection('skills', { items: [emptyItem({ title: s })] })] };
+  return {
+    ...r,
+    sections: r.sections.map((sec) => {
+      if (sec.id !== t.sectionId) return sec;
+      if (t.itemId) return { ...sec, items: sec.items.map((i) => (i.id === t.itemId ? { ...i, keywords: joinSkills(i.keywords ?? '', s) } : i)) };
+      return { ...sec, items: [...sec.items, emptyItem({ title: s })] };
+    }),
   };
 }
 
@@ -871,4 +946,17 @@ export function appsFromCsv(text: string): Application[] {
       status: (statusIds.includes(status) ? status : 'saved') as AppStatus,
     });
   }).filter((a) => a.company || a.role);
+}
+
+/** Every listed skill with a way to remove it (flat entries and skills inside groups). */
+export function listedSkills(r: ResumeBody): { key: string; name: string; group?: string; remove: (b: ResumeBody) => ResumeBody }[] {
+  return r.sections.filter((s) => s.kind === 'skills').flatMap((sec) => sec.items.flatMap((it) => {
+    if (it.keywords?.trim()) {
+      return splitSkills(it.keywords).map((name) => ({
+        key: `${it.id}:${name}`, name, group: it.title,
+        remove: (b: ResumeBody) => ({ ...b, sections: b.sections.map((x) => (x.id !== sec.id ? x : { ...x, items: x.items.map((y) => (y.id !== it.id ? y : { ...y, keywords: splitSkills(y.keywords).filter((k) => k !== name).join(', ') })) })) }),
+      }));
+    }
+    return it.title ? [{ key: it.id, name: it.title, remove: (b: ResumeBody) => ({ ...b, sections: b.sections.map((x) => (x.id !== sec.id ? x : { ...x, items: x.items.filter((y) => y.id !== it.id) })) }) }] : [];
+  }));
 }

@@ -14,12 +14,14 @@ import { CloseIcon } from '../Icons';
 import { cvFromProfile } from '../career/MasterCv';
 import { jobText } from '../career/JdMatcher';
 import {
-  MASTER_TAG, PAGE, emptyItem, fileBase, keywordMatch, newApplication, newSection, now, resumeBody, tailoredCopy, toPlainText,
+  MASTER_TAG, PAGE, addSkillToResume, listedSkills, fileBase, keywordMatch, newApplication, newSection, now, resumeBody, tailoredCopy, toPlainText,
   type ResumeDoc, type Store,
 } from '../career/builder/model';
 import { ResumePage } from '../career/builder/Page';
 import { downloadPagePdf, pagePdfBlob, timeAgo, useBuilderStore } from '../career/builder/tools';
 import '../career/builder/builder.css';
+import { AUTO, SkillTargetPicker, targetFor } from '../career/builder/SkillTargetPicker';
+import { originalCase } from '../career/skillPlace';
 
 type Step = 'pick' | 'edit';
 type Match = { keywords: string[]; matched: string[]; missing: string[]; score: number };
@@ -306,8 +308,9 @@ function EditStep({ doc, match, job, update }: {
   update: (id: string, fn: (d: ResumeDoc) => ResumeDoc) => void;
 }) {
   const summary = doc.sections.find((s) => s.kind === 'summary');
-  const skills = doc.sections.find((s) => s.kind === 'skills');
-  const skillNames = (skills?.items ?? []).map((i) => i.title).filter(Boolean);
+  const listed = listedSkills(doc);
+  const skillNames = listed.map((x) => x.name);
+  const [target, setTarget] = useState(AUTO);
   const experience = doc.sections.find((s) => s.kind === 'experience')?.items ?? [];
   const setSummary = (text: string) => update(doc.id, (d) => (
     d.sections.some((s) => s.kind === 'summary')
@@ -315,12 +318,9 @@ function EditStep({ doc, match, job, update }: {
       : { ...d, sections: [newSection('summary', { title: 'Summary', text }), ...d.sections] }
   ));
   const setHeadline = (headline: string) => update(doc.id, (d) => ({ ...d, basics: { ...d.basics, headline } }));
-  const addSkill = (title: string) => update(doc.id, (d) => (
-    d.sections.some((s) => s.kind === 'skills')
-      ? { ...d, sections: d.sections.map((s) => (s.kind === 'skills' && !s.items.some((i) => i.title.toLowerCase() === title.toLowerCase()) ? { ...s, items: [...s.items, emptyItem({ title })] } : s)) }
-      : { ...d, sections: [...d.sections, newSection('skills', { title: 'Skills', items: [emptyItem({ title })] })] }
-  ));
-  const removeSkill = (id: string) => update(doc.id, (d) => ({ ...d, sections: d.sections.map((s) => (s.kind === 'skills' ? { ...s, items: s.items.filter((i) => i.id !== id) } : s)) }));
+  // Into the member's own skills section / group (as the job ad writes it), never into every section.
+  const addSkill = (k: string) => update(doc.id, (d) => ({ ...d, ...addSkillToResume(d, originalCase(k, job.description ?? ''), targetFor(d, target)) }));
+  const removeSkill = (key: string) => update(doc.id, (d) => { const x = listedSkills(d).find((y) => y.key === key); return x ? { ...d, ...x.remove(d) } : d; });
   const [newSkill, setNewSkill] = useState('');
 
   // What's missing for THIS job, re-checked on every edit.
@@ -382,6 +382,7 @@ function EditStep({ doc, match, job, update }: {
             </li>
           ))}
         </ul>
+        {match.missing.length > 0 && <SkillTargetPicker body={doc} value={target} onChange={setTarget} className="apply-cv__target" />}
         {match.missing.length > 0 && (
           <div className="apply-cv__kw">
             {match.missing.slice(0, 12).map((k) => (
@@ -409,8 +410,8 @@ function EditStep({ doc, match, job, update }: {
       <div className="apply-cv__skills">
         <span className="apply-cv__label">Skills</span>
         <div className="apply-cv__chips">
-          {(skills?.items ?? []).filter((i) => i.title).map((i) => (
-            <span key={i.id} className="apply-cv__chip">{i.title}<button type="button" onClick={() => removeSkill(i.id)} aria-label={`Remove ${i.title}`}>×</button></span>
+          {listed.map((x) => (
+            <span key={x.key} className="apply-cv__chip" title={x.group ? `In ${x.group}` : undefined}>{x.name}<button type="button" onClick={() => removeSkill(x.key)} aria-label={`Remove ${x.name}`}>×</button></span>
           ))}
           <form onSubmit={(e) => { e.preventDefault(); if (newSkill.trim()) { addSkill(newSkill.trim()); setNewSkill(''); } }}>
             <input className="pp-input apply-cv__add" value={newSkill} onChange={(e) => setNewSkill(e.target.value)} placeholder="Add a skill" aria-label="Add a skill" />

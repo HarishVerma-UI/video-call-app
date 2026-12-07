@@ -151,9 +151,9 @@
 
 /* profile status: read-only, red <50% · yellow 50–69% · green 70%+ */
 .rstatus { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--r-border); border-radius: 10px; background: var(--r-card); font-size: .72rem; cursor: default; user-select: none; }
-.rstatus__label { padding: 0 8px 0 6px; color: var(--r-muted); font-weight: 650; }
+.rstatus__label { padding: 0 8px 0 6px; color: var(--r-muted); font-weight: 650; white-space: nowrap; }
 .rstatus__label b { color: var(--r-text); font-variant-numeric: tabular-nums; }
-.rstatus__band { padding: 5px 9px; border-radius: 7px; color: var(--r-muted); font-weight: 650; opacity: .55; }
+.rstatus__band { white-space: nowrap; padding: 5px 9px; border-radius: 7px; color: var(--r-muted); font-weight: 650; opacity: .55; }
 .rstatus__band.is-on { opacity: 1; font-weight: 750; }
 .rstatus__band.is-bad { background: var(--r-bad-bg); color: var(--r-bad-fg); }
 .rstatus__band.is-warn { background: var(--r-warn-bg); color: var(--r-warn-fg); }
