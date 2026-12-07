@@ -155,13 +155,19 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
     finally { setLoadingMore(false); }
   }, [api, q, remoteOnly, page, hasMore, loadingMore]);
 
-  // Infinite scroll: load the next 20 when the end of the list comes into view.
+  // Infinite scroll: load the next 20 when the end of the list comes up from below.
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return undefined;
-    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) void loadMore(); }, { rootMargin: '400px 0px' });
+    // Wait until it stays in reach for a moment: a menu link that smooth-scrolls past the
+    // list (to the FAQ) only crosses it, and must not grow the page under the reader.
+    let t = 0;
+    const io = new IntersectionObserver((entries) => {
+      clearTimeout(t);
+      if (entries.some((e) => e.isIntersecting)) t = window.setTimeout(() => void loadMore(), 300);
+    }, { rootMargin: '0px 0px 400px 0px' });
     io.observe(el);
-    return () => io.disconnect();
+    return () => { clearTimeout(t); io.disconnect(); };
   }, [hasMore, loadMore, jobs]);
 
   const appliedSet = useMemo(() => new Set(applied), [applied]);

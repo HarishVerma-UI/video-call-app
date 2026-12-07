@@ -112,7 +112,8 @@ test.describe('New CV: resume builder', () => {
     await expect(page.getByTestId('rb-findings')).toContainText('Skills section');
     await page.getByTestId('rb-posting').fill('Senior Product Designer. Figma, design system, user research, prototyping. Figma expert. Design system ownership.');
     await expect(page.getByTestId('rb-match-score')).toBeVisible();
-    await expect(page.getByTestId('rb-jobmatch')).toContainText('figma');
+    // missing keywords are offered in the posting's own spelling
+    await expect(page.getByTestId('rb-jobmatch').getByTestId('rb-add-kw').filter({ hasText: 'Figma' })).toBeVisible();
     await expect(page.getByTestId('rb-plain')).toContainText('Lead Designer · Acme Corp');
 
     // Step 13: command bar (Ctrl/⌘ K) runs commands
