@@ -195,7 +195,6 @@ test.describe('Admin: AI CV Prompt editor', () => {
     expect((await request.put('/api/admin/ai/cv-prompt', { headers: { Authorization: `Bearer ${member.token}` }, data: { prompt: 'x'.repeat(80) } })).status()).toBe(403);
 
     // Step 2: admin opens Admin → AI CV Prompt
-    page.on('dialog', (d) => d.accept());
     await signInAsAdmin(page);
     await page.goto('/admin');
     await page.locator('.aa-nav__item', { hasText: 'AI CV Prompt' }).click();
@@ -251,6 +250,7 @@ test.describe('Admin: AI CV Prompt editor', () => {
 
     // Step 11: Reset to default removes the custom prompt
     await page.getByRole('button', { name: 'Reset to default' }).click();
+    await page.getByTestId('confirm-ok').click();
     await expect(page.locator('.aa-msg--ok')).toContainText('Reset to the default prompt');
     await expect(page.getByTestId('ai-prompt-page')).toContainText('Using the built-in default');
     await expect(page.getByRole('button', { name: 'Reset to default' })).toHaveCount(0);

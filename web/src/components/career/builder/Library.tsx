@@ -11,6 +11,7 @@ import {
 } from './model';
 import { LetterPage, ResumePage } from './Page';
 import { I, Ic, timeAgo } from './tools';
+import { confirmDialog } from '../../ConfirmDialog';
 
 type Sort = 'updated' | 'created' | 'name';
 
@@ -119,12 +120,12 @@ export function Library({ trash = false }: { trash?: boolean }) {
   };
   const setMain = async (d: Doc) => {
     if (d.kind !== 'resume' || d.id === mainId) return;
-    if (mainId && !confirm(`Make “${d.name}” your main CV? Job match, Templates, your profile and job applications will use it instead.`)) return;
+    if (mainId && !(await confirmDialog({ title: `Make “${d.name}” your main CV?`, message: 'Job match, your profile and job applications will use it instead.', confirmLabel: 'Make main CV' }))) return;
     toast((await makeMain(d.id)) ? `“${d.name}” is now your main CV. Job match, Templates, your profile and Jobs use it.` : 'Couldn’t save it to your profile. Please try again.');
   };
   const restore = (d: Doc) => { updateDoc(d.id, (x) => ({ ...x, deletedAt: null })); toast(`Restored “${d.name}”.`); };
-  const purge = (d: Doc) => {
-    if (!confirm(`Delete “${d.name}” forever? This can't be undone.`)) return;
+  const purge = async (d: Doc) => {
+    if (!(await confirmDialog({ title: `Delete “${d.name}” forever?`, message: 'This can’t be undone.', danger: true }))) return;
     setStore((s) => ({ ...s, docs: s.docs.filter((x) => x.id !== d.id) }));
   };
   const editTags = (d: Doc) => {

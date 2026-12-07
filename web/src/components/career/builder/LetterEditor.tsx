@@ -9,6 +9,7 @@ import {
 import { LetterPage } from './Page';
 import { VersionsPanel } from './ResumeEditor';
 import { F, I, Ic, MOD, RichBox, downloadPagePdf, pushVersion, syncText, useFitScale, useHistory } from './tools';
+import { confirmDialog } from '../../ConfirmDialog';
 
 type Tab = 'write' | 'draft' | 'versions' | 'export';
 
@@ -188,9 +189,9 @@ function DraftPanel({ doc, resumes, onDraft }: { doc: LetterDoc; resumes: Resume
       </div>
       <F label="Job posting (optional)" wide><textarea rows={6} value={posting} onChange={(e) => setPosting(e.target.value)} placeholder="Paste the job description" /></F>
       <div className="rb-inline">
-        <button className="aa-btn aa-btn--primary aa-btn--sm" disabled={!r} data-testid="rb-draft-go" onClick={() => {
+        <button className="aa-btn aa-btn--primary aa-btn--sm" disabled={!r} data-testid="rb-draft-go" onClick={async () => {
           if (!r) return;
-          if (doc.body.trim() && !confirm('Replace the current letter body with a new draft? You can undo.')) return;
+          if (doc.body.trim() && !(await confirmDialog({ title: 'Replace the letter?', message: 'The current letter body is replaced with a new draft. You can undo.', confirmLabel: 'Replace' }))) return;
           onDraft(draftLetter(resumeBody(r), { company, role, posting }), { company, subject: role ? `${role}${company ? ` at ${company}` : ''}` : doc.subject });
         }}>Write draft</button>
       </div>

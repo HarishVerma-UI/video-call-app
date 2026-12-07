@@ -75,6 +75,9 @@ test.describe('UI: Admin dashboard', () => {
     await drawer.getByLabel('Full name').fill(updatedName);
     await drawer.getByLabel('Role').selectOption('recruiter');
     await drawer.getByRole('button', { name: 'Save changes' }).click();
+    // a role change asks first
+    await expect(page.getByTestId('confirm-dialog')).toContainText('Talent Partner');
+    await page.getByTestId('confirm-ok').click();
     await expect(drawer.locator('.aa-msg--ok')).toHaveText('Saved.');
     await drawer.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(row).toContainText(updatedName);
@@ -86,8 +89,9 @@ test.describe('UI: Admin dashboard', () => {
     await page.getByLabel('Filter by role').selectOption('');
 
     // Step 6: delete (with confirmation)
-    page.once('dialog', (dialog) => dialog.accept());
     await row.getByTitle('Delete user').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('Delete 1 user?');
+    await page.getByTestId('confirm-ok').click();
     await expect(row).toHaveCount(0);
     // Step 7: the deletion is in the audit log
     await adminNav(page, 'Activity Logs');
@@ -111,6 +115,7 @@ test.describe('UI: Admin dashboard', () => {
     await expect(drawer).toContainText('You can’t remove your own super-admin access.');
     // Step 3: the server refuses the change too
     await drawer.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByTestId('confirm-ok').click();
     await expect(drawer.locator('.aa-msg:not(.aa-msg--ok)').last()).toBeVisible();
     await expect(drawer.locator('.aa-msg--ok')).toHaveCount(0);
     await drawer.getByRole('button', { name: 'Close', exact: true }).last().click();

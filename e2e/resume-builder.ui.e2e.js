@@ -112,7 +112,8 @@ test.describe('New CV: resume builder', () => {
     await expect(page.getByTestId('rb-findings')).toContainText('Skills section');
     await page.getByTestId('rb-posting').fill('Senior Product Designer. Figma, design system, user research, prototyping. Figma expert. Design system ownership.');
     await expect(page.getByTestId('rb-match-score')).toBeVisible();
-    await expect(page.getByTestId('rb-jobmatch')).toContainText('figma');
+    // missing keywords are offered in the posting's own spelling
+    await expect(page.getByTestId('rb-jobmatch').getByTestId('rb-add-kw').filter({ hasText: 'Figma' })).toBeVisible();
     await expect(page.getByTestId('rb-plain')).toContainText('Lead Designer · Acme Corp');
 
     // Step 13: command bar (Ctrl/⌘ K) runs commands
@@ -129,8 +130,8 @@ test.describe('New CV: resume builder', () => {
     await page.getByTestId('rb-tab-content').click();
     await page.getByTestId('rb-name').fill('Changed Name');
     await page.getByTestId('rb-tab-versions').click();
-    page.once('dialog', (d) => d.accept());
     await page.getByTestId('rb-version').filter({ hasText: 'Before rename' }).getByTestId('rb-version-restore').click();
+    await page.getByTestId('confirm-ok').click();
     await expect(preview.locator('.rb-name')).toHaveText('Asha Rao');
 
     // Step 15: exports download real files
@@ -147,8 +148,8 @@ test.describe('New CV: resume builder', () => {
     }
 
     // Step 16: save to my profile (replaces the profile CV) → the server profile has it
-    page.once('dialog', (d) => d.accept()); // "Replace it with this resume?"
     await page.getByTestId('rb-save-profile').click();
+    await page.getByTestId('confirm-ok').click({ timeout: 3000 }).catch(() => {}); // "Replace it with this resume?" (only when names differ)
     await expect(page.getByTestId('rb-share')).toContainText('Saved to your profile');
     const token = await page.evaluate(() => JSON.parse(localStorage.getItem('huddle:session')).token);
     const prof = await savedProfile(request, token);
@@ -311,8 +312,8 @@ test.describe('New CV: resume builder', () => {
 
     // switching the main CV asks first, and moves the badge
     const pm = page.getByTestId('rb-doc').filter({ has: page.getByText('Product Manager') });
-    page.once('dialog', (d) => d.accept());
     await pm.getByTestId('rb-make-main').click();
+    await page.getByTestId('confirm-ok').click();
     await expect(pm.getByTestId('rb-main-badge')).toBeVisible();
     await expect(page.getByTestId('rb-main-badge')).toHaveCount(1);
     expect((await savedProfile(request, token)).headline).toBe('Product Manager');

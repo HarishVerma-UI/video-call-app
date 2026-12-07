@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
 import { usePresence } from '../../presence';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Toast, useToast } from './shared';
+import { confirmDialog } from '../ConfirmDialog';
 
 const DAY_TIMES = ['09:00', '10:00', '11:30', '14:00', '16:30', '18:00', '19:30', '21:00'];
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -170,7 +171,7 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                         <button type="button" className="btn btn--primary btn--small" onClick={() => joinRoom(s.roomId)} title={s.joinUrl} data-testid="studio-join">Join Meet →</button>
                         {started
                           ? <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => void act(s, 'complete', 'Marked done. We asked you both for a rating.')} data-testid="studio-complete">Mark done</button>
-                          : <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => { if (window.confirm(`Cancel the 1:1 with ${s.menteeName}?`)) void act(s, 'cancel', 'Session cancelled. We told the mentee.'); }}>Cancel</button>}
+                          : <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => { void confirmDialog({ title: 'Cancel this session?', message: `The 1:1 with ${s.menteeName} will be cancelled and they will be told.`, confirmLabel: 'Cancel session', cancelLabel: 'Keep it', danger: true }).then((ok) => { if (ok) void act(s, 'cancel', 'Session cancelled. We told the mentee.'); }); }}>Cancel</button>}
                       </div>
                     </li>
                   );

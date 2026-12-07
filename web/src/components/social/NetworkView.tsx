@@ -4,6 +4,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
 import { ConnectButton, ProfileAvatar, roleBadges } from './common';
 import { Pager } from '../Pager';
+import { confirmDialog } from '../ConfirmDialog';
 
 const CONN_PAGE = 20;
 type ConnCounts = { total: number; matched: number; mentors: number; online: number };
@@ -110,7 +111,7 @@ export function NetworkView({ openUser, openMessages, query: topQuery, onQueryCh
   };
 
   const removeConnection = async (profile: Profile) => {
-    if (!window.confirm(`Remove ${profile.name || 'this member'} from your connections?`)) return;
+    if (!(await confirmDialog({ title: `Remove ${profile.name || 'this member'}?`, message: 'They will be removed from your connections.', confirmLabel: 'Remove', danger: true }))) return;
     setActionError('');
     setOpenMenuId(null);
     try {

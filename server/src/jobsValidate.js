@@ -12,8 +12,9 @@ export const JOB_CATS = ['tech', 'data', 'design', 'product', 'sales', 'marketin
 export const JOB_TYPES = ['full-time', 'part-time', 'contract', 'internship'];
 export const JOB_EXPS = ['entry', 'mid', 'senior', 'lead'];
 // The hiring pipeline, in order; 'rejected' = not selected (any stage).
-export const APPLICATION_STATUSES = ['applied', 'shortlisted', 'interview', 'offer', 'hired', 'rejected'];
-export const emptyStatusCounts = () => ({ applied: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0 });
+// 'viewed' = a talent partner opened it; 'on_hold' = paused; 'hired' reads "Selected".
+export const APPLICATION_STATUSES = ['applied', 'viewed', 'shortlisted', 'interview', 'on_hold', 'offer', 'hired', 'rejected'];
+export const emptyStatusCounts = () => Object.fromEntries(APPLICATION_STATUSES.map((s) => [s, 0]));
 
 export function jobPatchFrom(body, { partial }) {
   const patch = {};

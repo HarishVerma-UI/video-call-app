@@ -1,5 +1,7 @@
 // Admin: upload a CV → the parser prefills a form → create the member's account + profile
 // and attach the file. The member signs in later with a one-time email code (no password).
+// Talent partners with "Create candidates" use the same screen (mode="partner"): always a
+// job seeker, never a mentor, and the finished screen offers "Put forward for jobs".
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { AuthUser, Education, Experience } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
@@ -20,8 +22,13 @@ function Field({ label, children, wide, error }: { label: string; children: Reac
   );
 }
 
-export function CreateFromCvPage({ goUsers }: { goUsers: () => void }) {
+export function CreateFromCvPage({ goUsers, mode = 'admin', onPutForward }: {
+  goUsers: () => void;
+  mode?: 'admin' | 'partner';
+  onPutForward?: (u: AuthUser) => void;
+}) {
   const { api } = useAuth();
+  const partner = mode === 'partner';
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [ct, setCt] = useState('');
@@ -67,13 +74,14 @@ export function CreateFromCvPage({ goUsers }: { goUsers: () => void }) {
     setSaving(true); setError(''); setFields({});
     try {
       const skills = form.skills.split(',').map((s) => s.trim()).filter(Boolean);
-      const res = await api.adminCreateFromCv({
-        name: form.name, email: form.email, role: form.role, mentor: form.mentor, headline: form.headline,
+      const input = {
+        name: form.name, email: form.email, role: partner ? 'member' as const : form.role, mentor: partner ? false : form.mentor, headline: form.headline,
         bio: form.bio, location: form.location, mobile: form.mobile, skills, experience, education, sendWelcome: form.sendWelcome,
-      });
+      };
+      const res = partner ? await api.recruiterCreateCandidate(input) : await api.adminCreateFromCv(input);
       let cv = false;
       if (file) {
-        try { await api.adminAttachCv(res.user.id, file, ct, file.name); cv = true; }
+        try { await (partner ? api.recruiterAttachCandidateCv : api.adminAttachCv)(res.user.id, file, ct, file.name); cv = true; }
         catch (err) { setError(`Profile created, but the CV file couldn’t be attached: ${(err as Error).message}`); }
       }
       setDone({ user: res.user, emailed: res.emailed, cv });
@@ -105,7 +113,9 @@ export function CreateFromCvPage({ goUsers }: { goUsers: () => void }) {
           {error && <p className="aa-msg">{error}</p>}
           <div className="aa-form__actions">
             <button type="button" className="aa-btn" onClick={reset} data-testid="cv-create-another">Create another</button>
-            <button type="button" className="aa-btn aa-btn--primary" onClick={goUsers}>View users</button>
+            {partner && onPutForward
+              ? <button type="button" className="aa-btn aa-btn--primary" onClick={() => onPutForward(done.user)} data-testid="cv-put-forward">Put forward for jobs</button>
+              : <button type="button" className="aa-btn aa-btn--primary" onClick={goUsers}>{partner ? 'Talent Pool' : 'View users'}</button>}
           </div>
         </div>
       </div>
@@ -117,7 +127,7 @@ export function CreateFromCvPage({ goUsers }: { goUsers: () => void }) {
       <div className="aa-form">
         <p className="aa-form__hint">
           Upload a CV (PDF, DOC, DOCX or TXT, up to 5 MB). We read it and fill the form; check it, then create the account.
-          The member signs in with their email and a one-time code.
+          {partner ? ' The candidate gets a job seeker account and signs in with their email and a one-time code. If the email is already on huddlex, find them in the Talent Pool instead.' : ' The member signs in with their email and a one-time code.'}
         </p>
         <div
           className={`aa-cv__drop${parsing ? ' is-busy' : ''}`}
@@ -149,12 +159,14 @@ export function CreateFromCvPage({ goUsers }: { goUsers: () => void }) {
           <Field label="Location">
             <input value={form.location} onChange={(e) => set('location', e.target.value)} maxLength={120} />
           </Field>
-          <Field label="Account type">
-            <select value={form.role} onChange={(e) => set('role', e.target.value as Form['role'])}>
-              <option value="member">Job Seeker</option>
-              <option value="recruiter">Talent Partner</option>
-            </select>
-          </Field>
+          {!partner && (
+            <Field label="Account type">
+              <select value={form.role} onChange={(e) => set('role', e.target.value as Form['role'])}>
+                <option value="member">Job Seeker</option>
+                <option value="recruiter">Talent Partner</option>
+              </select>
+            </Field>
+          )}
           <Field label="Skills (comma separated)" wide>
             <input value={form.skills} onChange={(e) => set('skills', e.target.value)} data-testid="cv-skills" />
           </Field>
@@ -168,14 +180,14 @@ export function CreateFromCvPage({ goUsers }: { goUsers: () => void }) {
           </p>
         )}
         <div className="aa-cv__checks">
-          <label><input type="checkbox" checked={form.mentor} onChange={(e) => set('mentor', e.target.checked)} /> Also a Mentor</label>
+          {!partner && <label><input type="checkbox" checked={form.mentor} onChange={(e) => set('mentor', e.target.checked)} /> Also a Mentor</label>}
           <label><input type="checkbox" checked={form.sendWelcome} onChange={(e) => set('sendWelcome', e.target.checked)} /> Email them how to sign in</label>
         </div>
         {error && <p className="aa-msg" role="alert">{error}</p>}
         <div className="aa-form__actions">
           <button type="button" className="aa-btn" onClick={reset} disabled={saving}>Clear</button>
           <button type="submit" className="aa-btn aa-btn--primary" disabled={saving || parsing} data-testid="cv-create-submit">
-            {saving ? 'Creating…' : 'Create profile'}
+            {saving ? 'Creating…' : partner ? 'Create candidate' : 'Create profile'}
           </button>
         </div>
       </div>

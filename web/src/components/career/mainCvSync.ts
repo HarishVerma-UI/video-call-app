@@ -12,7 +12,9 @@ export async function putMainCv(api: ApiClient, userId: string, cv: CvData, vers
     const w = await api.careerWorkspace();
     const server = normalizeStore(w.store as Partial<Store> | null);
     const meta = loadMeta(userId);
-    const base = meta.pending ? mergeStores(server, loadStore(userId)) : server;
+    // Merge with this browser's copy too (newest edit per document wins), so a template
+    // or design change that hasn't reached the account yet is never overwritten.
+    const base = mergeStores(server, loadStore(userId));
     const { store, changed } = withMainCv(base, cv, versionName);
     if (!changed && !meta.pending) return false;
     try {

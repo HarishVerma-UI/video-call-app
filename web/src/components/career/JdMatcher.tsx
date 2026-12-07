@@ -14,6 +14,18 @@ import { cvErrorText } from '../../profile/ProfileContext';
 import { atsScore, atsTone, roleFromJobDescription, type RoleProfile } from './ats';
 import { I, P, ScanPanel, ScoreRing, useScanRunner, type StudioSection } from './CareerDashboard';
 import type { CvData } from './CvPaper';
+import { addSkillToCv, hasSkill, originalCase, splitSkills } from './skillPlace';
+
+/** New flat skills into the member's own groups: removed ones go, new ones land where they fit. */
+function regroup(c: CvData, skills: string[]): Pick<CvData, 'skills' | 'skillGroups'> {
+  if (!c.skillGroups?.length) return { skills, skillGroups: undefined };
+  const groups = c.skillGroups
+    .map((g) => ({ ...g, items: splitSkills(g.items).filter((x) => hasSkill(skills, x)).join(', ') }))
+    .filter((g) => g.items);
+  let next: CvData = { ...c, skills: [], skillGroups: groups };
+  for (const sk of skills) next = addSkillToCv(next, sk);
+  return { skills: next.skills, skillGroups: next.skillGroups };
+}
 import { READY_GATE, useMasterCv } from './MasterCv';
 
 const STORE = 'huddle.dash.jd.v1';
@@ -137,7 +149,8 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
       ...c,
       name: p.name || c.name, title: p.headline || c.title, email: p.email || c.email, phone: p.phone || c.phone, location: p.location || c.location,
       summary: p.summary || c.summary,
-      ...(p.skills.length ? { skills: p.skills, skillGroups: undefined } : {}),
+      // keep the member's skill groups: drop skills the text no longer has, put new ones in their best group
+      ...(p.skills.length ? regroup(c, p.skills) : {}),
       ...(p.experience.length ? { experience: p.experience } : {}),
       ...(p.education.length ? { education: p.education } : {}),
     }));
@@ -165,18 +178,10 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
   const tone = atsTone(result.score);
   const requiredYears = Number(YEARS_RE.exec(jd)?.[1] ?? 0);
   const years = cvYears(cv);
-  // Add a missing keyword to the CV. A CV with grouped skills shows the groups, not the flat
-  // list, so the keyword also goes into an "Additional skills" group to appear on the CV itself.
-  const addKeyword = (k: string) => setCv((c) => {
-    if (c.skills.some((s) => lc(s) === lc(k))) return c;
-    const groups = c.skillGroups?.length ? [...c.skillGroups] : undefined;
-    if (groups) {
-      const i = groups.findIndex((g) => /^additional skills$/i.test(g.category.trim()));
-      if (i >= 0) groups[i] = { ...groups[i], items: groups[i].items.trim() ? `${groups[i].items}, ${k}` : k };
-      else groups.push({ category: 'Additional skills', items: k });
-    }
-    return { ...c, skills: [...c.skills, k], ...(groups ? { skillGroups: groups } : {}) };
-  });
+  // Add a missing keyword to the CV, written as the job ad writes it. A CV with grouped
+  // skills gets it in the group it fits (or the one picked), never a new "Additional" group.
+  const [group, setGroup] = useState(-1);
+  const addKeyword = (k: string) => setCv((c) => addSkillToCv(c, originalCase(k, jd), group >= 0 && group < (c.skillGroups?.length ?? 0) ? group : undefined));
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true); setMsg(null);
@@ -330,9 +335,18 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
           </div>
           <div>
             <h4><I d={P.plus} size={14} /> Missing from your CV <small>(tap to add)</small> <span className="cd-mono cd-crit">{result.missing.length} missing</span></h4>
+            {(cv.skillGroups?.length ?? 0) > 1 && result.missing.length > 0 && (
+              <label className="rb-skilltarget">
+                <span>Add skills to</span>
+                <select value={group} onChange={(e) => setGroup(Number(e.target.value))} data-testid="skill-target">
+                  <option value={-1}>Best fit (automatic)</option>
+                  {cv.skillGroups!.map((g, i) => <option key={i} value={i}>{g.category}</option>)}
+                </select>
+              </label>
+            )}
             <div className="cd-chips" data-testid="ats-missing">
               {result.missing.length ? result.missing.map((k) => (
-                <button key={k} className={`cd-chip is-miss${prefMissing.includes(k) ? ' is-pref' : ''}`} onClick={() => addKeyword(k)} title={prefMissing.includes(k) ? 'Nice to have' : 'Required'}>+ {k}{prefMissing.includes(k) && <em>nice to have</em>}</button>
+                <button key={k} className={`cd-chip is-miss${prefMissing.includes(k) ? ' is-pref' : ''}`} onClick={() => addKeyword(k)} title={prefMissing.includes(k) ? 'Nice to have' : 'Required'}>+ {originalCase(k, jd)}{prefMissing.includes(k) && <em>nice to have</em>}</button>
               )) : <span className="cd-good cd-strong">Every job keyword is covered.</span>}
             </div>
             <p className="cd-muted cd-note">Only add skills you really have, talent partners check them in interviews.</p>

@@ -40,6 +40,8 @@ export interface AuthUser {
   /** OAuth provider when the account was created via social login, else null. */
   provider?: string | null;
   recruiterApplication?: RecruiterApplication | null;
+  /** Talent-partner features switched on by an admin. */
+  permissions?: TalentPermission[];
   createdAt: string;
   lastLoginAt?: string | null;
 }
@@ -384,9 +386,20 @@ export function jobCategoryLabel(c: string | null | undefined): string {
 
 export type JobType = 'full-time' | 'part-time' | 'contract' | 'internship';
 export type JobExperience = 'entry' | 'mid' | 'senior' | 'lead';
+/** Extra tools an admin can turn on for one talent partner. */
+export type TalentPermission = 'talent.search' | 'talent.stats' | 'talent.create' | 'talent.templates';
+export const TALENT_PERMISSIONS: { id: TalentPermission; label: string; hint: string }[] = [
+  { id: 'talent.search', label: 'Query builder search', hint: 'Advanced Talent Pool search with rules and saved queries' },
+  { id: 'talent.stats', label: 'Stats', hint: 'Dashboard KPIs, funnel and weekly applications' },
+  { id: 'talent.create', label: 'Create candidates', hint: 'Add candidates and apply them to jobs' },
+  { id: 'talent.templates', label: 'Custom email templates', hint: 'Edit the status emails candidates receive' },
+];
+/** Super admins have every talent-partner feature. */
+export const hasTalentPermission = (u: { role?: string; permissions?: string[] } | null | undefined, p: TalentPermission) =>
+  !!u && (u.role === 'super_admin' || u.role === 'admin' || (u.role === 'recruiter' && (u.permissions ?? []).includes(p)));
 /** The hiring pipeline, in order; 'rejected' = not selected (at any stage). */
-export type ApplicationStatus = 'applied' | 'shortlisted' | 'interview' | 'offer' | 'hired' | 'rejected';
-export const APPLICATION_STATUSES: ApplicationStatus[] = ['applied', 'shortlisted', 'interview', 'offer', 'hired', 'rejected'];
+export type ApplicationStatus = 'applied' | 'viewed' | 'shortlisted' | 'interview' | 'on_hold' | 'offer' | 'hired' | 'rejected';
+export const APPLICATION_STATUSES: ApplicationStatus[] = ['applied', 'viewed', 'shortlisted', 'interview', 'on_hold', 'offer', 'hired', 'rejected'];
 export type StatusCounts = Record<ApplicationStatus, number>;
 
 export interface Job {
@@ -444,7 +457,40 @@ export interface JobApplication {
   profile?: Profile;
   /** Applied from the public site without an account: how to reach them. */
   guest?: { email: string; phone: string };
+  /** A talent partner put this candidate forward. */
+  addedBy?: { id: string; name: string } | null;
 }
+
+/** The email a candidate would get for a status change (preview). */
+export interface StatusEmailPreview {
+  to: string;
+  subject: string;
+  text: string;
+  /** False when the template is switched off: nothing is sent. */
+  enabled: boolean;
+  source: 'partner' | 'admin' | 'default';
+}
+export interface StatusTemplate {
+  enabled: boolean;
+  subject: string;
+  body: string;
+  button: string;
+  label: string;
+  /** Changed from the default (admin) or the partner's own version. */
+  custom: boolean;
+}
+export interface StatusTemplatesResponse {
+  templates: Record<ApplicationStatus, StatusTemplate>;
+  tags: string[];
+  mailConfigured: boolean;
+}
+
+/** Talent Pool query builder. */
+export type TalentQueryField = 'skills' | 'experience' | 'readiness' | 'location' | 'headline' | 'text' | 'has_cv' | 'mentor' | 'joined' | 'app_status';
+export interface TalentRule { field: TalentQueryField; op: string; value: string | number | boolean }
+export interface TalentQuery { rules: TalentRule[]; match: 'all' | 'any'; sort?: 'readiness' | 'newest' | 'experience' }
+export interface SavedTalentQuery extends TalentQuery { id: string; name: string; at: string }
+export interface TalentResult extends DirectoryUser { readiness: number; years: number }
 
 /** Result of a Quick Apply from the public site. */
 export interface QuickApplyResult {
@@ -561,8 +607,12 @@ export interface JobInput {
 /** Applicant funnel + jobs summary for a recruiter's dashboard. */
 export interface RecruiterDashboard {
   jobCount: number;
-  funnel: { total: number } & StatusCounts;
-  jobs: Job[];
+  /** null unless an admin turned on stats for this partner. */
+  funnel: ({ total: number } & StatusCounts) | null;
+  statsLocked?: boolean;
+  /** Applications per week, last 8 weeks (with stats). */
+  weekly?: { weekStart: string; count: number }[];
+  jobs: (Job & { statusCounts?: StatusCounts })[];
   recentApplicants: JobApplication[];
 }
 
@@ -708,7 +758,7 @@ export interface ApiClient {
   // --- admin dashboard (admin role only) ---
   adminListUsers(input?: { page?: number; limit?: number; search?: string; role?: UserRole | '' }): Promise<{ users: AdminUser[]; total: number; page: number; limit: number }>;
   adminCreateUser(input: { name: string; email: string; password: string; role?: UserRole }): Promise<{ user: AuthUser }>;
-  adminUpdateUser(id: string, patch: { name?: string; email?: string; role?: UserRole; password?: string; recruiterApplicationStatus?: 'approved' | 'rejected' }): Promise<{ user: AuthUser }>;
+  adminUpdateUser(id: string, patch: { name?: string; email?: string; role?: UserRole; password?: string; recruiterApplicationStatus?: 'approved' | 'rejected'; permissions?: TalentPermission[] }): Promise<{ user: AuthUser }>;
   adminDeleteUser(id: string): Promise<{ ok: boolean; id: string }>;
   adminStats(): Promise<AdminStats>;
   adminListRecruiters(): Promise<{ recruiters: RecruiterSummary[] }>;
@@ -835,7 +885,7 @@ export interface ApiClient {
   adminUpdateJob(id: string, patch: Partial<JobInput>): Promise<{ job: Job }>;
   adminDeleteJob(id: string): Promise<{ ok: boolean; id: string }>;
   adminJobApplicants(jobId: string): Promise<{ job: Job; applicants: JobApplication[] }>;
-  adminSetApplicationStatus(id: string, status: ApplicationStatus): Promise<{ application: JobApplication }>;
+  adminSetApplicationStatus(id: string, status: ApplicationStatus, opts?: { note?: string; notify?: boolean }): Promise<{ application: JobApplication }>;
   /** Bulk-insert jobs (e.g. from the importer). Dedupes by default; pass { dedupe: false } to insert a curated batch verbatim. */
   adminImportJobs(jobs: JobInput[], opts?: { dedupe?: boolean }): Promise<{ created: number; skipped: number }>;
 
@@ -848,7 +898,21 @@ export interface ApiClient {
   recruiterApplicants(jobId: string): Promise<{ job: Job; applicants: JobApplication[] }>;
   recruiterAllApplicants(params?: { page?: number; limit?: number; search?: string; status?: ApplicationStatus | '' }): Promise<{ applicants: JobApplication[]; total: number; page: number; limit: number }>;
   recruiterListUsers(params?: { page?: number; limit?: number; search?: string; role?: UserRole | '' }): Promise<{ users: DirectoryUser[]; total: number; page: number; limit: number }>;
-  recruiterSetApplicationStatus(id: string, status: ApplicationStatus): Promise<{ application: JobApplication }>;
+  recruiterSetApplicationStatus(id: string, status: ApplicationStatus, opts?: { note?: string; notify?: boolean }): Promise<{ application: JobApplication }>;
+  recruiterPreviewStatus(id: string, status: ApplicationStatus, note?: string): Promise<{ email: StatusEmailPreview | null }>;
+  recruiterMarkViewed(id: string): Promise<{ application: JobApplication; changed: boolean }>;
+  talentSearch(q: TalentQuery & { page?: number; limit?: number }): Promise<{ users: TalentResult[]; total: number; page: number; limit: number }>;
+  talentQueries(): Promise<{ queries: SavedTalentQuery[] }>;
+  saveTalentQuery(q: TalentQuery & { name: string }): Promise<{ query: SavedTalentQuery }>;
+  deleteTalentQuery(id: string): Promise<{ ok: boolean }>;
+  recruiterOpenJobs(q?: string): Promise<{ jobs: Job[]; total: number }>;
+  recruiterCreateCandidate(input: AdminCvProfileInput): Promise<{ user: AuthUser; profile: Profile; emailed: boolean }>;
+  recruiterAttachCandidateCv(userId: string, file: Blob, contentType: string, fileName: string): Promise<{ profile: Profile }>;
+  recruiterApplyCandidate(userId: string, jobIds: string[], note?: string): Promise<{ applied: { id: string; title: string; applicationId: string }[]; skipped: { id: string; reason: 'closed' | 'external' | 'already'; title?: string }[] }>;
+  statusTemplates(scope: 'admin' | 'recruiter'): Promise<StatusTemplatesResponse>;
+  saveStatusTemplate(scope: 'admin' | 'recruiter', status: ApplicationStatus, t: { enabled: boolean; subject: string; body: string; button: string }): Promise<{ templates: StatusTemplatesResponse['templates'] }>;
+  resetStatusTemplate(scope: 'admin' | 'recruiter', status: ApplicationStatus): Promise<{ templates: StatusTemplatesResponse['templates'] }>;
+  testStatusTemplate(scope: 'admin' | 'recruiter', t: { status: ApplicationStatus; subject: string; body: string; button: string }): Promise<{ ok: true; to: string }>;
 
   // --- server logs (admin only) ---
   logs(opts?: { since?: number; level?: string; q?: string; limit?: number }): Promise<{ logs: { id: number; ts: number; level: string; message: string }[] }>;
@@ -873,6 +937,22 @@ export interface ApiClient {
  * @param onUnauthorized called when the server says the token is no longer valid
  */
 export function createApi(baseUrl: string, getToken: () => string | null, onUnauthorized?: () => void): ApiClient {
+  async function uploadCv(path: string, file: Blob, contentType: string, fileName: string): Promise<{ profile: Profile }> {
+    const token = getToken();
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': contentType, 'X-File-Name': encodeURIComponent(fileName), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: file,
+      });
+    } catch {
+      throw new ApiError(0, null);
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, data);
+    return data as { profile: Profile };
+  }
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const token = getToken();
     let res: Response;
@@ -1117,7 +1197,7 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     adminUpdateJob: (id, patch) => request('PATCH', `/api/admin/jobs/${encodeURIComponent(id)}`, patch),
     adminDeleteJob: (id) => request('DELETE', `/api/admin/jobs/${encodeURIComponent(id)}`),
     adminJobApplicants: (jobId) => request('GET', `/api/admin/jobs/${encodeURIComponent(jobId)}/applicants`),
-    adminSetApplicationStatus: (id, status) => request('PATCH', `/api/admin/applications/${encodeURIComponent(id)}`, { status }),
+    adminSetApplicationStatus: (id, status, opts = {}) => request('PATCH', `/api/admin/applications/${encodeURIComponent(id)}`, { status, ...opts }),
     adminImportJobs: (jobs, opts) => request('POST', '/api/admin/jobs/import', { jobs, dedupe: opts?.dedupe }),
     recruiterDashboard: () => request('GET', '/api/recruiter/dashboard'),
     recruiterJobs: (opts) => {
@@ -1142,7 +1222,21 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
       if (role) q.set('role', role);
       return request('GET', `/api/recruiter/users?${q}`);
     },
-    recruiterSetApplicationStatus: (id, status) => request('PATCH', `/api/recruiter/applications/${encodeURIComponent(id)}`, { status }),
+    recruiterSetApplicationStatus: (id, status, opts = {}) => request('PATCH', `/api/recruiter/applications/${encodeURIComponent(id)}`, { status, ...opts }),
+    recruiterPreviewStatus: (id, status, note = '') => request('POST', `/api/recruiter/applications/${encodeURIComponent(id)}/preview`, { status, note }),
+    recruiterMarkViewed: (id) => request('POST', `/api/recruiter/applications/${encodeURIComponent(id)}/viewed`, {}),
+    talentSearch: (q) => request('POST', '/api/recruiter/talent/search', q),
+    talentQueries: () => request('GET', '/api/recruiter/talent/queries'),
+    saveTalentQuery: (q) => request('POST', '/api/recruiter/talent/queries', q),
+    deleteTalentQuery: (id) => request('DELETE', `/api/recruiter/talent/queries/${encodeURIComponent(id)}`),
+    recruiterOpenJobs: (q = '') => request('GET', `/api/recruiter/open-jobs${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`),
+    recruiterCreateCandidate: (input) => request('POST', '/api/recruiter/candidates', input),
+    recruiterAttachCandidateCv: (userId, file, contentType, fileName) => uploadCv(`/api/recruiter/candidates/${encodeURIComponent(userId)}/cv`, file, contentType, fileName),
+    recruiterApplyCandidate: (userId, jobIds, note = '') => request('POST', `/api/recruiter/candidates/${encodeURIComponent(userId)}/apply`, { jobIds, note }),
+    statusTemplates: (scope) => request('GET', `/api/${scope}/status-templates`),
+    saveStatusTemplate: (scope, status, t) => request('PUT', `/api/${scope}/status-templates/${status}`, t),
+    resetStatusTemplate: (scope, status) => request('DELETE', `/api/${scope}/status-templates/${status}`),
+    testStatusTemplate: (scope, t) => request('POST', `/api/${scope}/status-templates/test`, t),
     listMentors: ({ category = '', q = '', page = 1, limit = 12 } = {}) => {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (category) params.set('category', category);
@@ -1158,22 +1252,7 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     saveMentorSettings: (patch) => request('PUT', '/api/mentor/studio/settings', patch),
     mentorMentee: (sessionId) => request('GET', `/api/mentor/sessions/${encodeURIComponent(sessionId)}/mentee`),
     adminCreateFromCv: (input) => request('POST', '/api/admin/users/from-cv', input),
-    adminAttachCv: async (userId, file, contentType, fileName) => {
-      const token = getToken();
-      let res: Response;
-      try {
-        res = await fetch(`${baseUrl}/api/admin/users/${encodeURIComponent(userId)}/cv`, {
-          method: 'POST',
-          headers: { Accept: 'application/json', 'Content-Type': contentType, 'X-File-Name': encodeURIComponent(fileName), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: file,
-        });
-      } catch {
-        throw new ApiError(0, null);
-      }
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new ApiError(res.status, data);
-      return data as { profile: Profile };
-    },
+    adminAttachCv: (userId, file, contentType, fileName) => uploadCv(`/api/admin/users/${encodeURIComponent(userId)}/cv`, file, contentType, fileName),
     adminListMentorSessions: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (search.trim()) params.set('search', search.trim());

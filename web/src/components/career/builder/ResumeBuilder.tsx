@@ -101,6 +101,10 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
   }, [mainDoc?.id, mainDoc?.updatedAt]);
   useEffect(() => {
     if (handledFrom.current) return;
+    // Wait for the account's copy: deciding on this browser's copy alone could make a
+    // second "Master CV" in the default template and hide the member's real one.
+    if (sync === 'loading') return;
+    const store = storeRef.current;
     const q = new URLSearchParams(location.search);
     // ?tailor=<jobId> (Jobs → "Tailor my CV"): a copy of the master CV aimed at that job,
     // opened on Checks with the job description filled in.
@@ -110,7 +114,7 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
       history.replaceState(null, '', BASE);
       api.job(tailor).then(({ job }) => {
         // Same design as the main CV; only the content gets tailored.
-        const d = tailoredCopy(mainResumeOf(store), master, job, jobText(job));
+        const d = tailoredCopy(mainResumeOf(storeRef.current), master, job, jobText(job));
         setStore((s) => ({ ...s, docs: [d, ...s.docs] }));
         nav({ v: 'doc', id: d.id, tab: 'checks' });
         toast(`Made a copy of your CV for ${job.title}. Check the missing keywords below.`);
@@ -123,10 +127,10 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
     const existing = mainResumeOf(store);
     if (existing) {
       // "Edit my CV": open the main CV as it is. Only if the CV changed elsewhere (upload,
-      // profile) is its content brought up to date, never its design or extra sections.
-      if (!sameCvContent(toCvData(existing), master) || tpl) {
+      // profile) is its content brought up to date, never its design, template or extra
+      // sections (a ?tpl= link only picks the template of a NEW CV).
+      if (!sameCvContent(toCvData(existing), master)) {
         const next = applyCvContent(pushVersionOf(existing, 'Before refresh from master CV'), master);
-        if (tpl) next.design = { ...existing.design, ...defaultDesign(tpl), page: existing.design.page };
         updateDoc(existing.id, () => next);
         // This refresh came FROM the master CV; don't echo it back.
         pushed.current = { id: existing.id, key: JSON.stringify(toCvData(next)) };
@@ -141,7 +145,7 @@ export function ResumeBuilder({ goStudio }: { goStudio: BuilderCtx['goStudio'] }
       setView({ v: 'doc', id: d.id });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sync]);
 
   const saveDoc = useCallback(async (id: string) => {
     const ok = await saveNow();

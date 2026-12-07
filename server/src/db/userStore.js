@@ -61,6 +61,7 @@ export function publicUser(u) {
     hasPassword: !!u.passwordHash,
     provider: u.provider ?? null,
     recruiterApplication: u.recruiterApplication ?? null,
+    permissions: Array.isArray(u.permissions) ? u.permissions : [],
     createdAt: u.createdAt instanceof Date ? u.createdAt.toISOString() : u.createdAt,
     lastLoginAt: u.lastLoginAt instanceof Date ? u.lastLoginAt.toISOString() : (u.lastLoginAt ?? null),
   };
@@ -122,7 +123,7 @@ export function createMemoryUserStore() {
       if (name) u.name = name;
       return { ...u };
     },
-    async adminUpdate(id, { name, email, role, passwordHash, recruiterApplication }) {
+    async adminUpdate(id, { name, email, role, passwordHash, recruiterApplication, permissions }) {
       const u = byId.get(id);
       if (!u) return null;
       if (email && email !== u.email) {
@@ -134,6 +135,7 @@ export function createMemoryUserStore() {
       if (name) u.name = name;
       if (role) u.role = role;
       if (recruiterApplication !== undefined) u.recruiterApplication = recruiterApplication;
+      if (permissions !== undefined) u.permissions = permissions;
       if (passwordHash !== undefined) {
         u.passwordHash = passwordHash;
         u.tokenVersion = (u.tokenVersion ?? 0) + 1; // force re-login on password reset
@@ -211,6 +213,7 @@ export function mongoUserStoreFromCollection(users, ObjectId, extra = {}) {
       provider: doc.provider ?? null,
       providerId: doc.providerId ?? null,
       recruiterApplication: doc.recruiterApplication ?? null,
+      permissions: Array.isArray(doc.permissions) ? doc.permissions : [],
       passwordReset: doc.passwordReset ?? null,
       tokenVersion: doc.tokenVersion ?? 0,
       createdAt: doc.createdAt,
@@ -272,7 +275,7 @@ export function mongoUserStoreFromCollection(users, ObjectId, extra = {}) {
       }
       return toUser(await users.findOne({ _id }));
     },
-    async adminUpdate(id, { name, email, role, passwordHash, recruiterApplication }) {
+    async adminUpdate(id, { name, email, role, passwordHash, recruiterApplication, permissions }) {
       const _id = oid(id);
       if (!_id) return null;
       const $set = { updatedAt: new Date() };
@@ -281,6 +284,7 @@ export function mongoUserStoreFromCollection(users, ObjectId, extra = {}) {
       if (email) $set.email = email;
       if (role) $set.role = role;
       if (recruiterApplication !== undefined) $set.recruiterApplication = recruiterApplication;
+      if (permissions !== undefined) $set.permissions = permissions;
       if (passwordHash !== undefined) {
         $set.passwordHash = passwordHash;
         $inc.tokenVersion = 1;

@@ -1,13 +1,13 @@
-// Live Jobs for the public site (home #jobs and /jobs): 20 open jobs a page from the
-// real jobs API, compact cards, a details drawer, and Quick Apply — upload one CV
-// (PDF/DOC/DOCX, 5 MB) and send it to one job or up to 10 selected jobs, no account.
+// Live Jobs for the public site (home #jobs and /jobs): open jobs from the real jobs
+// API, 20 at a time, loading more as you scroll; compact cards with the real
+// applicant count, a details drawer, and Quick Apply: upload one CV (PDF/DOC/DOCX,
+// 5 MB) and apply to the job, no account.
 // Everything that touches the browser (fetch, localStorage) runs in effects, so the
 // build-time prerender renders the section shell only.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createApi, jobCategoryLabel } from '@vca/shared';
 import { API_BASE } from '../../config';
 
-export const MAX_SELECT = 10;
 const MAX_BYTES = 5 * 1024 * 1024;
 const OK_EXT = ['pdf', 'doc', 'docx'];
 const APPLIED_KEY = 'huddlex:quick-applied';
@@ -123,14 +123,13 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [remoteOnly, setRemoteOnly] = useState(false);
-  const [selected, setSelected] = useState([]);
   const [applied, setApplied] = useState([]);
   const [mySkills, setMySkills] = useState([]);
   const [skillDraft, setSkillDraft] = useState('');
   const [detail, setDetail] = useState(null);
   const [applyFor, setApplyFor] = useState(null); // jobs[] the modal sends to
   const [notice, setNotice] = useState('');
-  const [capNote, setCapNote] = useState('');
+  const sentinel = useRef(null);
 
   useEffect(() => { setApplied(readJson(APPLIED_KEY, [])); setMySkills(readJson(SKILLS_KEY, [])); }, []);
 
@@ -145,7 +144,8 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
     return () => { live = false; clearTimeout(t); };
   }, [api, q, remoteOnly]);
 
-  const loadMore = async () => {
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
       const r = await api.publicJobs(q.trim(), { page: page + 1, limit: 20, remote: remoteOnly });
@@ -153,17 +153,24 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
       setPage(r.page); setHasMore(r.hasMore); setTotal(r.total);
     } catch { setError('More jobs could not be loaded. Try again.'); }
     finally { setLoadingMore(false); }
-  };
+  }, [api, q, remoteOnly, page, hasMore, loadingMore]);
+
+  // Infinite scroll: load the next 20 when the end of the list comes up from below.
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore || typeof IntersectionObserver === 'undefined') return undefined;
+    // Wait until it stays in reach for a moment: a menu link that smooth-scrolls past the
+    // list (to the FAQ) only crosses it, and must not grow the page under the reader.
+    let t = 0;
+    const io = new IntersectionObserver((entries) => {
+      clearTimeout(t);
+      if (entries.some((e) => e.isIntersecting)) t = window.setTimeout(() => void loadMore(), 300);
+    }, { rootMargin: '0px 0px 400px 0px' });
+    io.observe(el);
+    return () => { clearTimeout(t); io.disconnect(); };
+  }, [hasMore, loadMore, jobs]);
 
   const appliedSet = useMemo(() => new Set(applied), [applied]);
-  const toggle = (job) => {
-    setCapNote('');
-    setSelected((cur) => {
-      if (cur.some((j) => j.id === job.id)) return cur.filter((j) => j.id !== job.id);
-      if (cur.length >= MAX_SELECT) { setCapNote(`You can select up to ${MAX_SELECT} jobs at a time.`); return cur; }
-      return [...cur, job];
-    });
-  };
   const addSkills = (text) => {
     const next = [...new Set([...mySkills, ...text.split(',').map((s) => s.trim()).filter(Boolean)])].slice(0, 30);
     setMySkills(next); writeJson(SKILLS_KEY, next); setSkillDraft('');
@@ -172,7 +179,8 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
 
   const onApplied = useCallback((ids, msg) => {
     setApplied((cur) => { const next = [...new Set([...cur, ...ids])]; writeJson(APPLIED_KEY, next); return next; });
-    setSelected((cur) => cur.filter((j) => !ids.includes(j.id)));
+    // The real count just went up by one for each job the CV reached.
+    setJobs((cur) => cur?.map((j) => (ids.includes(j.id) ? { ...j, applicants: (j.applicants ?? 0) + 1 } : j)) ?? cur);
     setNotice(msg);
   }, []);
   const closeApply = useCallback(() => setApplyFor(null), []);
@@ -187,7 +195,7 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
             <p className="text-xs font-bold uppercase tracking-widest text-[#1E6BFF] dark:text-blue-400">Live jobs · Quick Apply with one CV</p>
             <h2 id={`${id}-title`} className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight">Open roles you can apply to today</h2>
             <p className="mt-3 text-sm sm:text-base leading-7 text-slate-600 dark:text-slate-300">
-              Pick a job, or select up to <strong className="text-slate-900 dark:text-white">{MAX_SELECT} jobs</strong>, upload your CV once and apply. No account needed.
+              Pick a job, upload your CV once and apply in under a minute. No account needed.
             </p>
           </div>
         </div>
@@ -226,21 +234,6 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
         </div>
       )}
 
-      {/* selection bar */}
-      <div className="sticky top-16 z-20 mt-4" aria-live="polite">
-        {(selected.length > 0 || capNote) && (
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50/95 px-4 py-3 backdrop-blur dark:bg-slate-900/95 dark:border-blue-900" data-testid="selection-bar">
-            <span className="text-sm font-bold text-slate-900 dark:text-white">{selected.length} / {MAX_SELECT} selected</span>
-            {capNote && <span className="text-xs font-semibold text-amber-700 dark:text-amber-300" data-testid="cap-note">{capNote}</span>}
-            <span className="flex-1" />
-            <button type="button" onClick={() => { setSelected([]); setCapNote(''); }} className="text-xs font-bold text-slate-600 hover:text-slate-900 dark:text-slate-300">Clear</button>
-            <button type="button" disabled={!selected.length} onClick={() => openApply(selected)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] disabled:opacity-50 text-white text-sm font-bold" data-testid="quick-apply-selected">
-              <Ico d={I.zap} /> Quick Apply Selected ({selected.length})
-            </button>
-          </div>
-        )}
-      </div>
       {notice && (
         <div role="status" className="mt-4 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800 dark:text-emerald-200" data-testid="quick-apply-notice">
           <Ico d={I.check} className="w-5 h-5 shrink-0" />
@@ -264,15 +257,19 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
             <p className="mb-3 text-xs font-semibold text-slate-500 dark:text-slate-400" data-testid="jobs-count">Showing {jobs.length} of {total} open job{total === 1 ? '' : 's'}</p>
             <ul className="hl-grid grid-cols-1 lg:grid-cols-2 gap-3">
               {jobs.map((j) => (
-                <JobCard key={j.id} job={j} applied={appliedSet.has(j.id)} selected={selected.some((s) => s.id === j.id)}
-                  match={skillMatch(j, mySkills)} onToggle={() => toggle(j)} onView={() => setDetail(j)} onApply={() => openApply([j])} />
+                <JobCard key={j.id} job={j} applied={appliedSet.has(j.id)}
+                  match={skillMatch(j, mySkills)} onView={() => setDetail(j)} onApply={() => openApply([j])} />
               ))}
             </ul>
             {hasMore && (
-              <div className="mt-6 text-center">
-                <button type="button" onClick={loadMore} disabled={loadingMore}
-                  className="px-6 py-3 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold hover:border-[#1E6BFF] disabled:opacity-60" data-testid="jobs-load-more">
-                  {loadingMore ? 'Loading…' : `Load more jobs (${total - jobs.length} more)`}
+              <div ref={sentinel} className="mt-6 flex flex-col items-center gap-2" data-testid="jobs-sentinel">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400" aria-live="polite" data-testid="jobs-loading-more">
+                  {loadingMore ? 'Loading more jobs…' : `${total - jobs.length} more job${total - jobs.length === 1 ? '' : 's'} below`}
+                </p>
+                {/* keyboard / no-scroll fallback: hidden until focused */}
+                <button type="button" onClick={() => void loadMore()} disabled={loadingMore}
+                  className="sr-only focus:not-sr-only px-5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-bold" data-testid="jobs-load-more">
+                  Load more jobs
                 </button>
               </div>
             )}
@@ -288,16 +285,12 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
 }
 
 /* ---------- one job card ---------- */
-function JobCard({ job: j, applied, selected, match, onToggle, onView, onApply }) {
+function JobCard({ job: j, applied, match, onView, onApply }) {
   const external = !!j.applyUrl;
   const sal = salaryText(j);
   return (
-    <li className={`relative flex flex-col rounded-2xl border p-4 transition-colors bg-white dark:bg-slate-900 ${selected ? 'border-[#1E6BFF] ring-1 ring-[#1E6BFF]' : 'border-slate-200 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-800'}`} data-testid="job-card" data-job-id={j.id}>
+    <li className="relative flex flex-col rounded-2xl border p-4 transition-colors bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-blue-300 hover:shadow-sm dark:hover:border-blue-800" data-testid="job-card" data-job-id={j.id}>
       <div className="flex items-start gap-3">
-        <input type="checkbox" checked={selected} onChange={onToggle} disabled={applied || external}
-          aria-label={external ? `${j.title} applies on the company site` : applied ? `Already applied to ${j.title}` : `Select ${j.title} at ${j.company}`}
-          title={external ? 'This job applies on the company’s own site' : applied ? 'Already applied' : 'Select for Quick Apply'}
-          className="mt-1 w-4 h-4 accent-[#1E6BFF] shrink-0 disabled:opacity-40" data-testid="job-select" />
         <span className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-[#1E6BFF] to-violet-600 text-white text-sm font-extrabold flex items-center justify-center" aria-hidden="true">
           {(j.company || '?').trim().charAt(0).toUpperCase()}
         </span>
@@ -318,7 +311,12 @@ function JobCard({ job: j, applied, selected, match, onToggle, onView, onApply }
             <div className="inline-flex items-center gap-1"><dt className="sr-only">Experience</dt><Ico d={I.brief} className="w-3.5 h-3.5" /><dd>{EXPERIENCE[j.experience] ?? j.experience}</dd></div>
             {(j.country || j.remote) && <div className="inline-flex items-center gap-1"><dt className="sr-only">Location</dt><Ico d={I.pin} className="w-3.5 h-3.5" /><dd>{j.country || 'Anywhere'}</dd></div>}
             {j.createdAt && <div className="inline-flex items-center gap-1"><dt className="sr-only">Posted</dt><Ico d={I.clock} className="w-3.5 h-3.5" /><dd>{ago(j.createdAt)}</dd></div>}
-            {typeof j.applicants === 'number' && !external && <div className="inline-flex items-center gap-1"><dt className="sr-only">Applicants</dt><Ico d={I.users} className="w-3.5 h-3.5" /><dd>{j.applicants} applicant{j.applicants === 1 ? '' : 's'}</dd></div>}
+            {!external && (
+              <div className={`inline-flex items-center gap-1 ${j.applicants ? '' : 'font-semibold text-emerald-700 dark:text-emerald-400'}`}>
+                <dt className="sr-only">Applicants</dt><Ico d={I.users} className="w-3.5 h-3.5" />
+                <dd data-testid="applicants-count">{j.applicants ? `${j.applicants} applied` : 'Be the first to apply'}</dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>

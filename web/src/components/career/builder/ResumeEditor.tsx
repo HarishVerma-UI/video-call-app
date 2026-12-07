@@ -7,7 +7,7 @@ import { CvExportBar, cvToCsv } from '../CvExport';
 import { useMasterCv } from '../MasterCv';
 import { useBuilder } from './ctx';
 import {
-  ADDABLE, FONTS, KINDS, PAGE, TEMPLATES, defaultDesign, emptyItem, fileBase, keywordMatch, newSection, readabilityChecks,
+  ADDABLE, FONTS, KINDS, PAGE, TEMPLATES, addSkillToResume, defaultDesign, emptyItem, fileBase, keywordMatch, newSection, readabilityChecks,
   resumeBody, resumeParas, buildDocx, cvPaperFor, fontCss, saveBlob, saveText, toCvData, toJsonResume, toMarkdown, toPlainText, tplInfo, uid,
   type Design, type Finding, type Item, type ResumeBody, type ResumeDoc, type Section, type SectionKind, type TplId, type Version,
 } from './model';
@@ -16,6 +16,9 @@ import {
   CommandBar, DateInput, F, I, Ic, MOD, RichBox, downloadPagePdf, fitDesign, photoToDataUrl, pushVersion, syncText, timeAgo, useFitScale, useHistory,
   type Command,
 } from './tools';
+import { confirmDialog } from '../../ConfirmDialog';
+import { AUTO, SkillTargetPicker, targetFor } from './SkillTargetPicker';
+import { originalCase } from '../skillPlace';
 
 type Tab = 'content' | 'design' | 'checks' | 'versions' | 'export' | 'notes';
 const TABS: { id: Tab; label: string }[] = [
@@ -161,10 +164,9 @@ export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?:
   const panel = (() => {
     switch (tab) {
       case 'design': return <DesignPanel body={body} setDesign={setDesign} fit={fit} busy={busy} picker={picker} setPicker={setPicker} />;
-      case 'checks': return <ChecksPanel doc={doc} body={body} go={(f) => { setTab('content'); select({ sectionId: f.sectionId, itemId: f.itemId, line: f.line }); }} setPosting={(p) => updateDoc(doc.id, (d) => ({ ...d, posting: p }))} addSkill={(k) => {
-        const sec = body.sections.find((s) => s.kind === 'skills');
-        if (sec) setSection(sec.id, (s) => ({ ...s, items: [...s.items, emptyItem({ title: k })] }));
-        else change((b) => ({ ...b, sections: [...b.sections, newSection('skills', { items: [emptyItem({ title: k })] })] }));
+      case 'checks': return <ChecksPanel doc={doc} body={body} go={(f) => { setTab('content'); select({ sectionId: f.sectionId, itemId: f.itemId, line: f.line }); }} setPosting={(p) => updateDoc(doc.id, (d) => ({ ...d, posting: p }))} addSkill={(k, key) => {
+        // Into the member's own skills section / group, written as the job ad writes it.
+        change((b) => addSkillToResume(b, originalCase(k, doc.posting), targetFor(b, key)));
       }} />;
       case 'versions': return <VersionsPanel versions={doc.versions} onSave={saveVersion}
         onRestore={(v) => { change(() => structuredClone(v.data)); say(`Restored “${v.name}”`); }}
@@ -333,7 +335,7 @@ function ContentPanel({ body, change, setSection, setItem, addSection, open, set
               <button className="aa-iconbtn" onClick={() => setSection(s.id, (x) => ({ ...x, hidden: !x.hidden }))} title={s.hidden ? 'Show on page' : 'Hide from page'} aria-label={s.hidden ? `Show ${s.title}` : `Hide ${s.title}`} data-testid="rb-section-hide"><Ic d={s.hidden ? I.eyeOff : I.eye} /></button>
               <button className="aa-iconbtn" onClick={() => moveSection(s.id, si - 1)} disabled={si === 0} aria-label={`Move ${s.title} up`}><Ic d={I.up} /></button>
               <button className="aa-iconbtn" onClick={() => moveSection(s.id, si + 1)} disabled={si === body.sections.length - 1} aria-label={`Move ${s.title} down`}><Ic d={I.down} /></button>
-              <button className="aa-iconbtn aa-iconbtn--danger" onClick={() => { if (s.items.length === 0 && !s.text.trim() || confirm(`Delete the “${s.title}” section and its ${s.items.length} entries?`)) change((x) => ({ ...x, sections: x.sections.filter((y) => y.id !== s.id) })); }} aria-label={`Delete ${s.title}`}><Ic d={I.trash} /></button>
+              <button className="aa-iconbtn aa-iconbtn--danger" onClick={() => { const drop = () => change((x) => ({ ...x, sections: x.sections.filter((y) => y.id !== s.id) })); if (s.items.length === 0 && !s.text.trim()) drop(); else void confirmDialog({ title: `Delete the “${s.title}” section?`, message: `Its ${s.items.length} entries are removed too. You can undo.`, danger: true }).then((ok) => { if (ok) drop(); }); }} aria-label={`Delete ${s.title}`}><Ic d={I.trash} /></button>
             </div>
             {isOpen && (
               <div className="rb-sec__body">
@@ -516,13 +518,14 @@ function DesignPanel({ body, setDesign, fit, busy, picker, setPicker }: {
         <p className="rb-hint">CSS applied only to this resume. Use the semantic classes: <code>.rb-name</code> <code>.rb-headline</code> <code>.rb-contact</code> <code>.rb-section-title</code> <code>.rb-item-title</code> <code>.rb-item-sub</code> <code>.rb-date</code> <code>.rb-desc</code> <code>.rb-tag</code> <code>.rb-side</code> <code>.rb-main</code>.</p>
         <textarea className="aa-json rb-css" rows={7} spellCheck={false} value={d.customCss} placeholder={'.rb-section-title {\n  letter-spacing: 0.12em;\n}'} onChange={(e) => setDesign({ customCss: e.target.value.slice(0, 8000) }, 'css')} aria-label="Custom CSS" data-testid="rb-css" />
       </section>
-      <button className="aa-btn aa-btn--sm" onClick={() => { if (confirm('Reset colours, fonts and spacing to the template defaults?')) setDesign({ ...defaultDesign(d.template) }); }}>Reset design</button>
+      <button className="aa-btn aa-btn--sm" onClick={() => { void confirmDialog({ title: 'Reset the design?', message: 'Colours, fonts and spacing go back to the template defaults. Your template stays the same.', confirmLabel: 'Reset' }).then((ok) => { if (ok) setDesign({ ...defaultDesign(d.template) }); }); }}>Reset design</button>
     </div>
   );
 }
 
 /* ================= checks ================= */
-function ChecksPanel({ doc, body, go, setPosting, addSkill }: { doc: ResumeDoc; body: ResumeBody; go: (f: Finding) => void; setPosting: (p: string) => void; addSkill: (k: string) => void }) {
+function ChecksPanel({ doc, body, go, setPosting, addSkill }: { doc: ResumeDoc; body: ResumeBody; go: (f: Finding) => void; setPosting: (p: string) => void; addSkill: (k: string, target: string) => void }) {
+  const [target, setTarget] = useState(AUTO);
   const findings = useMemo(() => readabilityChecks(body), [body]);
   const cv = useMemo(() => toCvData(body), [body]);
   const ats = useMemo(() => atsScore(cv, { hasUploadedCV: true }), [cv]);
@@ -565,8 +568,9 @@ function ChecksPanel({ doc, body, go, setPosting, addSkill }: { doc: ResumeDoc; 
             <div className="rb-card__head"><strong>Keyword match</strong><span className={`rb-score rb-score--${atsTone(match.score)}`} data-testid="rb-match-score">{match.score}%</span></div>
             <div className="rb-kw">
               {match.matched.map((k) => <span key={k} className="rb-kw__on"><Ic d={I.check} size={12} /> {k}</span>)}
-              {match.missing.map((k) => <button key={k} className="rb-kw__off" onClick={() => addSkill(k)} title="Add to Skills (only if you really have it)">+ {k}</button>)}
+              {match.missing.map((k) => <button key={k} className="rb-kw__off" onClick={() => addSkill(k, target)} title="Add to your skills (only if you really have it)" data-testid="rb-add-kw">+ {originalCase(k, doc.posting)}</button>)}
             </div>
+            {match.missing.length > 0 && <SkillTargetPicker body={body} value={target} onChange={setTarget} />}
             <p className="rb-hint">Click a missing keyword to add it to Skills, only if it's true. Better still, work it into a bullet that shows you used it.</p>
           </>
         )}
@@ -609,7 +613,7 @@ export function VersionsPanel<T>({ versions, onSave, onRestore, onDelete, render
                 <Ic d={v.auto ? I.clock : I.star} />
                 <span><strong>{v.name}</strong><small>{timeAgo(v.at)}</small></span>
                 <button className="aa-btn aa-btn--sm" onClick={() => setPeek(v)}>Preview</button>
-                <button className="aa-btn aa-btn--sm" onClick={() => { if (confirm(`Restore “${v.name}”? You can undo this.`)) onRestore(v); }} data-testid="rb-version-restore">Restore</button>
+                <button className="aa-btn aa-btn--sm" onClick={() => { void confirmDialog({ title: `Restore “${v.name}”?`, message: 'You can undo this.', confirmLabel: 'Restore' }).then((ok) => { if (ok) onRestore(v); }); }} data-testid="rb-version-restore">Restore</button>
                 <button className="aa-iconbtn aa-iconbtn--danger" onClick={() => onDelete(v.id)} aria-label={`Delete version ${v.name}`}><Ic d={I.trash} size={14} /></button>
               </li>
             ))}
@@ -650,7 +654,7 @@ function ExportPanel({ docId, body, exportAs, busy }: { docId: string; body: Res
     { id: 'jsonresume', label: 'JSON Resume', desc: 'The open jsonresume.org format, works with other tools.' },
   ];
   const save = async () => {
-    if (master.name && body.basics.name && master.name !== body.basics.name && !confirm(`Your profile CV is for “${master.name}”. Replace it with this resume (${body.basics.name})?`)) return;
+    if (master.name && body.basics.name && master.name !== body.basics.name && !(await confirmDialog({ title: 'Replace your profile CV?', message: `Your profile CV is for “${master.name}”. Replace it with this resume (${body.basics.name})?`, confirmLabel: 'Replace' }))) return;
     setSaving(true); setMsg(null);
     const ok = await makeMain(docId);
     setMsg(ok

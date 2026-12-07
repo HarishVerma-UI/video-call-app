@@ -13,6 +13,8 @@ import { StudioDashboard, StudioStatus, type StudioSection } from './CareerDashb
 import { EMPTY_CV, MasterCvProvider, useMasterCv } from './MasterCv';
 import { CV_LABELS, CvPaper, initials } from './CvPaper';
 import { ResumeBuilder } from './builder/ResumeBuilder';
+import { cvPaperFor, loadStore, mainResumeOf } from './builder/model';
+import { hasSkill, mergeSkillsIntoGroups, splitSkills } from './skillPlace';
 import '../../admin.css';
 import './career.css';
 
@@ -56,6 +58,8 @@ type ChatState = { messages: CvChatMessage[]; progress: number; suggestions: str
 function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
   const { cv, setCv, saveToProfile: saveMaster, ats } = useMasterCv();
   const { api, user } = useAuth();
+  // Preview and export in the member's own template (their main CV's), not a fixed one.
+  const paperTpl = useMemo(() => { const m = mainResumeOf(loadStore(user?.id ?? 'anon')); return m ? cvPaperFor(m.design.template) : 'modern-tech'; }, [user?.id]);
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [state, setState] = useState<ChatState | null>(() => {
     try { const raw = sessionStorage.getItem(CHAT_KEY); return raw ? JSON.parse(raw) as ChatState : null; } catch { return null; }
@@ -125,7 +129,11 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
     const slowTimer = setTimeout(() => setSlow(true), 8000);
     try {
       const r = await api.cvChat({ messages, cv });
-      setCv(() => ({ ...EMPTY_CV, ...r.cv }), 'ai'); // straight into masterCV — every screen updates
+      // Content only: the member's skill groups survive (new skills go into their best group).
+      setCv((prev) => mergeSkillsIntoGroups({
+        ...EMPTY_CV, ...r.cv, links: prev.links,
+        skillGroups: prev.skillGroups?.map((g) => ({ ...g, items: splitSkills(g.items).filter((x) => hasSkill(r.cv.skills ?? [], x)).join(', ') })).filter((g) => g.items),
+      }), 'ai'); // straight into masterCV — every screen updates
       setState({ messages: [...messages, { role: 'assistant', text: r.reply }], progress: r.progress, suggestions: r.suggestions });
       if (viewRef.current === 'min') setUnread((n) => n + 1); // reply arrived while minimised
     } catch (e) {
@@ -160,7 +168,7 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
           <div className="cp-chat-cv__actions">
             <button className="aa-btn aa-btn--sm" onClick={() => void saveToProfile()} disabled={busy} data-testid="chat-save-profile"><Ic d={ICON.check} size={14} /> Save to my profile</button>
             <button className="aa-btn aa-btn--sm" onClick={openInGenerator} disabled={busy} data-testid="chat-open-generator" title="Change template or edit by hand in New CV"><Ic d={ICON.cv} size={14} /> Edit</button>
-            <CvExportBar cv={cv} tpl="modern-tech" />
+            <CvExportBar cv={cv} tpl={paperTpl} />
           </div>
         </div>
         <div className="cp-chat-cv__bar"><span style={{ width: `${state.progress}%` }} /></div>
@@ -173,7 +181,7 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
         <div className="cp-chat-cv__paper" ref={previewRef} data-testid="chat-preview">
           <div style={{ width: 794 * scale, height: 1123 * scale, margin: '0 auto' }}>
             <div style={{ width: 794, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-              <CvPaper cv={cv} tpl="modern-tech" t={CV_LABELS} />
+              <CvPaper cv={cv} tpl={paperTpl} t={CV_LABELS} />
             </div>
           </div>
         </div>

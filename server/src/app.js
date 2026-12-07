@@ -25,6 +25,7 @@ import { createCareer } from './career.js';
 import { createLeads } from './leads.js';
 import { createBulkMail, parseSenders } from './bulkMail.js';
 import { createApplicationAlerts } from './applicationAlerts.js';
+import { createStatusTemplates } from './statusTemplates.js';
 import { createMailer } from './mailer.js';
 import { createLogStore } from './logStore.js';
 import { attachSignaling } from './signaling.js';
@@ -122,7 +123,9 @@ export function createApp(
   };
   const mailer = mailerOverride ?? createMailer({ log });
   // Late-bound notify: signaling is created further down, alerts only fire at request time.
-  const alertApplicant = createApplicationAlerts({ social, users: store, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, log });
+  // Status emails (templates: built-in → admin → partner's own); requireUser is late-bound (auth is created below).
+  const statusMail = createStatusTemplates({ settings: social.settings, users: store, requireUser: (req) => auth.requireUser(req), mailer, appUrl: config.appUrl, log });
+  const alertApplicant = createApplicationAlerts({ social, users: store, notify: (id, p) => notify(id, p), statusMail, log });
   const auth = createAuth({
     mailer,
     store,
@@ -161,7 +164,7 @@ export function createApp(
   const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
   const leads = createLeads({ settings: social.settings, requireUser: auth.requireUser, mailer, notifyTo: config.leadsEmails?.length ? config.leadsEmails : [config.adminEmail], trustProxy: config.trustProxy, log });
   const bulkMail = createBulkMail({ users: store, profiles: social.profiles, settings: social.settings, campaigns: social.mailCampaigns, requireUser: auth.requireUser, mailer, secret: config.jwtSecret, appUrl: config.appUrl, perSec: config.bulkMailPerSec ?? 5, senders: parseSenders(config.bulkMailSenders), log });
-  const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant });
+  const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant, statusMail });
   const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
   const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000 });
 
@@ -207,6 +210,7 @@ export function createApp(
     if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
     if (await leads.handle(req, res, path, url)) return; // before admin: owns /api/admin/enquiries
     if (await bulkMail.handle(req, res, path, url)) return; // /api/admin/bulk-mail, /api/mail/*
+    if (await statusMail.handle(req, res, path)) return; // /api/(admin|recruiter)/status-templates
     if (await mentors.handle(req, res, path, url)) return; // before admin: owns /api/admin/mentor-sessions
     if (await adminCv.handle(req, res, path)) return; // before admin: /api/admin/users/from-cv
     if (await admin.handle(req, res, path, url)) return;

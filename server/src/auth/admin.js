@@ -11,7 +11,7 @@ import { HttpError, readJson, sendJson } from '../http.js';
 import { DuplicateEmailError, publicUser } from '../db/userStore.js';
 import { directoryProfile, publicApplication, publicJob, publicPost, publicProfile } from '../db/socialStore.js';
 import { hashPassword } from './password.js';
-import { isSuperAdmin, isValidRole, normalizeRole } from './roles.js';
+import { cleanPermissions, isSuperAdmin, isValidRole, normalizeRole } from './roles.js';
 import { APPLICATION_STATUSES, JOB_CATS, emptyStatusCounts, jobPatchFrom } from '../jobsValidate.js';
 import { recordAudit, actorOf } from '../audit.js';
 import { applicationCvUrl } from '../recruiter.js';
@@ -127,6 +127,10 @@ export function createAdmin(opts) {
       if (e) fields.password = e;
       else patch.passwordHash = await hashPassword(body.password);
     }
+    if (body.permissions !== undefined) {
+      if (!Array.isArray(body.permissions)) fields.permissions = 'Permissions must be a list.';
+      else patch.permissions = cleanPermissions(body.permissions);
+    }
     if (body.recruiterApplicationStatus !== undefined) {
       if (!['approved', 'rejected'].includes(body.recruiterApplicationStatus)) {
         fields.recruiterApplicationStatus = 'Choose approved or rejected.';
@@ -157,7 +161,7 @@ export function createAdmin(opts) {
       throw err;
     }
     opts.log?.(`admin  updated ${updated.email}`);
-    recordAudit({ ...actorOf(admin), action: patch.role ? 'changed a user role' : 'updated a user', category: 'admin', target: `${updated.name}${patch.role ? ' → ' + normalizeRole(updated.role) : ''}` });
+    recordAudit({ ...actorOf(admin), action: patch.role ? 'changed a user role' : patch.permissions ? 'changed talent partner permissions' : 'updated a user', category: 'admin', target: `${updated.name}${patch.role ? ' → ' + normalizeRole(updated.role) : ''}${patch.permissions ? ` → ${patch.permissions.join(', ') || 'none'}` : ''}` });
     sendJson(res, 200, { user: publicUser(updated) });
   }
 
@@ -336,12 +340,12 @@ export function createAdmin(opts) {
   async function setApplicationStatus(req, res, id) {
     const admin = await requireAdmin(req);
     if (!opts.social?.jobs) throw new HttpError(503, 'Jobs are not available.');
-    const { status } = await readJson(req);
+    const { status, note, notify } = await readJson(req);
     if (!APPLICATION_STATUSES.includes(status)) throw new HttpError(400, 'Invalid status.');
     const before = await opts.social.jobs.applicationById?.(id);
     const app = await opts.social.jobs.setApplicationStatus(id, status);
     if (!app) throw new HttpError(404, 'Application not found.');
-    if (before && before.status !== status) await opts.alertApplicant?.(app, await opts.social.jobs.byId(app.jobId), status, admin);
+    if (before && before.status !== status) await opts.alertApplicant?.(app, await opts.social.jobs.byId(app.jobId), status, admin, { note, notify });
     opts.log?.(`admin  set application ${id} → ${status}`);
     sendJson(res, 200, { application: publicApplication(app) });
   }

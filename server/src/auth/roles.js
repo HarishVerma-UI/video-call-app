@@ -17,4 +17,13 @@ export const isStaff = (role) => {
 };
 
 export const ROLES = ['member', 'recruiter', 'super_admin'];
+
+/**
+ * Talent-partner features an admin switches on per partner (user.permissions):
+ * the query builder, dashboard stats, creating candidates, own email templates.
+ * Super admins always have them all.
+ */
+export const PERMISSIONS = ['talent.search', 'talent.stats', 'talent.create', 'talent.templates'];
+export const cleanPermissions = (v) => (Array.isArray(v) ? [...new Set(v.filter((p) => PERMISSIONS.includes(p)))] : []);
+export const hasPermission = (user, p) => isSuperAdmin(user?.role) || (isRecruiter(user?.role) && (user?.permissions ?? []).includes(p));
 export const isValidRole = (r) => ROLES.includes(r);

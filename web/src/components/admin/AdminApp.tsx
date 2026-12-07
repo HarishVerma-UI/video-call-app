@@ -6,7 +6,7 @@ import { BrandMark } from '../Brand';
 import { STATUS_OPTIONS, statusLabel, statusPill } from '../../applicationStatus';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ROLE_LABEL, normalizeRole, jobCategoryLabel, JOB_CATEGORIES,
+  ROLE_LABEL, TALENT_PERMISSIONS, normalizeRole, jobCategoryLabel, JOB_CATEGORIES, type ApplicationStatus, type MentorSession,
   type AdminApplication, type AdminComment, type AdminConnection, type AdminPost,
   type AdminStats, type AdminUser, type ApiClient, type MentorSessionStatus, type AuditEvent, type AuditCategory, type CvPromptSettings,
   type Job, type JobCategory, type JobExperience, type JobInput, type JobType, type Lead, type LeadStatus, type UserRole,
@@ -18,6 +18,18 @@ import { UserDetailDrawer } from './UserDetail';
 import { UserEditDrawer } from './UserEditDrawer';
 import { CreateFromCvPage } from './CreateFromCv';
 import { BulkMailPage } from './BulkMail';
+import { confirmDialog } from '../ConfirmDialog';
+import { ColCells, ColHead, ColumnsMenu, useColumns, type ColumnDef } from './columns';
+import { StatusTemplatesEditor, confirmStatusChange } from './talentTools';
+
+/** A locked checkbox column for selectable tables. */
+function selectCol<T extends { id: string }>(sel: Set<string>, toggle: (id: string) => void, allOn: boolean, toggleAll: () => void, label = 'Select'): ColumnDef<T> {
+  return {
+    id: 'sel', label: '', locked: true, className: 'aa-cellcheck',
+    head: <th key="sel" className="aa-cellcheck"><input type="checkbox" className="aa-check" checked={allOn} onChange={toggleAll} aria-label="Select all" /></th>,
+    render: (r) => <span onClick={(e) => e.stopPropagation()}><input type="checkbox" className="aa-check" checked={sel.has(r.id)} onChange={() => toggle(r.id)} aria-label={label} /></span>,
+  };
+}
 
 /* ---------- helpers ---------- */
 const AV = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#6250d6', '#008300', '#e34948'];
@@ -257,7 +269,7 @@ function DashboardPage() {
             { name: 'Shortlisted', value: stats.applicationsByStatus.shortlisted, color: 'var(--aa-s7)' },
             { name: 'Interview', value: stats.applicationsByStatus.interview, color: 'var(--aa-s4)' },
             { name: 'Offer', value: stats.applicationsByStatus.offer, color: 'var(--aa-s3)' },
-            { name: 'Hired', value: stats.applicationsByStatus.hired, color: 'var(--aa-good)' },
+            { name: 'Selected', value: stats.applicationsByStatus.hired, color: 'var(--aa-good)' },
             { name: 'Not selected', value: stats.applicationsByStatus.rejected, color: 'var(--aa-crit)' },
           ]} />
         </div>
@@ -291,9 +303,6 @@ function BulkBar({ n, children, onClear }: { n: number; children: ReactNode; onC
     </div>
   );
 }
-function HeadCheck({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return <th className="aa-cellcheck"><input type="checkbox" className="aa-check" checked={on} onChange={onToggle} aria-label="Select all" /></th>;
-}
 
 /* ================= USERS ================= */
 function UsersPage() {
@@ -308,10 +317,37 @@ function UsersPage() {
   const [edit, setEdit] = useState<AdminUser | null>(null);
   const online = useOnline();
   const onlineIds = useMemo(() => new Set(online?.users.map((u) => u.userId) ?? []), [online]);
+  const defs = useMemo<ColumnDef<AdminUser>[]>(() => [
+    selectCol<AdminUser>(sel, toggle, allOn, toggleAll),
+    { id: 'user', label: 'User', locked: true, csv: (u) => u.name, render: (u) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}{onlineIds.has(u.id) && <i className="aa-online__dot" title="Online now" />}</span><div><div className="aa-u__name">{u.name}{onlineIds.has(u.id) && <span className="aa-online__tag">Online</span>}</div><div className="aa-u__mail">{u.email}</div></div></div> },
+    { id: 'email', label: 'Email', default: false, render: (u) => u.email, csv: (u) => u.email ?? '' },
+    { id: 'role', label: 'Role', csv: (u) => ROLE_LABEL[normalizeRole(u.role || 'member')], render: (u) => <><span className={`aa-pill aa-pill--${roleCls(u.role)}`}>{ROLE_LABEL[normalizeRole(u.role || 'member')]}</span>{u.recruiterApplication?.status === 'pending' && <span className="aa-pill aa-pill--warn" title="Applied as talent partner, awaiting approval" style={{ marginLeft: 6 }}>Talent Partner · pending</span>}</> },
+    { id: 'permissions', label: 'Partner permissions', default: false, csv: (u) => (u.permissions ?? []).join(' '), render: (u) => (normalizeRole(u.role) === 'recruiter' ? (u.permissions?.length ? TALENT_PERMISSIONS.filter((p) => u.permissions!.includes(p.id)).map((p) => p.label).join(', ') : 'Basic') : '-') },
+    { id: 'headline', label: 'Headline', csv: (u) => u.profile?.headline ?? '', render: (u) => <div className="aa-trunc" style={{ maxWidth: 200, color: 'var(--aa-text-2)' }}>{u.profile?.headline || '-'}</div> },
+    { id: 'mobile', label: 'Phone', default: false, render: (u) => u.profile?.mobile || '-', csv: (u) => u.profile?.mobile ?? '' },
+    { id: 'location', label: 'Location', default: false, render: (u) => u.profile?.location || '-', csv: (u) => u.profile?.location ?? '' },
+    { id: 'skills', label: 'Skills', default: false, render: (u) => (u.profile?.skills ?? []).slice(0, 5).join(', ') || '-', csv: (u) => (u.profile?.skills ?? []).join(', ') },
+    { id: 'salary', label: 'Expected salary', csv: (u) => u.profile?.expectedSalary ?? '', render: (u) => <span style={{ color: 'var(--aa-text-2)' }}>{u.profile?.expectedSalary || '-'}</span> },
+    { id: 'cv', label: 'CV', csv: (u) => (u.profile?.cvUrl ? 'yes' : 'no'), render: (u) => (u.profile?.cvUrl ? <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>) },
+    { id: 'joined', label: 'Joined', render: (u) => fmtDate(u.createdAt), csv: (u) => u.createdAt ?? '' },
+    { id: 'last', label: 'Last active', csv: (u) => u.lastLoginAt ?? '', render: (u) => <span style={{ color: 'var(--aa-muted)' }}>{u.lastLoginAt ? ago(new Date(u.lastLoginAt).getTime()) : '-'}</span> },
+    {
+      id: 'actions', label: '', locked: true,
+      render: (u) => (
+        <div className="aa-rowact" onClick={(e) => e.stopPropagation()}>
+          <button className="aa-iconbtn" title="View details" onClick={() => setDetail(u)}><Ic d={ICON.eye} size={15} /></button>
+          <button className="aa-iconbtn" title="Edit user" onClick={() => setEdit(u)}><Ic d={ICON.edit} size={15} /></button>
+          <button className="aa-iconbtn aa-iconbtn--danger" title="Delete user" disabled={u.id === user?.id} onClick={() => del([u.id])}><Ic d={ICON.trash} size={15} /></button>
+        </div>
+      ),
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [sel, allOn, onlineIds, user?.id, busy]);
+  const cols = useColumns('admin.users', defs);
 
   const del = async (ids: string[]) => {
     if (!ids.length || busy) return;
-    if (!window.confirm(`Delete ${ids.length} user${ids.length > 1 ? 's' : ''}? This also removes their posts, connections and messages.`)) return;
+    if (!(await confirmDialog({ title: `Delete ${ids.length} user${ids.length > 1 ? 's' : ''}?`, message: 'This also removes their posts, connections and messages. It cannot be undone.', danger: true }))) return;
     setBusy(true);
     try { await api.adminBulkDeleteUsers(ids); clear(); reload(); } finally { setBusy(false); }
   };
@@ -322,6 +358,9 @@ function UsersPage() {
         <SearchBox value={search} onChange={setSearch} placeholder="Search candidates by name, email…" />
         <FilterSelect value={role} onChange={(v) => setFilter('role', v)} label="Filter by role"
           options={[['', 'All roles'], ['member', 'Job Seekers'], ['recruiter', 'Talent Partners'], ['super_admin', 'Super Admins']]} />
+        <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-users.csv', cols.csvRows(sel.size ? users.filter((u) => sel.has(u.id)) : users))} disabled={!users.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
@@ -329,29 +368,12 @@ function UsersPage() {
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr>
-              <HeadCheck on={allOn} onToggle={toggleAll} />
-              <th>User</th><th>Role</th><th>Headline</th><th>Expected salary</th><th>CV</th><th>Joined</th><th>Last active</th><th></th>
-            </tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={9} className="aa-empty">Loading…</td></tr>}
-              {!loading && users.length === 0 && <tr><td colSpan={9} className="aa-empty">No users match.</td></tr>}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && users.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No users match.</td></tr>}
               {(users as AdminUser[]).map((u) => (
-                <tr key={u.id} className={sel.has(u.id) ? 'is-sel' : ''} onClick={() => setDetail(u)} style={{ cursor: 'pointer' }}>
-                  <td onClick={(e) => e.stopPropagation()}><input type="checkbox" className="aa-check" checked={sel.has(u.id)} onChange={() => toggle(u.id)} aria-label={`Select ${u.name}`} /></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}{onlineIds.has(u.id) && <i className="aa-online__dot" title="Online now" />}</span><div><div className="aa-u__name">{u.name}{onlineIds.has(u.id) && <span className="aa-online__tag">Online</span>}</div><div className="aa-u__mail">{u.email}</div></div></div></td>
-                  <td><span className={`aa-pill aa-pill--${roleCls(u.role)}`}>{ROLE_LABEL[normalizeRole(u.role || 'member')]}</span>{u.recruiterApplication?.status === 'pending' && <span className="aa-pill aa-pill--warn" title="Applied as talent partner, awaiting approval" style={{ marginLeft: 6 }}>Talent Partner · pending</span>}</td>
-                  <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 200 }}>{u.profile?.headline || '-'}</div></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>{u.profile?.expectedSalary || '-'}</td>
-                  <td>{u.profile?.cvUrl ? <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>}</td>
-                  <td>{fmtDate(u.createdAt)}</td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{u.lastLoginAt ? ago(new Date(u.lastLoginAt).getTime()) : '-'}</td>
-                  <td onClick={(e) => e.stopPropagation()}><div className="aa-rowact">
-                    <button className="aa-iconbtn" title="View details" onClick={() => setDetail(u)}><Ic d={ICON.eye} size={15} /></button>
-                    <button className="aa-iconbtn" title="Edit user" onClick={() => setEdit(u)}><Ic d={ICON.edit} size={15} /></button>
-                    <button className="aa-iconbtn aa-iconbtn--danger" title="Delete user" disabled={u.id === user?.id} onClick={() => del([u.id])}><Ic d={ICON.trash} size={15} /></button>
-                  </div></td>
-                </tr>
+                <tr key={u.id} className={sel.has(u.id) ? 'is-sel' : ''} onClick={() => setDetail(u)} style={{ cursor: 'pointer' }}><ColCells cols={cols} row={u} /></tr>
               ))}
             </tbody>
           </table>
@@ -372,16 +394,25 @@ function ConnectionsPage() {
   const { data, loading } = usePage(() => api.adminListConnections({ page, limit: 25, status }), [page, status]);
   const conns = (data?.connections ?? []).map((c) => ({ ...c, id: c.pair }));
   const { sel, toggle, toggleAll, allOn, clear } = useSelection(conns);
-  const exportSel = () => {
-    const rows: (string | number)[][] = [['From', 'To', 'Status', 'Requested', 'Responded']];
-    for (const c of conns) if (sel.has(c.pair)) rows.push([c.from.name, c.to.name, c.status, c.createdAt, c.updatedAt]);
-    downloadCsv('huddle-connections.csv', rows);
-  };
+  type Conn = AdminConnection & { id: string };
+  const defs = useMemo<ColumnDef<Conn>[]>(() => [
+    selectCol<Conn>(sel, toggle, allOn, toggleAll, 'Select connection'),
+    { id: 'from', label: 'From', locked: true, csv: (c) => c.from.name, render: (c) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(c.from.name) }}>{initials(c.from.name)}</span><span className="aa-u__name">{c.from.name}</span></div> },
+    { id: 'to', label: 'To', csv: (c) => c.to.name, render: (c) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(c.to.name) }}>{initials(c.to.name)}</span><span className="aa-u__name">{c.to.name}</span></div> },
+    { id: 'status', label: 'Status', csv: (c) => c.status, render: (c) => <span className={`aa-pill aa-pill--${c.status === 'accepted' ? 'good' : 'warn'}`}>{c.status === 'accepted' ? 'Accepted' : 'Pending'}</span> },
+    { id: 'requested', label: 'Requested', csv: (c) => c.createdAt, render: (c) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(c.createdAt)}</span> },
+    { id: 'responded', label: 'Responded', csv: (c) => (c.status === 'accepted' ? c.updatedAt : ''), render: (c) => <span style={{ color: 'var(--aa-muted)' }}>{c.status === 'accepted' ? fmtDate(c.updatedAt) : '-'}</span> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [sel, allOn]);
+  const cols = useColumns('admin.connections', defs);
+  const exportSel = () => downloadCsv('huddle-connections.csv', cols.csvRows(conns.filter((c) => sel.has(c.id))));
   return (
     <>
       <div className="aa-toolbar">
         <FilterSelect value={status} onChange={(v) => setFilter('status', v)} label="Filter by status"
           options={[['', 'All connections'], ['accepted', 'Accepted'], ['pending', 'Pending']]} />
+        <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
       </div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
@@ -389,20 +420,11 @@ function ConnectionsPage() {
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>From</th><th>To</th><th>Status</th><th>Requested</th><th>Responded</th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={6} className="aa-empty">Loading…</td></tr>}
-              {!loading && conns.length === 0 && <tr><td colSpan={6} className="aa-empty">No connections.</td></tr>}
-              {(conns as (AdminConnection & { id: string })[]).map((c) => (
-                <tr key={c.pair} className={sel.has(c.pair) ? 'is-sel' : ''}>
-                  <td><input type="checkbox" className="aa-check" checked={sel.has(c.pair)} onChange={() => toggle(c.pair)} aria-label="Select connection" /></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(c.from.name) }}>{initials(c.from.name)}</span><span className="aa-u__name">{c.from.name}</span></div></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(c.to.name) }}>{initials(c.to.name)}</span><span className="aa-u__name">{c.to.name}</span></div></td>
-                  <td><span className={`aa-pill aa-pill--${c.status === 'accepted' ? 'good' : 'warn'}`}>{c.status === 'accepted' ? 'Accepted' : 'Pending'}</span></td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(c.createdAt)}</td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{c.status === 'accepted' ? fmtDate(c.updatedAt) : '-'}</td>
-                </tr>
-              ))}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && conns.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No connections.</td></tr>}
+              {(conns as Conn[]).map((c) => <tr key={c.pair} className={sel.has(c.pair) ? 'is-sel' : ''}><ColCells cols={cols} row={c} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -421,34 +443,35 @@ function PostsPage() {
   const { sel, toggle, toggleAll, allOn, clear } = useSelection(posts);
   const [busy, setBusy] = useState(false);
   const del = async (ids: string[]) => {
-    if (!ids.length || busy || !window.confirm(`Delete ${ids.length} post${ids.length > 1 ? 's' : ''}?`)) return;
+    if (!ids.length || busy || !(await confirmDialog({ title: `Delete ${ids.length} post${ids.length > 1 ? 's' : ''}?`, message: 'This cannot be undone.', danger: true }))) return;
     setBusy(true);
     try { await api.adminBulkDeletePosts(ids); clear(); reload(); } finally { setBusy(false); }
   };
+  const defs = useMemo<ColumnDef<AdminPost>[]>(() => [
+    selectCol<AdminPost>(sel, toggle, allOn, toggleAll, 'Select post'),
+    { id: 'author', label: 'Author', locked: true, csv: (p) => p.authorName, render: (p) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(p.authorName) }}>{initials(p.authorName)}</span><span className="aa-u__name">{p.authorName}</span></div> },
+    { id: 'content', label: 'Content', csv: (p) => p.text, render: (p) => <div className="aa-trunc">{p.text || <em style={{ color: 'var(--aa-muted)' }}>photo</em>}</div> },
+    { id: 'likes', label: 'Likes', csv: (p) => p.likeCount, render: (p) => <span className="aa-tnum">{p.likeCount}</span> },
+    { id: 'comments', label: 'Comments', csv: (p) => p.commentCount, render: (p) => <span className="aa-tnum">{p.commentCount}</span> },
+    { id: 'posted', label: 'Posted', csv: (p) => p.createdAt ?? '', render: (p) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(p.createdAt)}</span> },
+    { id: 'actions', label: '', locked: true, render: (p) => <div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete post" onClick={() => del([p.id])}><Ic d={ICON.trash} size={15} /></button></div> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [sel, allOn, busy]);
+  const cols = useColumns('admin.posts', defs);
   return (
     <>
-      <div className="aa-toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search posts by author or text…" /></div>
+      <div className="aa-toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search posts by author or text…" /><span className="aa-spacer" /><ColumnsMenu cols={cols} /></div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
           <button className="aa-btn aa-btn--sm aa-btn--danger" disabled={busy} onClick={() => del([...sel])}><Ic d={ICON.trash} size={14} /> Delete</button>
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>Author</th><th>Content</th><th>Likes</th><th>Comments</th><th>Posted</th><th></th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={7} className="aa-empty">Loading…</td></tr>}
-              {!loading && posts.length === 0 && <tr><td colSpan={7} className="aa-empty">No posts match.</td></tr>}
-              {(posts as AdminPost[]).map((p) => (
-                <tr key={p.id} className={sel.has(p.id) ? 'is-sel' : ''}>
-                  <td><input type="checkbox" className="aa-check" checked={sel.has(p.id)} onChange={() => toggle(p.id)} aria-label="Select post" /></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(p.authorName) }}>{initials(p.authorName)}</span><span className="aa-u__name">{p.authorName}</span></div></td>
-                  <td><div className="aa-trunc">{p.text || <em style={{ color: 'var(--aa-muted)' }}>photo</em>}</div></td>
-                  <td className="aa-tnum">{p.likeCount}</td>
-                  <td className="aa-tnum">{p.commentCount}</td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(p.createdAt)}</td>
-                  <td><div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete post" onClick={() => del([p.id])}><Ic d={ICON.trash} size={15} /></button></div></td>
-                </tr>
-              ))}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && posts.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No posts match.</td></tr>}
+              {(posts as AdminPost[]).map((p) => <tr key={p.id} className={sel.has(p.id) ? 'is-sel' : ''}><ColCells cols={cols} row={p} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -467,36 +490,37 @@ function CommentsPage() {
   const { sel, toggle, toggleAll, allOn, clear } = useSelection(comments);
   const [busy, setBusy] = useState(false);
   const del = async (ids: string[]) => {
-    if (!ids.length || busy || !window.confirm(`Delete ${ids.length} comment${ids.length > 1 ? 's' : ''}?`)) return;
+    if (!ids.length || busy || !(await confirmDialog({ title: `Delete ${ids.length} comment${ids.length > 1 ? 's' : ''}?`, message: 'This cannot be undone.', danger: true }))) return;
     setBusy(true);
     try {
       for (const id of ids) { const c = comments.find((x) => x.id === id); if (c) await api.adminDeleteComment(c.postId, c.id); }
       clear(); reload();
     } finally { setBusy(false); }
   };
+  const defs = useMemo<ColumnDef<AdminComment>[]>(() => [
+    selectCol<AdminComment>(sel, toggle, allOn, toggleAll, 'Select comment'),
+    { id: 'author', label: 'Author', locked: true, csv: (c) => c.name, render: (c) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(c.name) }}>{initials(c.name)}</span><span className="aa-u__name">{c.name}</span></div> },
+    { id: 'comment', label: 'Comment', csv: (c) => c.text, render: (c) => <div className="aa-trunc" style={{ maxWidth: 240 }}>{c.text}</div> },
+    { id: 'post', label: 'On post', csv: (c) => `${c.postAuthor}: ${c.postExcerpt}`, render: (c) => <div className="aa-trunc" style={{ maxWidth: 200, color: 'var(--aa-text-2)' }}>{c.postAuthor}: {c.postExcerpt}</div> },
+    { id: 'when', label: 'When', csv: (c) => (c.ts ? new Date(c.ts).toISOString() : ''), render: (c) => <span style={{ color: 'var(--aa-muted)' }}>{c.ts ? ago(c.ts) : '-'}</span> },
+    { id: 'actions', label: '', locked: true, render: (c) => <div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete comment" onClick={() => del([c.id])}><Ic d={ICON.trash} size={15} /></button></div> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [sel, allOn, busy, comments]);
+  const cols = useColumns('admin.comments', defs);
   return (
     <>
-      <div className="aa-toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search comments by author or text…" /></div>
+      <div className="aa-toolbar"><SearchBox value={search} onChange={setSearch} placeholder="Search comments by author or text…" /><span className="aa-spacer" /><ColumnsMenu cols={cols} /></div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
           <button className="aa-btn aa-btn--sm aa-btn--danger" disabled={busy} onClick={() => del([...sel])}><Ic d={ICON.trash} size={14} /> Delete</button>
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>Author</th><th>Comment</th><th>On post</th><th>When</th><th></th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={6} className="aa-empty">Loading…</td></tr>}
-              {!loading && comments.length === 0 && <tr><td colSpan={6} className="aa-empty">No comments match.</td></tr>}
-              {(comments as AdminComment[]).map((c) => (
-                <tr key={c.id} className={sel.has(c.id) ? 'is-sel' : ''}>
-                  <td><input type="checkbox" className="aa-check" checked={sel.has(c.id)} onChange={() => toggle(c.id)} aria-label="Select comment" /></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(c.name) }}>{initials(c.name)}</span><span className="aa-u__name">{c.name}</span></div></td>
-                  <td><div className="aa-trunc" style={{ maxWidth: 240 }}>{c.text}</div></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 200 }}>{c.postAuthor}: {c.postExcerpt}</div></td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{c.ts ? ago(c.ts) : '-'}</td>
-                  <td><div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete comment" onClick={() => del([c.id])}><Ic d={ICON.trash} size={15} /></button></div></td>
-                </tr>
-              ))}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && comments.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No comments match.</td></tr>}
+              {(comments as AdminComment[]).map((c) => <tr key={c.id} className={sel.has(c.id) ? 'is-sel' : ''}><ColCells cols={cols} row={c} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -515,11 +539,29 @@ function JobsPage() {
   const { sel, toggle, toggleAll, allOn, clear } = useSelection(jobs);
   const [busy, setBusy] = useState(false);
   const del = async (ids: string[]) => {
-    if (!ids.length || busy || !window.confirm(`Delete ${ids.length} job${ids.length > 1 ? 's' : ''}?`)) return;
+    if (!ids.length || busy || !(await confirmDialog({ title: `Delete ${ids.length} job${ids.length > 1 ? 's' : ''}?`, message: 'Their applications are removed too. This cannot be undone.', danger: true }))) return;
     setBusy(true);
     try { await api.adminBulkDeleteJobs(ids); clear(); reload(); } finally { setBusy(false); }
   };
   const catPill = (c: string) => (c === 'tech' ? 'recruiter' : 'muted');
+  const defs = useMemo<ColumnDef<Job>[]>(() => [
+    selectCol<Job>(sel, toggle, allOn, toggleAll, 'Select job'),
+    { id: 'role', label: 'Role', locked: true, csv: (j) => j.title, render: (j) => <><div className="aa-u__name">{j.title}</div><div className="aa-u__mail">{j.company}</div></> },
+    { id: 'company', label: 'Company', default: false, render: (j) => j.company, csv: (j) => j.company },
+    { id: 'category', label: 'Category', csv: (j) => jobCategoryLabel(j.category), render: (j) => <span className={`aa-pill aa-pill--${catPill(j.category)}`}>{jobCategoryLabel(j.category)}</span> },
+    { id: 'type', label: 'Type', csv: (j) => j.type, render: (j) => <span style={{ color: 'var(--aa-text-2)' }}>{j.type}</span> },
+    { id: 'location', label: 'Location', default: false, render: (j) => `${j.country || '-'}${j.remote ? ' · Remote' : ''}`, csv: (j) => j.country ?? '' },
+    { id: 'experience', label: 'Experience', default: false, render: (j) => j.experience, csv: (j) => j.experience },
+    { id: 'salary', label: 'Salary', default: false, render: (j) => (j.salaryMin || j.salaryMax ? `${j.salaryCurrency ?? ''}${j.salaryMin ?? ''}–${j.salaryMax ?? ''}` : '-'), csv: (j) => `${j.salaryMin ?? ''}-${j.salaryMax ?? ''}` },
+    { id: 'apply', label: 'Applies on', default: false, render: (j) => (j.applyUrl ? 'Company site' : 'huddlex'), csv: (j) => j.applyUrl || 'huddlex' },
+    { id: 'partner', label: 'Talent Partner', render: (j) => j.postedByName || '-', csv: (j) => j.postedByName ?? '' },
+    { id: 'applicants', label: 'Applicants', csv: (j) => j.applicantCount ?? 0, render: (j) => <b className="aa-tnum">{j.applicantCount ?? 0}</b> },
+    { id: 'status', label: 'Status', csv: (j) => (j.active === false ? 'Closed' : 'Live'), render: (j) => <span className={`aa-pill aa-pill--${j.active === false ? 'muted' : 'good'}`}><span className="aa-pdot" />{j.active === false ? 'Closed' : 'Live'}</span> },
+    { id: 'posted', label: 'Posted', default: false, render: (j) => fmtDate(j.createdAt), csv: (j) => j.createdAt ?? '' },
+    { id: 'actions', label: '', locked: true, render: (j) => <div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete job" onClick={() => del([j.id])}><Ic d={ICON.trash} size={15} /></button></div> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [sel, allOn, busy]);
+  const cols = useColumns('admin.jobs', defs);
   return (
     <>
       <div className="aa-toolbar">
@@ -528,6 +570,9 @@ function JobsPage() {
           options={[['', 'All jobs'], ['live', 'Live'], ['closed', 'Closed']]} />
         <FilterSelect value={filters.category} onChange={(v) => setFilter('category', v)} label="Filter by category"
           options={[['', 'All domains'], ...JOB_CATEGORIES.map((c) => [c.value, c.label] as [string, string])]} />
+        <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-jobs.csv', cols.csvRows(sel.size ? jobs.filter((j) => sel.has(j.id)) : jobs))} disabled={!jobs.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
@@ -535,22 +580,11 @@ function JobsPage() {
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>Role</th><th>Category</th><th>Type</th><th>Talent Partner</th><th>Applicants</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={8} className="aa-empty">Loading…</td></tr>}
-              {!loading && jobs.length === 0 && <tr><td colSpan={8} className="aa-empty">No jobs match.</td></tr>}
-              {(jobs as Job[]).map((j) => (
-                <tr key={j.id} className={sel.has(j.id) ? 'is-sel' : ''}>
-                  <td><input type="checkbox" className="aa-check" checked={sel.has(j.id)} onChange={() => toggle(j.id)} aria-label="Select job" /></td>
-                  <td><div className="aa-u__name">{j.title}</div><div className="aa-u__mail">{j.company}</div></td>
-                  <td><span className={`aa-pill aa-pill--${catPill(j.category)}`}>{jobCategoryLabel(j.category)}</span></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>{j.type}</td>
-                  <td>{j.postedByName || '-'}</td>
-                  <td className="aa-tnum"><b>{j.applicantCount ?? 0}</b></td>
-                  <td><span className={`aa-pill aa-pill--${j.active === false ? 'muted' : 'good'}`}><span className="aa-pdot" />{j.active === false ? 'Closed' : 'Live'}</span></td>
-                  <td><div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete job" onClick={() => del([j.id])}><Ic d={ICON.trash} size={15} /></button></div></td>
-                </tr>
-              ))}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && jobs.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No jobs match.</td></tr>}
+              {(jobs as Job[]).map((j) => <tr key={j.id} className={sel.has(j.id) ? 'is-sel' : ''}><ColCells cols={cols} row={j} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -564,41 +598,69 @@ function JobsPage() {
 function ApplicationsPage() {
   const { api } = useAuth();
   const { search, setSearch, debounced, filters, setFilter, page, setPage } = useListControls({ status: '' });
-  const { data, loading } = usePage(() => api.adminListApplications({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
+  const { data, loading, reload } = usePage(() => api.adminListApplications({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
   const apps = data?.applications ?? [];
   const { sel, toggle, toggleAll, allOn, clear } = useSelection(apps);
-  const exportSel = () => {
-    const rows: (string | number)[][] = [['Candidate', 'Role', 'Company', 'Status', 'Applied']];
-    for (const a of apps) if (sel.has(a.id)) rows.push([a.userName, a.jobTitle, a.company, a.status, a.createdAt ?? '']);
-    downloadCsv('huddle-applications.csv', rows);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [flash, setFlash] = useState('');
+  const setStatusOf = async (a: AdminApplication, s: ApplicationStatus) => {
+    if (busyId || s === a.status) return;
+    const choice = await confirmStatusChange(api, { ...a, job: a.job ?? ({ title: a.jobTitle, company: a.company } as Job) }, s);
+    if (!choice) { reload(); return; }
+    setBusyId(a.id);
+    try {
+      await api.adminSetApplicationStatus(a.id, s, choice);
+      setFlash(`${a.userName}: ${statusLabel(s)}${choice.notify ? ', email sent' : ', no email'}.`);
+      reload();
+    } catch (e) { setFlash(e instanceof Error ? e.message : 'Couldn’t change the status.'); }
+    finally { setBusyId(null); }
   };
+  const defs = useMemo<ColumnDef<AdminApplication>[]>(() => [
+    selectCol<AdminApplication>(sel, toggle, allOn, toggleAll, 'Select application'),
+    { id: 'candidate', label: 'Candidate', locked: true, csv: (a) => a.userName, render: (a) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(a.userName) }}>{initials(a.userName)}</span><div><span className="aa-u__name">{a.userName}</span>{a.guest && <div className="aa-u__mail">{a.guest.email}</div>}</div></div> },
+    { id: 'role', label: 'Role', csv: (a) => a.jobTitle, render: (a) => a.jobTitle },
+    { id: 'company', label: 'Company', csv: (a) => a.company, render: (a) => <span style={{ color: 'var(--aa-text-2)' }}>{a.company}</span> },
+    { id: 'domain', label: 'Domain', default: false, csv: (a) => jobCategoryLabel(a.jobCategory as JobCategory), render: (a) => jobCategoryLabel(a.jobCategory as JobCategory) },
+    { id: 'addedBy', label: 'Added by', default: false, csv: (a) => a.addedBy?.name ?? 'Self', render: (a) => a.addedBy?.name ?? 'Self' },
+    { id: 'cv', label: 'CV', default: false, csv: (a) => a.cvName ?? '', render: (a) => (a.cvUrl ? <a href={a.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good"><Ic d={ICON.download} size={12} /> {a.cvName || 'CV'}</a> : '-') },
+    { id: 'note', label: 'Note', default: false, csv: (a) => a.note, render: (a) => <div className="aa-trunc" style={{ maxWidth: 220 }} title={a.note}>{a.note || '-'}</div> },
+    { id: 'status', label: 'Status', csv: (a) => statusLabel(a.status), render: (a) => <span className={`aa-pill aa-pill--${statusPill(a.status)}`}>{statusLabel(a.status)}</span> },
+    { id: 'applied', label: 'Applied', csv: (a) => a.createdAt ?? '', render: (a) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(a.createdAt)}</span> },
+    {
+      id: 'change', label: 'Change status', locked: true,
+      render: (a) => (
+        <select className="aa-status-select" aria-label={`Status for ${a.userName}`} value={a.status} disabled={busyId === a.id}
+          onChange={(e) => void setStatusOf(a, e.target.value as ApplicationStatus)} data-testid="admin-app-status">
+          {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      ),
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [sel, allOn, busyId]);
+  const cols = useColumns('admin.applications', defs);
+  const exportSel = () => downloadCsv('huddle-applications.csv', cols.csvRows(apps.filter((a) => sel.has(a.id))));
   return (
     <>
       <div className="aa-toolbar">
         <SearchBox value={search} onChange={setSearch} placeholder="Search applications by candidate…" />
         <FilterSelect value={filters.status} onChange={(v) => setFilter('status', v)} label="Filter by status"
           options={[['', 'All statuses'], ...STATUS_OPTIONS]} />
+        <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-applications.csv', cols.csvRows(apps))} disabled={!apps.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
+      {flash && <p className="aa-msg aa-msg--ok" role="status">{flash}</p>}
       <div className="aa-card">
         <BulkBar n={sel.size} onClear={clear}>
           <button className="aa-btn aa-btn--sm" onClick={exportSel}><Ic d={ICON.download} size={14} /> Export CSV</button>
         </BulkBar>
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><HeadCheck on={allOn} onToggle={toggleAll} /><th>Candidate</th><th>Role</th><th>Company</th><th>Status</th><th>Applied</th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={6} className="aa-empty">Loading…</td></tr>}
-              {!loading && apps.length === 0 && <tr><td colSpan={6} className="aa-empty">No applications match.</td></tr>}
-              {(apps as AdminApplication[]).map((a) => (
-                <tr key={a.id} className={sel.has(a.id) ? 'is-sel' : ''}>
-                  <td><input type="checkbox" className="aa-check" checked={sel.has(a.id)} onChange={() => toggle(a.id)} aria-label="Select application" /></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(a.userName) }}>{initials(a.userName)}</span><span className="aa-u__name">{a.userName}</span></div></td>
-                  <td>{a.jobTitle}</td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>{a.company}</td>
-                  <td><span className={`aa-pill aa-pill--${statusPill(a.status)}`}>{statusLabel(a.status)}</span></td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(a.createdAt)}</td>
-                </tr>
-              ))}
+              {loading && !data && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && apps.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No applications match.</td></tr>}
+              {(apps as AdminApplication[]).map((a) => <tr key={a.id} className={sel.has(a.id) ? 'is-sel' : ''}><ColCells cols={cols} row={a} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -627,11 +689,29 @@ function LeadsPage() {
     setBusy(l.id);
     try { await api.updateEnquiry(l.id, patch); reload(); } finally { setBusy(null); }
   };
-  const exportAll = () => {
-    const rows: (string | number)[][] = [['Received', 'Name', 'Company', 'Email', 'Phone', 'Service', 'Roles', 'Message', 'Status', 'Note']];
-    for (const l of leads) rows.push([l.at, l.name, l.company, l.email, l.phone, services[l.service] ?? l.service, l.roles, l.message, l.status, l.note]);
-    downloadCsv('huddle-talent-requests.csv', rows);
-  };
+  const defs = useMemo<ColumnDef<Lead>[]>(() => [
+    { id: 'company', label: 'Company', locked: true, csv: (l) => l.company, render: (l) => <><strong>{l.company}</strong>{l.roles && <div style={{ color: 'var(--aa-muted)', fontSize: 12 }}>{l.roles}</div>}</> },
+    { id: 'contact', label: 'Contact', csv: (l) => l.name, render: (l) => <>{l.name}<div style={{ fontSize: 12 }}><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone && <> · <a href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a></>}</div></> },
+    { id: 'email', label: 'Email', default: false, render: (l) => l.email, csv: (l) => l.email },
+    { id: 'phone', label: 'Phone', default: false, render: (l) => l.phone || '-', csv: (l) => l.phone },
+    { id: 'service', label: 'Service', csv: (l) => services[l.service] ?? l.service, render: (l) => <span style={{ color: 'var(--aa-text-2)' }}>{services[l.service] ?? l.service}</span> },
+    { id: 'message', label: 'Message', default: false, csv: (l) => l.message, render: (l) => <div className="aa-trunc" style={{ maxWidth: 240 }} title={l.message}>{l.message}</div> },
+    { id: 'note', label: 'Internal note', default: false, csv: (l) => l.note, render: (l) => <div className="aa-trunc" style={{ maxWidth: 200 }}>{l.note || '-'}</div> },
+    {
+      id: 'status', label: 'Status', csv: (l) => l.status,
+      render: (l) => (
+        <select className={`aa-pill aa-pill--${leadPill(l.status)}`} value={l.status} disabled={busy === l.id} aria-label={`Status for ${l.company}`}
+          onChange={(e) => void save(l, { status: e.target.value as LeadStatus })} data-testid="lead-status">
+          {LEAD_STATUS.map(([v, lab]) => <option key={v} value={v}>{lab}</option>)}
+        </select>
+      ),
+    },
+    { id: 'received', label: 'Received', csv: (l) => l.at, render: (l) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(l.at)}</span> },
+    { id: 'details', label: '', locked: true, render: (l) => <button className="aa-btn aa-btn--sm" onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}>{open === l.id ? 'Hide' : 'Details'}</button> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [services, busy, open]);
+  const cols = useColumns('admin.leads', defs);
+  const exportAll = () => downloadCsv('huddle-talent-requests.csv', cols.csvRows(leads));
   return (
     <>
       <div className="aa-toolbar">
@@ -639,33 +719,22 @@ function LeadsPage() {
         <FilterSelect value={filters.status} onChange={(v) => setFilter('status', v)} label="Filter by status"
           options={[['', `All (${Object.values(data?.counts ?? {}).reduce((a, b) => a + b, 0)})`], ...LEAD_STATUS.map(([v, l]) => [v, `${l} (${data?.counts?.[v] ?? 0})`] as [string, string])]} />
         <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
         <button className="aa-btn aa-btn--sm" onClick={exportAll} disabled={!leads.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table data-testid="admin-leads">
-            <thead><tr><th>Company</th><th>Contact</th><th>Service</th><th>Status</th><th>Received</th><th /></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && !data && <tr><td colSpan={6} className="aa-empty">Loading…</td></tr>}
-              {!loading && leads.length === 0 && <tr><td colSpan={6} className="aa-empty">No talent requests yet. They arrive from the Request Talent form on the home page.</td></tr>}
+              {loading && !data && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && leads.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No talent requests yet. They arrive from the Request Talent form on the home page.</td></tr>}
               {leads.map((l) => (
                 <Fragment key={l.id}>
-                  <tr>
-                    <td><strong>{l.company}</strong>{l.roles && <div style={{ color: 'var(--aa-muted)', fontSize: 12 }}>{l.roles}</div>}</td>
-                    <td>{l.name}<div style={{ fontSize: 12 }}><a href={`mailto:${l.email}`}>{l.email}</a>{l.phone && <> · <a href={`tel:${l.phone.replace(/[^\d+]/g, '')}`}>{l.phone}</a></>}</div></td>
-                    <td style={{ color: 'var(--aa-text-2)' }}>{services[l.service] ?? l.service}</td>
-                    <td>
-                      <select className={`aa-pill aa-pill--${leadPill(l.status)}`} value={l.status} disabled={busy === l.id} aria-label={`Status for ${l.company}`}
-                        onChange={(e) => void save(l, { status: e.target.value as LeadStatus })} data-testid="lead-status">
-                        {LEAD_STATUS.map(([v, lab]) => <option key={v} value={v}>{lab}</option>)}
-                      </select>
-                    </td>
-                    <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(l.at)}</td>
-                    <td><button className="aa-btn aa-btn--sm" onClick={() => setOpen(open === l.id ? null : l.id)} aria-expanded={open === l.id}>{open === l.id ? 'Hide' : 'Details'}</button></td>
-                  </tr>
+                  <tr><ColCells cols={cols} row={l} /></tr>
                   {open === l.id && (
                     <tr>
-                      <td colSpan={6} style={{ background: 'var(--aa-bg-2, transparent)' }}>
+                      <td colSpan={cols.visible.length} style={{ background: 'var(--aa-bg-2, transparent)' }}>
                         <p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 10px' }}>{l.message}</p>
                         <label style={{ display: 'grid', gap: 6, fontSize: 12 }}>
                           Internal note
@@ -707,11 +776,21 @@ function MentorSessionsPage() {
   const { data, loading } = usePage(() => api.adminListMentorSessions({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
   const rows = data?.sessions ?? [];
   const sum = data?.summary;
-  const exportAll = () => {
-    const out: (string | number)[][] = [['When', 'Mentor', 'Mentee', 'Track', 'Status', 'Mentee ATS', 'Mentor rating', 'Mentee rating', 'Mentee comment', 'Mentor comment', 'Join link']];
-    for (const s of rows) out.push([s.startAt, s.mentorName, s.menteeName, s.categoryLabel, s.status, s.ats ?? '', s.ratings.mentor?.stars ?? '', s.ratings.mentee?.stars ?? '', s.ratings.mentor?.comment ?? '', s.ratings.mentee?.comment ?? '', s.joinUrl]);
-    downloadCsv('huddle-mentor-sessions.csv', out);
-  };
+  const defs = useMemo<ColumnDef<MentorSession>[]>(() => [
+    { id: 'when', label: 'When', locked: true, csv: (s) => s.startAt, render: (s) => <div style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startAt)}<div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>{s.durationMin} min{s.reminderSent ? ' · reminded' : ''}</div></div> },
+    { id: 'mentor', label: 'Mentor', csv: (s) => s.mentorName, render: (s) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.mentorName) }}>{initials(s.mentorName)}</span><span className="aa-u__name">{s.mentorName}</span></div> },
+    { id: 'mentee', label: 'Mentee', csv: (s) => s.menteeName, render: (s) => <><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.menteeName) }}>{initials(s.menteeName)}</span><span className="aa-u__name">{s.menteeName}</span></div>{s.goal && <div style={{ color: 'var(--aa-muted)', fontSize: 11, maxWidth: 220 }} title={s.goal}>“{s.goal.length > 60 ? `${s.goal.slice(0, 60)}…` : s.goal}”</div>}</> },
+    { id: 'track', label: 'Track', csv: (s) => s.categoryLabel, render: (s) => s.categoryLabel },
+    { id: 'status', label: 'Status', csv: (s) => s.status, render: (s) => <><span className={`aa-pill aa-pill--${msPill(s.status)}`}>{msLabel(s.status)}</span>{s.cancelledBy && <div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>by {s.cancelledBy}</div>}</> },
+    { id: 'ats', label: 'ATS', csv: (s) => s.ats ?? '', render: (s) => s.ats ?? '–' },
+    { id: 'mentorRated', label: 'Mentor rated', csv: (s) => s.ratings.mentor?.stars ?? '', render: (s) => <span title={s.ratings.mentor?.comment || undefined} style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{starsText(s.ratings.mentor)}</span> },
+    { id: 'menteeRated', label: 'Mentee rated', csv: (s) => s.ratings.mentee?.stars ?? '', render: (s) => <span title={s.ratings.mentee?.comment || undefined} style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{starsText(s.ratings.mentee)}</span> },
+    { id: 'mentorComment', label: 'Mentor comment', default: false, csv: (s) => s.ratings.mentor?.comment ?? '', render: (s) => s.ratings.mentor?.comment || '-' },
+    { id: 'menteeComment', label: 'Mentee comment', default: false, csv: (s) => s.ratings.mentee?.comment ?? '', render: (s) => s.ratings.mentee?.comment || '-' },
+    { id: 'meet', label: 'Meet', csv: (s) => s.joinUrl, render: (s) => <a href={s.joinUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--aa-accent)' }}>Link</a> },
+  ], []);
+  const cols = useColumns('admin.mentorSessions', defs);
+  const exportAll = () => downloadCsv('huddle-mentor-sessions.csv', cols.csvRows(rows));
   const stat = (label: string, val: string | number, c: string) => (
     <div className="aa-card aa-kpi" key={label}><div className="aa-kpi__label">{label}</div><div className="aa-kpi__val" style={{ color: `var(${c})` }}>{val}</div></div>
   );
@@ -729,28 +808,18 @@ function MentorSessionsPage() {
         <SearchBox value={search} onChange={setSearch} placeholder="Search by mentor, mentee or track…" />
         <FilterSelect value={filters.status} onChange={(v) => setFilter('status', v)} label="Filter by status"
           options={[['', 'All statuses'], ...MS_STATUS.map(([v, l]) => [v, l] as [string, string])]} />
-        <button className="aa-btn" onClick={exportAll} disabled={!rows.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
+        <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={exportAll} disabled={!rows.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table data-testid="admin-mentor-sessions">
-            <thead><tr><th>When</th><th>Mentor</th><th>Mentee</th><th>Track</th><th>Status</th><th>ATS</th><th>Mentor rated</th><th>Mentee rated</th><th>Meet</th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={9} className="aa-empty">Loading…</td></tr>}
-              {!loading && rows.length === 0 && <tr><td colSpan={9} className="aa-empty">No mentor sessions yet.</td></tr>}
-              {rows.map((s) => (
-                <tr key={s.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startAt)}<div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>{s.durationMin} min{s.reminderSent ? ' · reminded' : ''}</div></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.mentorName) }}>{initials(s.mentorName)}</span><span className="aa-u__name">{s.mentorName}</span></div></td>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.menteeName) }}>{initials(s.menteeName)}</span><span className="aa-u__name">{s.menteeName}</span></div>{s.goal && <div style={{ color: 'var(--aa-muted)', fontSize: 11, maxWidth: 220 }} title={s.goal}>“{s.goal.length > 60 ? `${s.goal.slice(0, 60)}…` : s.goal}”</div>}</td>
-                  <td>{s.categoryLabel}</td>
-                  <td><span className={`aa-pill aa-pill--${msPill(s.status)}`}>{msLabel(s.status)}</span>{s.cancelledBy && <div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>by {s.cancelledBy}</div>}</td>
-                  <td>{s.ats ?? '–'}</td>
-                  <td title={s.ratings.mentor?.comment || undefined} style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{starsText(s.ratings.mentor)}</td>
-                  <td title={s.ratings.mentee?.comment || undefined} style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{starsText(s.ratings.mentee)}</td>
-                  <td><a href={s.joinUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--aa-accent)' }}>Link</a></td>
-                </tr>
-              ))}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && rows.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No mentor sessions yet.</td></tr>}
+              {rows.map((s) => <tr key={s.id}><ColCells cols={cols} row={s} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -976,7 +1045,7 @@ function AiPromptPage() {
     finally { setBusy(false); }
   };
   const reset = async () => {
-    if (!confirm('Reset to the built-in default prompt? Your custom prompt will be removed.')) return;
+    if (!(await confirmDialog({ title: 'Reset to the default prompt?', message: 'Your custom prompt will be removed.', confirmLabel: 'Reset', danger: true }))) return;
     setBusy(true); setMsg(null);
     try { adopt(await api.adminResetCvPrompt()); setMsg({ ok: true, text: 'Reset to the default prompt.' }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Reset failed.' }); }
@@ -1017,7 +1086,7 @@ function AiPromptPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'mentor-sessions' | 'ai-prompt' | 'logs';
+type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'status-mail' | 'mentor-sessions' | 'ai-prompt' | 'logs';
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'users', label: 'Users', icon: ICON.users, group: 'People & social' },
@@ -1031,6 +1100,7 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
   { id: 'leads', label: 'Talent Requests', icon: ICON.lead, group: 'Jobs & hiring' },
   { id: 'mentor-sessions', label: 'Mentor Sessions', icon: ICON.mentor, group: 'Mentoring' },
   { id: 'bulk-mail', label: 'Bulk Email', icon: ICON.mail, group: 'Communication' },
+  { id: 'status-mail', label: 'Status emails', icon: ICON.mail, group: 'Communication' },
   { id: 'ai-prompt', label: 'AI CV Prompt', icon: ICON.spark, group: 'System' },
   { id: 'logs', label: 'Activity Logs', icon: ICON.logs, group: 'System' },
 ];
@@ -1046,6 +1116,7 @@ const TITLES: Record<Section, [string, string]> = {
   applications: ['Applications', 'Candidate applications across roles'],
   leads: ['Talent Requests', 'Request Talent enquiries from companies: your lead list'],
   'bulk-mail': ['Bulk Email', 'Email users or an uploaded list, with opens, clicks and unsubscribes tracked'],
+  'status-mail': ['Status emails', 'What candidates get when their application moves (sent from the no-reply address)'],
   'mentor-sessions': ['Mentor Sessions', 'Every 1:1 booking, its status and both ratings'],
   'ai-prompt': ['AI CV Prompt', 'Control how the AI CV Builder talks to members'],
   logs: ['Activity Logs', 'Full audit trail of platform events'],
@@ -1058,7 +1129,7 @@ function sectionFromPath(): Section {
 }
 
 export function AdminApp({ exit }: { exit: () => void }) {
-  const { user } = useAuth();
+  const { user, api } = useAuth();
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -1087,6 +1158,7 @@ export function AdminApp({ exit }: { exit: () => void }) {
       case 'applications': return <ApplicationsPage />;
       case 'leads': return <LeadsPage />;
       case 'bulk-mail': return <BulkMailPage />;
+      case 'status-mail': return <StatusTemplatesEditor api={api} scope="admin" />;
       case 'mentor-sessions': return <MentorSessionsPage />;
       case 'ai-prompt': return <AiPromptPage />;
       case 'logs': return <LogsPage />;

@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { BulkAudienceUser, BulkCampaign, BulkRecipient, BulkRecipientInput } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
+import { confirmDialog } from '../ConfirmDialog';
+import { ColCells, ColHead, ColumnsMenu, useColumns, type ColumnDef } from './columns';
 
 const EMAIL_RX = /[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']{2,}/g;
 const fmtNum = (n: number) => n.toLocaleString('en-US');
@@ -145,7 +147,6 @@ function Compose({ onSent }: { onSent: (id: string) => void }) {
   const [previewAs, setPreviewAs] = useState('');
   const [busy, setBusy] = useState<'' | 'test' | 'send'>('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [confirm, setConfirm] = useState(false);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
 
@@ -218,13 +219,18 @@ function Compose({ onSent }: { onSent: (id: string) => void }) {
     finally { setBusy(''); }
   };
   const sendAll = async () => {
+    const ok = await confirmDialog({
+      title: `Send to ${fmtNum(recipients.length)} ${recipients.length === 1 ? 'person' : 'people'}?`,
+      message: <>“{fillTags(subject, preview)}” from {from}. Takes about {minutes} min. Emails can’t be unsent.</>,
+      confirmLabel: 'Yes, send now',
+    });
+    if (!ok) return;
     setBusy('send'); setMsg(null);
     try {
       const r = await api.bulkMailSend({ ...message(), recipients });
-      setConfirm(false);
       setPicked(new Set()); setUploaded([]); setFileNote('');
       onSent(r.campaign.id);
-    } catch (e) { setMsg({ ok: false, text: (e as Error)?.message || 'Send failed.' }); setConfirm(false); }
+    } catch (e) { setMsg({ ok: false, text: (e as Error)?.message || 'Send failed.' }); }
     finally { setBusy(''); }
   };
 
@@ -394,18 +400,10 @@ function Compose({ onSent }: { onSent: (id: string) => void }) {
         {!aud?.mailConfigured && aud && <div className="aa-msg" role="alert">Email isn't set up on this server (SMTP / SES settings in <code>server/.env</code>), so nothing can be sent yet.</div>}
         {msg && <div className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status" data-testid="bm-msg">{msg.text}</div>}
         <p className="bm-fine">Every email gets an unsubscribe link and a one-click unsubscribe header; people who unsubscribe are skipped automatically next time. Sending runs in the background at about {aud?.perSec ?? 5} emails a second.</p>
-        {confirm ? (
-          <div className="bm-confirm" data-testid="bm-confirm">
-            <span>Send “{fillTags(subject, preview)}” to <b>{fmtNum(recipients.length)}</b> {recipients.length === 1 ? 'person' : 'people'} from {from}? Takes about {minutes} min. This can't be unsent.</span>
-            <button className="aa-btn" onClick={() => setConfirm(false)} disabled={busy === 'send'}>Cancel</button>
-            <button className="aa-btn aa-btn--primary" onClick={() => void sendAll()} disabled={busy === 'send'} data-testid="bm-confirm-send">{busy === 'send' ? 'Starting…' : 'Yes, send now'}</button>
-          </div>
-        ) : (
-          <div className="aa-form__actions">
-            <button className="aa-btn" onClick={() => void sendTest()} disabled={!aud?.mailConfigured || !!busy || subject.trim().length < 2 || body.trim().length < 5} data-testid="bm-send-test">{busy === 'test' ? 'Sending test…' : 'Send test to me'}</button>
-            <button className="aa-btn aa-btn--primary" onClick={() => setConfirm(true)} disabled={!canSend} data-testid="bm-send">Send to {fmtNum(recipients.length)} {recipients.length === 1 ? 'person' : 'people'}</button>
-          </div>
-        )}
+        <div className="aa-form__actions">
+          <button className="aa-btn" onClick={() => void sendTest()} disabled={!aud?.mailConfigured || !!busy || subject.trim().length < 2 || body.trim().length < 5} data-testid="bm-send-test">{busy === 'test' ? 'Sending test…' : 'Send test to me'}</button>
+          <button className="aa-btn aa-btn--primary" onClick={() => void sendAll()} disabled={!canSend} data-testid="bm-send">{busy === 'send' ? 'Starting…' : `Send to ${fmtNum(recipients.length)} ${recipients.length === 1 ? 'person' : 'people'}`}</button>
+        </div>
       </section>
     </div>
   );
@@ -427,33 +425,32 @@ function Campaigns({ openId, setOpenId }: { openId: string | null; setOpenId: (i
   }, [sending, load]);
   const rows = data?.campaigns ?? [];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+  const defs = useMemo<ColumnDef<BulkCampaign>[]>(() => [
+    { id: 'name', label: 'Campaign', locked: true, render: (c) => <><strong>{c.name}</strong><div style={{ color: 'var(--aa-muted)', fontSize: 12 }}>{c.subject}</div></> },
+    { id: 'status', label: 'Status', render: (c) => { const done = c.sent + c.failed + c.skipped; return <><StatusPill s={c.status} />{c.status === 'sending' && <div className="bm-bar" aria-label={`${done} of ${c.total}`}><i style={{ width: `${(done / Math.max(1, c.total)) * 100}%` }} /></div>}</>; } },
+    { id: 'sent', label: 'Sent', render: (c) => <>{fmtNum(c.sent)}<small className="bm-of"> / {fmtNum(c.total)}</small></> },
+    { id: 'failed', label: 'Failed', render: (c) => <span style={{ color: c.failed ? 'var(--aa-crit)' : undefined }}>{fmtNum(c.failed)}</span> },
+    { id: 'skipped', label: 'Skipped', render: (c) => fmtNum(c.skipped) },
+    { id: 'opened', label: 'Opened', render: (c) => <>{pct(c.opened, c.sent)}<small className="bm-of"> {fmtNum(c.opened)}</small></> },
+    { id: 'clicked', label: 'Clicked', render: (c) => <>{pct(c.clicked, c.sent)}<small className="bm-of"> {fmtNum(c.clicked)}</small></> },
+    { id: 'unsubs', label: 'Unsubs', render: (c) => fmtNum(c.unsubscribed) },
+    { id: 'total', label: 'Recipients', default: false, render: (c) => fmtNum(c.total) },
+    { id: 'started', label: 'Started', render: (c) => <span style={{ color: 'var(--aa-muted)', whiteSpace: 'nowrap' }}>{when(c.createdAt)}</span> },
+    { id: 'details', label: '', locked: true, render: (c) => <button className="aa-btn aa-btn--sm" onClick={() => setOpenId(c.id)} data-testid="bm-campaign-open">Details</button> },
+  ], [setOpenId]);
+  const cols = useColumns('admin.bulkCampaigns', defs);
   return (
     <>
+      <div className="aa-toolbar"><span className="aa-spacer" /><ColumnsMenu cols={cols} /></div>
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table data-testid="bm-campaigns">
-            <thead><tr><th>Campaign</th><th>Status</th><th>Sent</th><th>Failed</th><th>Skipped</th><th>Opened</th><th>Clicked</th><th>Unsubs</th><th>Started</th><th /></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {!data && !err && <tr><td colSpan={10} className="aa-empty">Loading…</td></tr>}
-              {err && <tr><td colSpan={10} className="aa-empty">{err}</td></tr>}
-              {data && rows.length === 0 && <tr><td colSpan={10} className="aa-empty">No campaigns yet. Write one in Compose.</td></tr>}
-              {rows.map((c) => {
-                const done = c.sent + c.failed + c.skipped;
-                return (
-                  <tr key={c.id} data-testid="bm-campaign-row">
-                    <td><strong>{c.name}</strong><div style={{ color: 'var(--aa-muted)', fontSize: 12 }}>{c.subject}</div></td>
-                    <td><StatusPill s={c.status} />{c.status === 'sending' && <div className="bm-bar" aria-label={`${done} of ${c.total}`}><i style={{ width: `${(done / Math.max(1, c.total)) * 100}%` }} /></div>}</td>
-                    <td>{fmtNum(c.sent)}<small className="bm-of"> / {fmtNum(c.total)}</small></td>
-                    <td style={{ color: c.failed ? 'var(--aa-crit)' : undefined }}>{fmtNum(c.failed)}</td>
-                    <td>{fmtNum(c.skipped)}</td>
-                    <td>{pct(c.opened, c.sent)}<small className="bm-of"> {fmtNum(c.opened)}</small></td>
-                    <td>{pct(c.clicked, c.sent)}<small className="bm-of"> {fmtNum(c.clicked)}</small></td>
-                    <td>{fmtNum(c.unsubscribed)}</td>
-                    <td style={{ color: 'var(--aa-muted)', whiteSpace: 'nowrap' }}>{when(c.createdAt)}</td>
-                    <td><button className="aa-btn aa-btn--sm" onClick={() => setOpenId(c.id)} data-testid="bm-campaign-open">Details</button></td>
-                  </tr>
-                );
-              })}
+              {!data && !err && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {err && <tr><td colSpan={cols.visible.length} className="aa-empty">{err}</td></tr>}
+              {data && rows.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No campaigns yet. Write one in Compose.</td></tr>}
+              {rows.map((c) => <tr key={c.id} data-testid="bm-campaign-row"><ColCells cols={cols} row={c} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -491,6 +488,7 @@ function CampaignDrawer({ id, onClose, onChange }: { id: string; onClose: () => 
   }, [onClose]);
 
   const stop = async () => {
+    if (!(await confirmDialog({ title: 'Stop sending?', message: 'Emails already sent stay sent; the rest of the list is not emailed. You can’t resume this campaign.', confirmLabel: 'Stop sending', cancelLabel: 'Keep sending', danger: true }))) return;
     setStopping(true);
     try { await api.bulkMailStop(id); await load(); onChange(); } finally { setStopping(false); }
   };

@@ -79,7 +79,14 @@ test('dashboard funnel reflects real applications; recruiter reviews applicants'
   assert.equal(upd.status, 200);
   assert.equal(upd.body.application.status, 'shortlisted');
 
+  // stats need the talent.stats permission; jobs and recent applicants don't
+  const locked = await api(t.base, 'GET', '/api/recruiter/dashboard', null, rec1.token);
+  assert.equal(locked.body.funnel, null);
+  assert.equal(locked.body.statsLocked, true);
+  assert.ok(locked.body.recentApplicants.length >= 1);
+  await t.store.adminUpdate(rec1.user.id, { permissions: ['talent.stats'] });
   const dash = await api(t.base, 'GET', '/api/recruiter/dashboard', null, rec1.token);
+  assert.equal(dash.body.weekly.length, 8);
   assert.ok(dash.body.jobCount >= 1);
   assert.ok(dash.body.funnel.total >= 1);
   assert.equal(dash.body.funnel.shortlisted, 1);
@@ -173,7 +180,7 @@ test('pipeline: shortlisted → interview → offer → hired, and the applicant
     'shortlisted you for Pipeline Role at Globex',
     'invited you to an interview for Pipeline Role at Globex',
     'made you an offer for Pipeline Role at Globex',
-    'marked you as hired for Pipeline Role at Globex',
+    'selected you for Pipeline Role at Globex',
   ]);
   assert.ok(notes.every((n) => n.jobId === jobId && n.actorName === 'Globex'));
 

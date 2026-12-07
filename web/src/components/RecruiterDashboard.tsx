@@ -5,6 +5,8 @@ import { useAuth } from '../auth/AuthContext';
 import { BriefcaseIcon, CloseIcon, PencilIcon, PlusIcon, TrashIcon } from './Icons';
 import { Line } from './Line';
 import { Avatar } from './RoomBadge';
+import { confirmDialog } from './ConfirmDialog';
+import { confirmStatusChange } from './admin/talentTools';
 
 const initial = (s: string) => (s || '?').charAt(0).toUpperCase();
 const salaryText = (j: Pick<Job, 'salaryMin' | 'salaryMax' | 'salaryCurrency'>) => {
@@ -120,7 +122,9 @@ function ApplicantsModal({ job, onClose, onChanged }: { job: Job; onClose: () =>
   const setStatus = async (a: JobApplication, status: ApplicationStatus) => {
     setErr(null);
     try {
-      await api.recruiterSetApplicationStatus(a.id, status);
+      const choice = await confirmStatusChange(api, { ...a, job: a.job ?? job }, status);
+      if (!choice) return;
+      await api.recruiterSetApplicationStatus(a.id, status, choice);
       setApplicants((cur) => cur?.map((x) => (x.id === a.id ? { ...x, status } : x)) ?? cur);
       onChanged();
     } catch (ex) {
@@ -165,16 +169,18 @@ export function RecruiterDashboard() {
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api.recruiterDashboard().then(setData).catch(() => setData({ jobCount: 0, funnel: { total: 0, applied: 0, shortlisted: 0, interview: 0, offer: 0, hired: 0, rejected: 0 }, jobs: [], recentApplicants: [] }));
+    api.recruiterDashboard().then(setData).catch(() => setData({ jobCount: 0, funnel: { total: 0, applied: 0, viewed: 0, shortlisted: 0, interview: 0, on_hold: 0, offer: 0, hired: 0, rejected: 0 }, jobs: [], recentApplicants: [] }));
   }, [api]);
   useEffect(() => load(), [load]);
 
   const remove = async (job: Job) => {
-    if (!window.confirm(`Delete “${job.title}”? Applications to it will be removed too.`)) return;
+    if (!(await confirmDialog({ title: 'Delete this job?', message: `“${job.title}” and its applications will be removed.`, danger: true }))) return;
     try { await api.recruiterDeleteJob(job.id); load(); } catch (ex) { setErr(ex instanceof ApiError ? ex.message : 'Could not delete the role.'); }
   };
   const moveStatus = async (a: JobApplication, status: ApplicationStatus) => {
-    try { await api.recruiterSetApplicationStatus(a.id, status); load(); } catch { /* ignore */ }
+    const choice = await confirmStatusChange(api, a, status);
+    if (!choice) { load(); return; }
+    try { await api.recruiterSetApplicationStatus(a.id, status, choice); load(); } catch { /* ignore */ }
   };
 
   const exportAts = () => {
@@ -191,7 +197,10 @@ export function RecruiterDashboard() {
   };
 
   if (!data) return <section className="page rec"><div className="skeleton-list" aria-hidden="true"><i /><i /></div></section>;
-  const { funnel, jobs, recentApplicants, jobCount } = data;
+  const { jobs, recentApplicants, jobCount } = data;
+  // Without the Stats permission the server sends no funnel; show nothing rather than zeros.
+  const funnel = data.funnel ?? { total: 0, applied: 0, viewed: 0, shortlisted: 0, interview: 0, on_hold: 0, offer: 0, hired: 0, rejected: 0 };
+  const stats = !!data.funnel;
   const rate = funnel.total ? Math.round((funnel.shortlisted / funnel.total) * 100) : 0;
   const stages: { label: string; n: number; cls: string }[] = [
     { label: 'Applied', n: funnel.applied, cls: 'applied' },
@@ -219,15 +228,15 @@ export function RecruiterDashboard() {
       </nav>
       {err && <p className="form-msg" role="alert">{err}</p>}
 
-      <div className="rec__tiles" id="overview">
+      {stats ? <div className="rec__tiles" id="overview">
         <div className="rec-tile"><span className="rec-tile__n">{funnel.total}</span><span className="rec-tile__l">Total applicants</span></div>
         <div className="rec-tile"><span className="rec-tile__n">{rate}%</span><span className="rec-tile__l">Shortlist rate</span></div>
         <div className="rec-tile"><span className="rec-tile__n">{jobCount}</span><span className="rec-tile__l">Active roles</span></div>
         <div className="rec-tile"><span className="rec-tile__n">{funnel.shortlisted}</span><span className="rec-tile__l">Shortlisted</span></div>
-      </div>
+      </div> : <p className="form-msg">Ask an admin to turn on Stats to see your funnel and KPIs.</p>}
 
       <div className="rec__grid" id="funnel">
-        <div className="card rec-funnel">
+        {stats && <div className="card rec-funnel">
           <h2>Candidate funnel</h2>
           <p className="rec-funnel__sub">Where your {funnel.total} applicant{funnel.total !== 1 ? 's' : ''} stand.</p>
           <div className="rec-funnel__stages">
@@ -238,7 +247,7 @@ export function RecruiterDashboard() {
               </div>
             ))}
           </div>
-        </div>
+        </div>}
 
         <div className="card rec-recent" id="applicants">
           <h2>Recent applicants</h2>

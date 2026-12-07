@@ -4,8 +4,10 @@
 // PATCH /api/admin/users/:id, which is the server's source of truth and own guard
 // (e.g. an admin can't strip their own super-admin access).
 import { useEffect, useState } from 'react';
-import { ROLE_LABEL, normalizeRole, type AdminUser, type UserRole } from '@vca/shared';
+import { ROLE_LABEL, TALENT_PERMISSIONS, normalizeRole, type AdminUser, type TalentPermission, type UserRole } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
+import { confirmDialog } from '../ConfirmDialog';
+const ROLE_NAMES: Record<string, string> = { member: 'Job Seeker', recruiter: 'Talent Partner', super_admin: 'Super Admin' };
 
 function Ic({ d, size = 16 }: { d: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
@@ -18,6 +20,8 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
   const [email, setEmail] = useState(user.email || '');
   const [role, setRole] = useState<UserRole>(normalizeRole(user.role || 'member'));
   const [password, setPassword] = useState('');
+  const [perms, setPerms] = useState<TalentPermission[]>(() => (user.permissions ?? []) as TalentPermission[]);
+  const permsChanged = [...perms].sort().join() !== [...((user.permissions ?? []) as string[])].sort().join();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
@@ -35,12 +39,20 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
   const save = async () => {
     if (busy) return;
     setBusy(true); setErr(''); setOk('');
-    const patch: { name?: string; email?: string; role?: UserRole; password?: string } = {};
+    const patch: { name?: string; email?: string; role?: UserRole; password?: string; permissions?: TalentPermission[] } = {};
     if (name.trim() !== user.name) patch.name = name.trim();
     if (email.trim() !== (user.email || '')) patch.email = email.trim();
     if (role !== normalizeRole(user.role || 'member')) patch.role = role;
     if (password) patch.password = password;
+    if (permsChanged && role === 'recruiter') patch.permissions = perms;
     if (!Object.keys(patch).length) { setOk('Nothing to save.'); setBusy(false); return; }
+    if (patch.role || patch.email || patch.password || patch.permissions) {
+      const permText = patch.permissions && (patch.permissions.length
+        ? `talent partner access to: ${TALENT_PERMISSIONS.filter((p) => perms.includes(p.id)).map((p) => p.label).join(', ')}`
+        : 'talent partner access to: basic tools only');
+      const what = [patch.role && `role to ${ROLE_NAMES[patch.role] ?? patch.role}`, patch.email && `email to ${patch.email}`, patch.password && 'the password', permText].filter(Boolean).join(', ');
+      if (!(await confirmDialog({ title: `Change ${user.name || 'this user'}’s account?`, message: `This changes ${what}.`, confirmLabel: 'Save changes' }))) { setBusy(false); return; }
+    }
     try {
       const { user: updated } = await api.adminUpdateUser(user.id, patch);
       onSaved({ ...user, ...updated });
@@ -50,6 +62,10 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
   };
   const review = async (status: 'approved' | 'rejected') => {
     if (busy) return;
+    const ok = await confirmDialog(status === 'approved'
+      ? { title: `Approve ${user.name || 'this user'} as a talent partner?`, message: 'They get the Talent Center: post jobs and see applicants to their jobs.', confirmLabel: 'Approve' }
+      : { title: `Reject ${user.name || 'this user'}’s application?`, message: 'They stay a job seeker and can’t sign in to the Talent Center.', confirmLabel: 'Reject', danger: true });
+    if (!ok) return;
     setBusy(true); setErr(''); setOk('');
     try {
       const { user: updated } = await api.adminUpdateUser(user.id, { recruiterApplicationStatus: status });
@@ -96,6 +112,19 @@ export function UserEditDrawer({ user, onClose, onSaved }: { user: AdminUser; on
               <select value={role} onChange={(e) => setRole(e.target.value as UserRole)}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </label>
             {isSelf && role !== 'super_admin' && <p className="aa-msg">You can’t remove your own super-admin access.</p>}
+            {role === 'recruiter' && (
+              <fieldset className="aa-perms" data-testid="talent-permissions">
+                <legend>Talent partner permissions</legend>
+                <p className="aa-form__hint">Basic tools (post jobs, review their applicants, browse the Talent Pool) are always on. Turn on extras:</p>
+                {TALENT_PERMISSIONS.map((p) => (
+                  <label key={p.id} className="aa-perm">
+                    <input type="checkbox" className="aa-check" checked={perms.includes(p.id)} data-testid={`perm-${p.id}`}
+                      onChange={(e) => setPerms((cur) => (e.target.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id)))} />
+                    <span><b>{p.label}</b><small>{p.hint}</small></span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <label className="aa-field aa-field--wide"><span>New password</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Leave blank to keep current" autoComplete="new-password" /></label>
             {err && <p className="aa-msg">{err}</p>}
             {ok && <p className="aa-msg aa-msg--ok">{ok}</p>}

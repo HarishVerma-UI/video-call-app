@@ -1,0 +1,199 @@
+// Talent partner tools, end to end: an admin turns on extras for one partner; the partner
+// searches with the query builder, saves the query, puts a candidate forward for a job,
+// changes the status with the email preview and a note, edits a status email template,
+// creates a candidate, and shows an extra column that survives a reload.
+
+const { test, expect } = require('@playwright/test');
+const { signInWithCode } = require('./career-helpers');
+const { registerUser } = require('./helpers');
+
+test.use({ launchOptions: { slowMo: 0 } });
+
+const tag = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+async function adminHeaders(request) {
+  const r = await (await request.post('/api/auth/login', { data: { email: 'admin@example.test', password: 'admin-test-1234' } })).json();
+  return { Authorization: `Bearer ${r.token}` };
+}
+/** Open the app already signed in (keeps the run under the sign-in rate limit). */
+async function useSession(page, body) {
+  await page.goto('/login');
+  await page.evaluate((s) => localStorage.setItem('huddle:session', JSON.stringify(s)), { token: body.token, user: body.user, expiresAt: body.expiresAt });
+}
+async function partnerNav(page, label) {
+  await page.locator('.aa-nav__item', { hasText: label }).click();
+  await expect(page.locator('.aa-topbar__title')).toHaveText(label);
+}
+
+test.describe('UI: Talent partner tools', () => {
+  test('admin grants permissions; the partner queries, puts forward, emails and edits templates', async ({ page, request }) => {
+    test.setTimeout(150_000);
+    const H = await adminHeaders(request);
+    const t = tag();
+    const skill = `Zigzag${t}`;
+
+    // A talent partner (no extras yet), a job of theirs, and a job seeker with a rare skill
+    const partner = await registerUser(request, `Megha Partner ${t}`);
+    expect((await request.patch(`/api/admin/users/${partner.user.id}`, { headers: H, data: { role: 'recruiter' } })).ok()).toBe(true);
+    const PH = { Authorization: `Bearer ${partner.token}` };
+    const jobTitle = `Platform Lead ${t}`;
+    expect((await request.post('/api/recruiter/jobs', { headers: PH, data: { title: jobTitle, company: 'Acme', skills: ['Go'] } })).status()).toBe(201);
+    const seeker = await registerUser(request, `Priya Seeker ${t}`);
+    await request.put('/api/profile', { headers: { Authorization: `Bearer ${seeker.token}` }, data: { headline: 'Platform engineer', location: 'Pune', skills: [skill, 'Go'] } });
+
+    // Step 1: without permissions the partner sees "ask an admin" notes, not the tools
+    await useSession(page, partner);
+    await page.goto('/recruiter');
+    await expect(page.locator('.aa-topbar__title')).toHaveText('Dashboard');
+    await expect(page.getByTestId('feature-locked')).toBeVisible();
+    await expect(page.locator('.aa-nav__item', { hasText: 'Add candidate' })).toHaveCount(0);
+    await partnerNav(page, 'Talent Pool');
+    await expect(page.getByTestId('feature-locked')).toContainText('Query builder');
+    await expect(page.getByTestId('query-builder')).toHaveCount(0);
+
+    // Step 2: the admin turns on search, create and templates (not stats), with a confirmation
+    const admin = await page.context().browser().newContext();
+    const ap = await admin.newPage();
+    await signInWithCode(ap, 'admin@example.test');
+    await expect(ap.getByTestId('rail-admin')).toBeVisible({ timeout: 10_000 });
+    await ap.goto('/admin');
+    await ap.locator('.aa-nav__item', { hasText: 'Users' }).click();
+    await ap.getByPlaceholder('Search candidates by name, email…').fill(partner.creds.email);
+    const row = ap.locator('.aa-table-wrap tbody tr', { hasText: partner.creds.email });
+    await expect(row).toHaveCount(1);
+    await row.getByTitle('Edit user').click();
+    const perms = ap.getByTestId('talent-permissions');
+    await expect(perms).toBeVisible();
+    for (const p of ['talent.search', 'talent.create', 'talent.templates']) await perms.getByTestId(`perm-${p}`).check();
+    await ap.getByRole('button', { name: 'Save changes' }).click();
+    await expect(ap.getByTestId('confirm-dialog')).toContainText('Query builder search');
+    await ap.getByTestId('confirm-ok').click();
+    await expect(ap.locator('.aa-msg--ok', { hasText: 'Saved.' })).toBeVisible();
+    await admin.close();
+
+    // Step 3: after a reload the partner has the query builder; stats stay locked
+    await page.reload();
+    await expect(page.getByTestId('feature-locked')).toContainText('Stats');
+    await partnerNav(page, 'Talent Pool');
+    await expect(page.getByTestId('query-builder')).toBeVisible();
+    await expect(page.locator('.aa-nav__item', { hasText: 'Add candidate' })).toBeVisible();
+    await expect(page.locator('.aa-nav__item', { hasText: 'Email templates' })).toBeVisible();
+
+    // Step 4: a query: skills has any of <rare skill> (the default experience rule removed)
+    const qb = page.getByTestId('query-builder');
+    await qb.getByTestId('qb-rule').nth(1).getByRole('button', { name: 'Remove rule' }).click();
+    await expect(qb.getByTestId('qb-rule')).toHaveCount(1);
+    await qb.getByTestId('qb-value').first().fill(skill);
+    await qb.getByTestId('qb-run').click();
+    await expect(page.getByTestId('qb-total')).toContainText('1 person matches');
+    await expect(page.locator('.aa-table-wrap tbody tr', { hasText: seeker.user.name })).toHaveCount(1);
+
+    // ...saved, and listed under Saved queries
+    await qb.getByTestId('qb-save').click();
+    await qb.getByTestId('qb-name').fill(`Rare skill ${t}`);
+    await qb.getByTestId('qb-save-ok').click();
+    await expect(qb.getByTestId('qb-saved').locator('option', { hasText: `Rare skill ${t}` })).toHaveCount(1);
+
+    // Step 5: put the person forward for the partner's job (with a confirmation)
+    await page.locator('.aa-table-wrap tbody tr', { hasText: seeker.user.name }).getByTestId('pool-forward').click();
+    const modal = page.getByTestId('apply-jobs');
+    await modal.getByTestId('apply-jobs-q').fill(jobTitle);
+    await modal.locator('label', { hasText: jobTitle }).getByTestId('apply-job-option').check();
+    await modal.getByTestId('apply-jobs-submit').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText(jobTitle);
+    await page.getByTestId('confirm-ok').click();
+    await expect(modal.getByTestId('apply-jobs-result')).toContainText('1 application made');
+    await modal.getByRole('button', { name: 'Done' }).click();
+
+    // Step 6: Candidates shows "added by" the partner; a status change previews the email
+    await partnerNav(page, 'Candidates');
+    const cand = page.locator('.aa-table-wrap tbody tr', { hasText: seeker.user.name });
+    await expect(cand.getByTestId('added-by')).toHaveText(partner.user.name);
+    await cand.getByTestId('applicant-status').selectOption('interview');
+    const dlg = page.getByTestId('confirm-dialog');
+    await expect(dlg.getByTestId('status-email-subject')).toHaveText(`Interview for ${jobTitle} at Acme`);
+    await dlg.getByTestId('status-note').fill('Tuesday 10:30 IST on Google Meet.');
+    await expect(dlg.getByTestId('status-email')).toContainText('Tuesday 10:30 IST');
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('status-flash')).toContainText('Interview');
+    await expect(cand).toContainText('Interview');
+    // cancelling a change leaves the status alone
+    await cand.getByTestId('applicant-status').selectOption('rejected');
+    await page.getByTestId('confirm-cancel').click();
+    await expect(cand.getByTestId('applicant-status')).toHaveValue('interview');
+
+    // Step 7: an extra column, kept after a reload
+    await page.getByTestId('columns-btn').click();
+    await page.getByTestId('columns-menu').getByTestId('col-skills').check();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.aa-table-wrap thead th', { hasText: 'Skills' })).toBeVisible();
+    await page.reload();
+    await partnerNav(page, 'Candidates');
+    await expect(page.locator('.aa-table-wrap thead th', { hasText: 'Skills' })).toBeVisible();
+    await expect(page.locator('.aa-table-wrap tbody tr', { hasText: seeker.user.name })).toContainText(skill);
+
+    // Step 8: the partner's own "Shortlisted" email
+    await partnerNav(page, 'Email templates');
+    await page.getByTestId('tpl-shortlisted').click();
+    await page.getByTestId('tpl-subject').fill('{{first_name}}, you are on our shortlist for {{job_title}}');
+    await page.getByTestId('tpl-save').click();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.locator('.aa-msg--ok', { hasText: 'Saved.' })).toBeVisible();
+    await expect(page.getByTestId('tpl-shortlisted')).toContainText('Edited');
+    // ...which the next status change uses
+    await partnerNav(page, 'Candidates');
+    await page.locator('.aa-table-wrap tbody tr', { hasText: seeker.user.name }).getByTestId('applicant-status').selectOption('shortlisted');
+    await expect(page.getByTestId('status-email-subject')).toHaveText(`Priya, you are on our shortlist for ${jobTitle}`);
+    await page.getByTestId('confirm-cancel').click();
+
+    // Step 9: add a candidate; the finished screen offers to put them forward
+    await partnerNav(page, 'Add candidate');
+    await page.getByTestId('cv-name').fill(`Ravi Added ${t}`);
+    await page.getByTestId('cv-email').fill(`ravi-${t}@example.test`);
+    await expect(page.getByLabel('Account type')).toHaveCount(0);
+    await page.getByTestId('cv-create-submit').click();
+    await expect(page.getByTestId('cv-create-done')).toContainText(`Ravi Added ${t}`);
+    await page.getByTestId('cv-put-forward').click();
+    await expect(page.getByTestId('apply-jobs')).toContainText(`Ravi Added ${t}`);
+  });
+
+  test('admin edits a status email for everyone and changes an application status with a note', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const H = await adminHeaders(request);
+    const t = tag();
+    const job = (await (await request.post('/api/recruiter/jobs', { headers: H, data: { title: `Data Analyst ${t}`, company: 'Globex' } })).json()).job;
+    const seeker = await registerUser(request, `Sana Applicant ${t}`);
+    // (a super admin can put anyone forward; members need a 70%-ready profile to apply themselves)
+    const put = await request.post(`/api/recruiter/candidates/${seeker.user.id}/apply`, { headers: H, data: { jobIds: [job.id] } });
+    expect((await put.json()).applied).toHaveLength(1);
+
+    await signInWithCode(page, 'admin@example.test');
+    await expect(page.getByTestId('rail-admin')).toBeVisible({ timeout: 10_000 });
+    await page.goto('/admin');
+    await page.locator('.aa-nav__item', { hasText: 'Status emails' }).click();
+    await expect(page.locator('.aa-topbar__title')).toHaveText('Status emails');
+    await page.getByTestId('tpl-on_hold').click();
+    await page.getByTestId('tpl-subject').fill(`On hold for now: {{job_title}} ${t}`);
+    await page.getByTestId('tpl-save').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('every talent partner');
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('tpl-on_hold')).toContainText('Edited');
+
+    await page.locator('.aa-nav__item', { hasText: 'Applications' }).click();
+    await page.getByPlaceholder('Search applications by candidate…').fill(seeker.user.name);
+    const row = page.locator('.aa-table-wrap tbody tr', { hasText: seeker.user.name });
+    await expect(row).toHaveCount(1);
+    await row.getByTestId('admin-app-status').selectOption('on_hold');
+    await expect(page.getByTestId('status-email-subject')).toHaveText(`On hold for now: Data Analyst ${t} ${t}`);
+    await page.getByTestId('status-notify').uncheck();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.locator('.aa-msg--ok', { hasText: 'no email' })).toBeVisible();
+    await expect(row).toContainText('On hold');
+
+    // put the default back so other runs see the built-in text
+    await page.locator('.aa-nav__item', { hasText: 'Status emails' }).click();
+    await page.getByTestId('tpl-on_hold').click();
+    await page.getByTestId('tpl-reset').click();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('tpl-on_hold')).not.toContainText('Edited');
+  });
+});
