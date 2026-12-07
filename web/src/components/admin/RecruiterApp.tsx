@@ -8,15 +8,20 @@ import { BrandMark } from '../Brand';
 import { STATUS_OPTIONS, statusLabel, statusPill } from '../../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  jobCategoryLabel, JOB_CATEGORIES, profileCompletion,
+  hasTalentPermission, jobCategoryLabel, JOB_CATEGORIES, profileCompletion,
   type ApiClient, type ApplicationStatus, type DirectoryUser, type Job, type JobApplication,
   type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard,
+  type TalentPermission, type TalentQuery, type TalentResult,
 } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
 import '../../admin.css';
-import { Funnel } from './charts';
+import { BarChart, Funnel } from './charts';
+import { ColCells, ColHead, ColumnsMenu, useColumns, type ColumnDef } from './columns';
+import { ApplyJobsModal, Locked, QueryBuilder, StatusTemplatesEditor, confirmStatusChange, describeQuery, newRule } from './talentTools';
+import { CreateFromCvPage } from './CreateFromCv';
 import { UserDetailDrawer } from './UserDetail';
 import { detectRole } from '../career/ats';
+import { confirmDialog } from '../ConfirmDialog';
 
 // ---- Candidate readiness & domain (all computed from REAL profile data) ----
 // Readiness is the same 0–100 metric as the member's own profile completion and
@@ -160,9 +165,11 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
   const { funnel } = data;
   const kpis = [
     { label: 'Jobs posted', val: data.jobCount, icon: ICON.jobs, c: '--aa-s4' },
-    { label: 'Total applicants', val: funnel.total, icon: ICON.apps, c: '--aa-s1' },
-    { label: 'In interviews', val: funnel.interview, icon: ICON.users, c: '--aa-s7' },
-    { label: 'Hired', val: funnel.hired, icon: ICON.check, c: '--aa-s3' },
+    ...(funnel ? [
+      { label: 'Total applicants', val: funnel.total, icon: ICON.apps, c: '--aa-s1' },
+      { label: 'In interviews', val: funnel.interview, icon: ICON.users, c: '--aa-s7' },
+      { label: 'Selected', val: funnel.hired, icon: ICON.check, c: '--aa-s3' },
+    ] : []),
     { label: 'Ready talent (70%+)', val: dir ? ready.length : '-', icon: ICON.check, c: '--aa-good' },
   ];
   return (
@@ -206,16 +213,24 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
       </div>
 
       <div className="aa-grid-2">
-        <div className="aa-card">
-          <div className="aa-card__head"><h3>Applications funnel</h3><span className="aa-sub">across your roles</span></div>
-          <Funnel stages={[
-            { name: 'Applied', value: funnel.total, color: 'var(--aa-s1)' },
-            { name: 'Shortlisted+', value: funnel.shortlisted + funnel.interview + funnel.offer + funnel.hired, color: 'var(--aa-s7)' },
-            { name: 'Interview+', value: funnel.interview + funnel.offer + funnel.hired, color: 'var(--aa-s4)' },
-            { name: 'Offer+', value: funnel.offer + funnel.hired, color: 'var(--aa-s3)' },
-            { name: 'Hired', value: funnel.hired, color: 'var(--aa-good)' },
-          ]} />
-        </div>
+        {funnel ? (
+          <div className="aa-card" data-testid="stats-funnel">
+            <div className="aa-card__head"><h3>Applications funnel</h3><span className="aa-sub">across your roles</span></div>
+            <Funnel stages={[
+              { name: 'Applied', value: funnel.total, color: 'var(--aa-s1)' },
+              { name: 'Viewed+', value: funnel.total - funnel.applied - funnel.rejected, color: 'var(--aa-s2, var(--aa-s1))' },
+              { name: 'Shortlisted+', value: funnel.shortlisted + funnel.interview + funnel.offer + funnel.hired, color: 'var(--aa-s7)' },
+              { name: 'Interview+', value: funnel.interview + funnel.offer + funnel.hired, color: 'var(--aa-s4)' },
+              { name: 'Offer+', value: funnel.offer + funnel.hired, color: 'var(--aa-s3)' },
+              { name: 'Selected', value: funnel.hired, color: 'var(--aa-good)' },
+            ]} />
+          </div>
+        ) : (
+          <div className="aa-card">
+            <div className="aa-card__head"><h3>Hiring stats</h3></div>
+            <Locked what="Stats"> You’ll then see your applicant funnel, KPIs and applications per week here.</Locked>
+          </div>
+        )}
         <div className="aa-card">
           <div className="aa-card__head"><h3>Recent applicants</h3><button className="aa-btn aa-btn--sm" onClick={goCandidates}>View all →</button></div>
           <div className="aa-feed">
@@ -232,6 +247,12 @@ function DashboardPage({ goCandidates, goTalent }: { goCandidates: () => void; g
           </div>
         </div>
       </div>
+      {data.weekly && data.weekly.length > 0 && (
+        <div className="aa-card" data-testid="stats-weekly">
+          <div className="aa-card__head"><h3>Applications per week</h3><span className="aa-sub">last 8 weeks, your roles</span></div>
+          <BarChart data={data.weekly.map((w) => w.count)} labels={data.weekly.map((w) => new Date(w.weekStart).toLocaleDateString('en', { day: 'numeric', month: 'short' }))} />
+        </div>
+      )}
       {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
     </>
   );
@@ -247,8 +268,24 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
   const { data, loading, reload } = usePage(() => api.recruiterJobs({ page, limit: 25, q: debounced }), [page, debounced]);
   const [busy, setBusy] = useState(false);
   const jobs = data?.jobs ?? [];
+  const defs = useMemo<ColumnDef<Job>[]>(() => [
+    { id: 'role', label: 'Role', locked: true, render: (j) => <><div className="aa-u__name">{j.title}</div><div className="aa-u__mail">{j.company}</div></>, csv: (j) => j.title },
+    { id: 'company', label: 'Company', default: false, render: (j) => j.company, csv: (j) => j.company },
+    { id: 'category', label: 'Category', render: (j) => <span className={`aa-pill aa-pill--${j.category === 'tech' ? 'recruiter' : 'muted'}`}>{jobCategoryLabel(j.category)}</span>, csv: (j) => jobCategoryLabel(j.category) },
+    { id: 'type', label: 'Type', render: (j) => <span style={{ color: 'var(--aa-text-2)' }}>{j.type}</span>, csv: (j) => j.type },
+    { id: 'location', label: 'Location', default: false, render: (j) => `${j.country || '-'}${j.remote ? ' · Remote' : ''}`, csv: (j) => j.country ?? '' },
+    { id: 'experience', label: 'Experience', default: false, render: (j) => j.experience, csv: (j) => j.experience },
+    { id: 'salary', label: 'Salary', default: false, render: (j) => (j.salaryMin || j.salaryMax ? `${j.salaryCurrency ?? ''}${j.salaryMin ?? ''}–${j.salaryMax ?? ''}` : '-'), csv: (j) => `${j.salaryMin ?? ''}-${j.salaryMax ?? ''}` },
+    { id: 'skills', label: 'Skills', default: false, render: (j) => (j.skills ?? []).slice(0, 4).join(', ') || '-', csv: (j) => (j.skills ?? []).join(', ') },
+    { id: 'applicants', label: 'Applicants', render: (j) => <b className="aa-tnum">{j.applicantCount ?? 0}</b>, csv: (j) => j.applicantCount ?? 0 },
+    { id: 'status', label: 'Status', render: (j) => <span className={`aa-pill aa-pill--${j.active === false ? 'muted' : 'good'}`}><span className="aa-pdot" />{j.active === false ? 'Closed' : 'Live'}</span>, csv: (j) => (j.active === false ? 'Closed' : 'Live') },
+    { id: 'posted', label: 'Posted', render: (j) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(j.createdAt)}</span>, csv: (j) => j.createdAt ?? '' },
+    { id: 'actions', label: '', locked: true, render: (j) => <div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete job" disabled={busy} onClick={() => del(j)}><Ic d={ICON.trash} size={15} /></button></div> },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [busy]);
+  const cols = useColumns('partner.jobs', defs);
   const del = async (j: Job) => {
-    if (busy || !window.confirm(`Delete “${j.title}”? This removes the job and its applications.`)) return;
+    if (busy || !(await confirmDialog({ title: 'Delete this job?', message: `“${j.title}” and its applications will be removed. This cannot be undone.`, danger: true }))) return;
     setBusy(true);
     try { await api.recruiterDeleteJob(j.id); reload(); } finally { setBusy(false); }
   };
@@ -257,26 +294,18 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
       <div className="aa-toolbar">
         <SearchBox value={search} onChange={setSearch} placeholder="Search your jobs by title or company…" />
         <span className="aa-spacer" />
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-my-jobs.csv', cols.csvRows(jobs))} disabled={!jobs.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
         <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={goCreate}><Ic d={ICON.plus} size={14} /> Post a job</button>
       </div>
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><th>Role</th><th>Category</th><th>Type</th><th>Applicants</th><th>Status</th><th>Posted</th><th></th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={7} className="aa-empty">Loading…</td></tr>}
-              {!loading && jobs.length === 0 && <tr><td colSpan={7} className="aa-empty">{!debounced.trim() ? 'You haven’t posted any jobs yet.' : 'No jobs match your search.'}</td></tr>}
-              {jobs.map((j) => (
-                <tr key={j.id}>
-                  <td><div className="aa-u__name">{j.title}</div><div className="aa-u__mail">{j.company}</div></td>
-                  <td><span className={`aa-pill aa-pill--${j.category === 'tech' ? 'recruiter' : 'muted'}`}>{jobCategoryLabel(j.category)}</span></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>{j.type}</td>
-                  <td className="aa-tnum"><b>{j.applicantCount ?? 0}</b></td>
-                  <td><span className={`aa-pill aa-pill--${j.active === false ? 'muted' : 'good'}`}><span className="aa-pdot" />{j.active === false ? 'Closed' : 'Live'}</span></td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(j.createdAt)}</td>
-                  <td><div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete job" disabled={busy} onClick={() => del(j)}><Ic d={ICON.trash} size={15} /></button></div></td>
-                </tr>
-              ))}
+              {loading && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && jobs.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">{!debounced.trim() ? 'You haven’t posted any jobs yet.' : 'No jobs match your search.'}</td></tr>}
+              {jobs.map((j) => <tr key={j.id}><ColCells cols={cols} row={j} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -297,17 +326,65 @@ function CandidatesPage() {
   const { data, loading, reload } = usePage(() => api.recruiterAllApplicants({ page, limit: 25, search: debounced, status }), [page, debounced, status]);
   const applicants = data?.applicants ?? [];
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [flash, setFlash] = useState('');
 
   const setStatusOf = async (a: JobApplication, s: ApplicationStatus) => {
-    if (busyId) return;
+    if (busyId || s === a.status) return;
+    const choice = await confirmStatusChange(api, a, s);
+    if (!choice) { reload(); return; }
     setBusyId(a.id);
-    try { await api.recruiterSetApplicationStatus(a.id, s); reload(); } finally { setBusyId(null); }
+    try {
+      await api.recruiterSetApplicationStatus(a.id, s, choice);
+      setFlash(`${a.userName}: ${statusLabel(s)}${choice.notify ? ', email sent' : ', no email'}.`);
+      reload();
+    } catch (e) { setFlash(e instanceof Error ? e.message : 'Couldn’t change the status.'); }
+    finally { setBusyId(null); }
   };
-  const exportAll = () => {
-    const rows: (string | number)[][] = [['Candidate', 'Headline', 'Role', 'Company', 'Status', 'Applied']];
-    for (const a of applicants) rows.push([a.userName, a.profile?.headline ?? '', a.job?.title ?? '', a.job?.company ?? '', a.status, a.createdAt ?? '']);
-    downloadCsv('huddle-candidates.csv', rows);
+  // Opening the CV counts as "viewed" (once), which tells the candidate.
+  const openedCv = (a: JobApplication) => {
+    if (a.status !== 'applied') return;
+    api.recruiterMarkViewed(a.id).then((r) => { if (r.changed) reload(); }).catch(() => {});
   };
+
+  const defs = useMemo<ColumnDef<JobApplication>[]>(() => [
+    {
+      id: 'candidate', label: 'Candidate', locked: true, csv: (a) => a.userName,
+      render: (a) => (
+        <div className="aa-u">
+          <span className="aa-u__av" style={{ background: avColor(a.userName) }}>{initials(a.userName)}</span>
+          <div>
+            <div className="aa-u__name">{a.userName}{a.guest && <span className="aa-pill aa-pill--muted" style={{ marginLeft: 6 }} title="Applied from the public site without an account">Quick Apply</span>}</div>
+            <div className="aa-u__mail">
+              {a.guest
+                ? <><a href={`mailto:${a.guest.email}`}>{a.guest.email}</a>{a.guest.phone && <> · <a href={`tel:${a.guest.phone.replace(/[^\d+]/g, '')}`}>{a.guest.phone}</a></>}</>
+                : (a.profile?.headline || (a.profile?.skills?.length ? a.profile.skills.slice(0, 3).join(' · ') : '-'))}
+            </div>
+            {a.cvUrl && <a href={a.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" data-testid="applicant-cv" onClick={() => openedCv(a)}><Ic d={ICON.download} size={12} /> {a.cvName || 'CV'}</a>}
+          </div>
+        </div>
+      ),
+    },
+    { id: 'headline', label: 'Headline', default: false, render: (a) => a.profile?.headline || '-', csv: (a) => a.profile?.headline ?? '' },
+    { id: 'email', label: 'Email', default: false, render: (a) => a.guest?.email || '-', csv: (a) => a.guest?.email ?? '' },
+    { id: 'location', label: 'Location', default: false, render: (a) => a.profile?.location || '-', csv: (a) => a.profile?.location ?? '' },
+    { id: 'skills', label: 'Skills', default: false, render: (a) => (a.profile?.skills ?? []).slice(0, 5).join(', ') || '-', csv: (a) => (a.profile?.skills ?? []).join(', ') },
+    { id: 'job', label: 'Applied for', render: (a) => (a.job ? <><div className="aa-u__name">{a.job.title}</div><div className="aa-u__mail">{a.job.company}</div></> : '-'), csv: (a) => (a.job ? `${a.job.title} (${a.job.company})` : '') },
+    { id: 'addedBy', label: 'Added by', render: (a) => (a.addedBy ? <span className="aa-pill aa-pill--recruiter" data-testid="added-by">{a.addedBy.name}</span> : <span style={{ color: 'var(--aa-muted)' }}>Self</span>), csv: (a) => a.addedBy?.name ?? 'Self' },
+    { id: 'note', label: 'Note', default: false, render: (a) => <div className="aa-trunc" style={{ maxWidth: 220 }} title={a.note}>{a.note || '-'}</div>, csv: (a) => a.note },
+    { id: 'status', label: 'Status', render: (a) => <span className={`aa-pill aa-pill--${statusPill(a.status)}`}>{statusLabel(a.status)}</span>, csv: (a) => statusLabel(a.status) },
+    { id: 'applied', label: 'Applied', render: (a) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(a.createdAt)}</span>, csv: (a) => a.createdAt ?? '' },
+    {
+      id: 'review', label: 'Review', locked: true,
+      render: (a) => (
+        <select className="aa-status-select" aria-label={`Status for ${a.userName}`} value={a.status} disabled={busyId === a.id}
+          onChange={(e) => void setStatusOf(a, e.target.value as ApplicationStatus)} data-testid="applicant-status">
+          {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+      ),
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [busyId]);
+  const cols = useColumns('partner.candidates', defs);
 
   return (
     <>
@@ -316,42 +393,18 @@ function CandidatesPage() {
         <FilterSelect value={status} onChange={(v) => setStatus(v as ApplicationStatus | '')} label="Filter by status"
           options={[['', 'All statuses'], ...STATUS_OPTIONS]} />
         <span className="aa-spacer" />
-        <button className="aa-btn aa-btn--sm" onClick={exportAll} disabled={applicants.length === 0}><Ic d={ICON.download} size={14} /> Export CSV</button>
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-candidates.csv', cols.csvRows(applicants))} disabled={applicants.length === 0}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
+      {flash && <p className="aa-msg aa-msg--ok" role="status" data-testid="status-flash">{flash}</p>}
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table>
-            <thead><tr><th>Candidate</th><th>Applied for</th><th>Status</th><th>Applied</th><th>Review</th></tr></thead>
+            <thead><tr><ColHead cols={cols} /></tr></thead>
             <tbody>
-              {loading && <tr><td colSpan={5} className="aa-empty">Loading…</td></tr>}
-              {!loading && applicants.length === 0 && <tr><td colSpan={5} className="aa-empty">No candidates match. Applications to your jobs appear here.</td></tr>}
-              {applicants.map((a) => (
-                <tr key={a.id}>
-                  <td>
-                    <div className="aa-u">
-                      <span className="aa-u__av" style={{ background: avColor(a.userName) }}>{initials(a.userName)}</span>
-                      <div>
-                        <div className="aa-u__name">{a.userName}{a.guest && <span className="aa-pill aa-pill--muted" style={{ marginLeft: 6 }} title="Applied from the public site without an account">Quick Apply</span>}</div>
-                        <div className="aa-u__mail">
-                          {a.guest
-                            ? <><a href={`mailto:${a.guest.email}`}>{a.guest.email}</a>{a.guest.phone && <> · <a href={`tel:${a.guest.phone.replace(/[^\d+]/g, '')}`}>{a.guest.phone}</a></>}</>
-                            : (a.profile?.headline || (a.profile?.skills?.length ? a.profile.skills.slice(0, 3).join(' · ') : '-'))}
-                        </div>
-                        {a.cvUrl && <a href={a.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" data-testid="applicant-cv"><Ic d={ICON.download} size={12} /> {a.cvName || 'CV'}</a>}
-                      </div>
-                    </div>
-                  </td>
-                  <td>{a.job ? <><div className="aa-u__name">{a.job.title}</div><div className="aa-u__mail">{a.job.company}</div></> : '-'}</td>
-                  <td><span className={`aa-pill aa-pill--${statusPill(a.status)}`}>{statusLabel(a.status)}</span></td>
-                  <td style={{ color: 'var(--aa-muted)' }}>{fmtDate(a.createdAt)}</td>
-                  <td>
-                    <select className="aa-status-select" aria-label={`Status for ${a.userName}`} value={a.status} disabled={busyId === a.id}
-                      onChange={(e) => void setStatusOf(a, e.target.value as ApplicationStatus)} data-testid="applicant-status">
-                      {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </td>
-                </tr>
-              ))}
+              {loading && !data && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+              {!loading && applicants.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">No candidates match. Applications to your jobs appear here.</td></tr>}
+              {applicants.map((a) => <tr key={a.id}><ColCells cols={cols} row={a} /></tr>)}
             </tbody>
           </table>
         </div>
@@ -361,8 +414,155 @@ function CandidatesPage() {
   );
 }
 
-/* ================= PEOPLE (read-only directory of job seekers; no staff accounts) ================= */
-function PeoplePage() {
+/* ================= TALENT POOL (job seekers; never staff accounts) ================= */
+type PoolRow = { u: DirectoryUser; score: number; dom: { id: string; label: string }; years?: number };
+const YEARS = (u: DirectoryUser) => {
+  // Same idea as the server: span of the jobs, overlaps once (rough, for the page view).
+  const ms = (u.profile?.experience ?? []).map((e) => [Date.parse(e.start || ''), e.end && !/present|current/i.test(e.end) ? Date.parse(e.end) : Date.now()] as const).filter(([a, b]) => a && b && b >= a);
+  if (!ms.length) return 0;
+  return Math.round(((Math.max(...ms.map((x) => x[1])) - Math.min(...ms.map((x) => x[0]))) / (365.25 * 864e5)) * 10) / 10;
+};
+
+function usePoolColumns(tableId: string, { select, onDetail, onForward }: {
+  select?: { has: (id: string) => boolean; toggle: (id: string) => void };
+  onDetail: (u: DirectoryUser) => void;
+  onForward?: (u: DirectoryUser) => void;
+}) {
+  const defs = useMemo<ColumnDef<PoolRow>[]>(() => [
+    ...(select ? [{ id: 'sel', label: '', locked: true, render: (r: PoolRow) => <input type="checkbox" className="aa-check" aria-label={`Select ${r.u.name}`} checked={select.has(r.u.id)} onChange={() => select.toggle(r.u.id)} onClick={(e) => e.stopPropagation()} data-testid="pool-select" /> }] : []),
+    { id: 'person', label: 'Person', locked: true, csv: (r) => r.u.name, render: (r) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(r.u.name) }}>{initials(r.u.name)}</span><div><div className="aa-u__name">{r.u.name}</div><div className="aa-u__mail">{r.u.email}</div></div></div> },
+    { id: 'email', label: 'Email', default: false, render: (r) => r.u.email, csv: (r) => r.u.email ?? '' },
+    { id: 'readiness', label: 'Readiness', csv: (r) => r.score, render: (r) => <span className={`aa-pill aa-pill--${readyClass(r.score)} aa-tnum`} title="Ready to apply: the same 0 to 100 score as the 70% apply rule">{r.score}%</span> },
+    { id: 'domain', label: 'Domain', render: (r) => <span className="aa-pill aa-pill--muted">{r.dom.label}</span>, csv: (r) => r.dom.label },
+    { id: 'headline', label: 'Headline', render: (r) => <div className="aa-trunc" style={{ maxWidth: 190, color: 'var(--aa-text-2)' }}>{r.u.profile?.headline || '-'}</div>, csv: (r) => r.u.profile?.headline ?? '' },
+    { id: 'experience', label: 'Experience', default: false, render: (r) => `${r.years ?? YEARS(r.u)} yrs`, csv: (r) => r.years ?? YEARS(r.u) },
+    { id: 'location', label: 'Location', render: (r) => <span style={{ color: 'var(--aa-text-2)' }}>{r.u.profile?.location || '-'}</span>, csv: (r) => r.u.profile?.location ?? '' },
+    { id: 'mobile', label: 'Mobile', default: false, render: (r) => r.u.profile?.mobile || '-', csv: (r) => r.u.profile?.mobile ?? '' },
+    { id: 'salary', label: 'Expected salary', default: false, render: (r) => r.u.profile?.expectedSalary || '-', csv: (r) => r.u.profile?.expectedSalary ?? '' },
+    { id: 'education', label: 'Education', default: false, render: (r) => r.u.profile?.education?.[0] ? `${r.u.profile.education[0].degree || ''} ${r.u.profile.education[0].school || ''}`.trim() : '-', csv: (r) => (r.u.profile?.education ?? []).map((e) => `${e.degree} ${e.school}`.trim()).join('; ') },
+    {
+      id: 'skills', label: 'Top skills', csv: (r) => (r.u.profile?.skills ?? []).join(', '),
+      render: (r) => (r.u.profile?.skills?.length ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 230 }}>
+          {r.u.profile.skills.slice(0, 4).map((sk) => <span key={sk} className="aa-pill aa-pill--muted" style={{ fontSize: 11 }}>{sk}</span>)}
+          {r.u.profile.skills.length > 4 && <span className="aa-note">+{r.u.profile.skills.length - 4}</span>}
+        </div>
+      ) : '-'),
+    },
+    { id: 'joined', label: 'Joined', default: false, render: (r) => fmtDate(r.u.createdAt), csv: (r) => r.u.createdAt ?? '' },
+    { id: 'cv', label: 'CV', csv: (r) => (r.u.profile?.cvUrl ? 'yes' : 'no'), render: (r) => (r.u.profile?.cvUrl ? <a href={r.u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good" onClick={(e) => e.stopPropagation()}><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>) },
+    {
+      id: 'actions', label: '', locked: true,
+      render: (r) => (
+        <div className="aa-rowact" onClick={(e) => e.stopPropagation()}>
+          {onForward && <button className="aa-btn aa-btn--sm" onClick={() => onForward(r.u)} data-testid="pool-forward">Put forward</button>}
+          <button className="aa-iconbtn" title="View details" onClick={() => onDetail(r.u)}><Ic d={ICON.eye} size={15} /></button>
+        </div>
+      ),
+    },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [select, onForward]);
+  return useColumns(tableId, defs);
+}
+
+function PoolTable({ rows, cols, loading, empty, onRow }: { rows: PoolRow[]; cols: ReturnType<typeof usePoolColumns>; loading: boolean; empty: string; onRow: (u: DirectoryUser) => void }) {
+  return (
+    <div className="aa-table-wrap">
+      <table>
+        <thead><tr><ColHead cols={cols} /></tr></thead>
+        <tbody>
+          {loading && !rows.length && <tr><td colSpan={cols.visible.length} className="aa-empty">Loading…</td></tr>}
+          {!loading && rows.length === 0 && <tr><td colSpan={cols.visible.length} className="aa-empty">{empty}</td></tr>}
+          {rows.map((r) => <tr key={r.u.id} onClick={() => onRow(r.u)} style={{ cursor: 'pointer' }}><ColCells cols={cols} row={r} /></tr>)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PeoplePage({ can }: { can: (p: TalentPermission) => boolean }) {
+  const canQuery = can('talent.search');
+  const canCreate = can('talent.create');
+  // Until the partner picks, follow the permission (it can arrive after the first render).
+  const [picked, setMode] = useState<'query' | 'browse' | null>(null);
+  const mode = picked ?? (canQuery ? 'query' : 'browse');
+  return (
+    <>
+      {canQuery ? (
+        <div className="aa-toolbar">
+          <div className="aa-seg">
+            <button className={mode === 'query' ? 'is-on' : ''} onClick={() => setMode('query')} data-testid="pool-mode-query">Query builder</button>
+            <button className={mode === 'browse' ? 'is-on' : ''} onClick={() => setMode('browse')}>Browse</button>
+          </div>
+        </div>
+      ) : <Locked what="the Query builder"> It searches every member by skills, experience, location and more, and saves your searches.</Locked>}
+      {mode === 'query' && canQuery ? <QueryPool canCreate={canCreate} /> : <BrowsePool canCreate={canCreate} />}
+    </>
+  );
+}
+
+function QueryPool({ canCreate }: { canCreate: boolean }) {
+  const { api } = useAuth();
+  const [q, setQ] = useState<TalentQuery>(() => ({ match: 'all', sort: 'readiness', rules: [newRule('skills'), newRule('experience')] }));
+  const [res, setRes] = useState<{ users: TalentResult[]; total: number; page: number; limit: number } | null>(null);
+  const [page, setPage] = useState(1);
+  const [running, setRunning] = useState(false);
+  const [err, setErr] = useState('');
+  const [detail, setDetail] = useState<DirectoryUser | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [forward, setForward] = useState<{ id: string; name: string }[] | null>(null);
+  const [flash, setFlash] = useState('');
+  const run = async (p = 1) => {
+    setRunning(true); setErr('');
+    try { setRes(await api.talentSearch({ ...q, page: p, limit: 50 })); setPage(p); setSel(new Set()); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'Search failed.'); }
+    finally { setRunning(false); }
+  };
+  const rows: PoolRow[] = useMemo(() => (res?.users ?? []).map((u) => ({ u, score: u.readiness, years: u.years, dom: domainOf(u) })), [res]);
+  const select = useMemo(() => (canCreate ? { has: (id: string) => sel.has(id), toggle: (id: string) => setSel((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; }) } : undefined), [canCreate, sel]);
+  const onForward = useMemo(() => (canCreate ? (u: DirectoryUser) => setForward([{ id: u.id, name: u.name }]) : undefined), [canCreate]);
+  const cols = usePoolColumns('partner.query', { select, onDetail: setDetail, onForward });
+  const exportAll = async () => {
+    if (!res) return;
+    // Every match, not only this page (up to 2,000).
+    const all: PoolRow[] = [];
+    for (let p = 1; p <= Math.min(20, Math.ceil(res.total / 100)); p++) {
+      const r = await api.talentSearch({ ...q, page: p, limit: 100 });
+      all.push(...r.users.map((u) => ({ u, score: u.readiness, years: u.years, dom: domainOf(u) })));
+    }
+    downloadCsv('huddle-talent-query.csv', cols.csvRows(all));
+  };
+  return (
+    <>
+      <QueryBuilder api={api} value={q} onChange={setQ} onRun={() => void run(1)} running={running} />
+      {err && <p className="aa-msg" role="alert">{err}</p>}
+      {flash && <p className="aa-msg aa-msg--ok" role="status">{flash}</p>}
+      {res && (
+        <>
+          <div className="aa-toolbar">
+            <span className="aa-note" data-testid="qb-total"><b>{res.total}</b> {res.total === 1 ? 'person matches' : 'people match'}: {describeQuery(q) || 'everyone'}</span>
+            <span className="aa-spacer" />
+            {canCreate && sel.size > 0 && (
+              <button className="aa-btn aa-btn--sm aa-btn--primary" onClick={() => setForward(rows.filter((r) => sel.has(r.u.id)).map((r) => ({ id: r.u.id, name: r.u.name })))} data-testid="pool-forward-selected">
+                Put {sel.size} forward for jobs
+              </button>
+            )}
+            <ColumnsMenu cols={cols} />
+            <button className="aa-btn aa-btn--sm" onClick={() => void exportAll()} disabled={!res.total}><Ic d={ICON.download} size={14} /> Export CSV</button>
+          </div>
+          <div className="aa-card">
+            <PoolTable rows={rows} cols={cols} loading={running} empty="Nobody matches these rules. Try ANY rule, or fewer rules." onRow={setDetail} />
+            <Pager page={page} limit={res.limit} total={res.total} onPage={(p) => void run(p)} />
+          </div>
+        </>
+      )}
+      {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
+      {forward && <ApplyJobsModal api={api} candidates={forward} onClose={() => setForward(null)} onDone={(m) => { setFlash(m); setSel(new Set()); }} />}
+    </>
+  );
+}
+
+function BrowsePool({ canCreate }: { canCreate: boolean }) {
   const { api } = useAuth();
   const [search, setSearch] = useState('');
   const debounced = useDebounced(search, 300);
@@ -370,11 +570,15 @@ function PeoplePage() {
   const [skill, setSkill] = useState('');
   const [domain, setDomain] = useState('');        // ATS role id
   // Server pages of 50 (name/email search on the server); readiness/skill/domain are
-  // computed in the browser and filter the page shown.
+  // computed in the browser and filter the page shown. The Query builder searches everyone.
   const [page, setPage] = useState(1);
   useEffect(() => { setPage(1); }, [debounced]);
   const { data, loading } = usePage(() => api.recruiterListUsers({ page, limit: 50, search: debounced, role: 'member' }), [page, debounced]);
   const [detail, setDetail] = useState<DirectoryUser | null>(null);
+  const [forward, setForward] = useState<{ id: string; name: string }[] | null>(null);
+  const [flash, setFlash] = useState('');
+  const onForward = useMemo(() => (canCreate ? (u: DirectoryUser) => setForward([{ id: u.id, name: u.name }]) : undefined), [canCreate]);
+  const cols = usePoolColumns('partner.pool', { onDetail: setDetail, onForward });
 
   const all = data?.users ?? [];
   const scored = useMemo(
@@ -406,39 +610,16 @@ function PeoplePage() {
         <SearchBox value={skill} onChange={setSkill} placeholder="Filter by skill (e.g. React, Figma, SQL, CRM)…" />
         <span className="aa-spacer" />
         <span className="aa-note">{loading ? 'Loading…' : (minReady || domain || skillQ) ? `${rows.length} of ${all.length} on this page match` : `${data?.total ?? all.length} people`}</span>
+        <ColumnsMenu cols={cols} />
+        <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-talent.csv', cols.csvRows(rows))} disabled={!rows.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
       </div>
+      {flash && <p className="aa-msg aa-msg--ok" role="status">{flash}</p>}
       <div className="aa-card">
-        <div className="aa-table-wrap">
-          <table>
-            <thead><tr><th>Person</th><th>Readiness</th><th>Domain</th><th>Headline</th><th>Location</th><th>Top skills</th><th>CV</th><th></th></tr></thead>
-            <tbody>
-              {loading && <tr><td colSpan={8} className="aa-empty">Loading…</td></tr>}
-              {!loading && rows.length === 0 && <tr><td colSpan={8} className="aa-empty">No people match these filters.</td></tr>}
-              {rows.map(({ u, score, dom }) => (
-                <tr key={u.id} onClick={() => setDetail(u)} style={{ cursor: 'pointer' }}>
-                  <td><div className="aa-u"><span className="aa-u__av" style={{ background: avColor(u.name) }}>{initials(u.name)}</span><div><div className="aa-u__name">{u.name}</div><div className="aa-u__mail">{u.email}</div></div></div></td>
-                  <td><span className={`aa-pill aa-pill--${readyClass(score)} aa-tnum`} title="Ready to apply: the same 0 to 100 score as the 70% apply rule">{score}%</span></td>
-                  <td><span className="aa-pill aa-pill--muted">{dom.label}</span></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}><div className="aa-trunc" style={{ maxWidth: 190 }}>{u.profile?.headline || '-'}</div></td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>{u.profile?.location || '-'}</td>
-                  <td style={{ color: 'var(--aa-text-2)' }}>
-                    {(u.profile?.skills?.length) ? (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: 230 }}>
-                        {u.profile.skills.slice(0, 4).map((sk) => <span key={sk} className="aa-pill aa-pill--muted" style={{ fontSize: 11 }}>{sk}</span>)}
-                        {u.profile.skills.length > 4 && <span className="aa-note">+{u.profile.skills.length - 4}</span>}
-                      </div>
-                    ) : '-'}
-                  </td>
-                  <td onClick={(e) => e.stopPropagation()}>{u.profile?.cvUrl ? <a href={u.profile.cvUrl} target="_blank" rel="noreferrer" className="aa-pill aa-pill--good"><Ic d={ICON.download} size={12} /> CV</a> : <span style={{ color: 'var(--aa-muted)' }}>-</span>}</td>
-                  <td onClick={(e) => e.stopPropagation()}><div className="aa-rowact"><button className="aa-iconbtn" title="View details" onClick={() => setDetail(u)}><Ic d={ICON.eye} size={15} /></button></div></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PoolTable rows={rows} cols={cols} loading={loading} empty="No people match these filters." onRow={setDetail} />
         <Pager page={page} limit={data?.limit ?? 50} total={data?.total ?? all.length} onPage={setPage} />
       </div>
       {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
+      {forward && <ApplyJobsModal api={api} candidates={forward} onClose={() => setForward(null)} onDone={setFlash} />}
     </>
   );
 }
@@ -596,20 +777,24 @@ function JobImport({ api }: { api: ApiClient }) {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'jobs' | 'create-job' | 'candidates' | 'people';
-const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
+type Section = 'dashboard' | 'jobs' | 'create-job' | 'candidates' | 'people' | 'add-candidate' | 'templates';
+const SECTIONS: { id: Section; label: string; icon: string; group: string; needs?: TalentPermission }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'jobs', label: 'My Jobs', icon: ICON.jobs, group: 'Hiring' },
   { id: 'create-job', label: 'Post a Job', icon: ICON.plus, group: 'Hiring' },
   { id: 'candidates', label: 'Candidates', icon: ICON.apps, group: 'Hiring' },
   { id: 'people', label: 'Talent Pool', icon: ICON.users, group: 'Talent' },
+  { id: 'add-candidate', label: 'Add candidate', icon: 'M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M16 11h6', group: 'Talent', needs: 'talent.create' },
+  { id: 'templates', label: 'Email templates', icon: 'M4 6h16v12H4zM4 7l8 6 8-6', group: 'Settings', needs: 'talent.templates' },
 ];
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Dashboard', 'Your hiring pipeline at a glance'],
   jobs: ['My Jobs', 'Every role you’ve posted'],
   'create-job': ['Post a Job', 'Create a job or import several from JSON'],
   candidates: ['Candidates', 'Everyone who applied to your roles'],
-  people: ['Talent Pool', 'Browse members by readiness, domain and skill (view only)'],
+  people: ['Talent Pool', 'Find job seekers by skills, experience, readiness and more'],
+  'add-candidate': ['Add candidate', 'Create a job seeker from a CV and put them forward for jobs'],
+  templates: ['Email templates', 'The emails candidates get when you change their status'],
 };
 
 function sectionFromPath(): Section {
@@ -619,9 +804,12 @@ function sectionFromPath(): Section {
 }
 
 export function RecruiterApp({ exit }: { exit: () => void }) {
-  const { user } = useAuth();
+  const { user, api } = useAuth();
+  const can = useCallback((p: TalentPermission) => hasTalentPermission(user, p), [user]);
+  const allowed = useMemo(() => SECTIONS.filter((s) => !s.needs || can(s.needs)), [can]);
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
+  const [forward, setForward] = useState<{ id: string; name: string }[] | null>(null);
 
   useEffect(() => {
     const onPop = () => setSection(sectionFromPath());
@@ -641,20 +829,26 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
       case 'jobs': return <JobsPage goCreate={() => go('create-job')} />;
       case 'create-job': return <CreateJobPage goJobs={() => go('jobs')} />;
       case 'candidates': return <CandidatesPage />;
-      case 'people': return <PeoplePage />;
+      case 'people': return <PeoplePage can={can} />;
+      case 'add-candidate': return can('talent.create')
+        ? <CreateFromCvPage mode="partner" goUsers={() => go('people')} onPutForward={(u) => setForward([{ id: u.id, name: u.name }])} />
+        : <Locked what="Create candidates" />;
+      case 'templates': return can('talent.templates')
+        ? <StatusTemplatesEditor api={api} scope="recruiter" partnerName={user?.name ?? ''} />
+        : <Locked what="Custom email templates" />;
       default: return <DashboardPage goCandidates={() => go('candidates')} goTalent={() => go('people')} />;
     }
   })();
 
   const grouped = useMemo(() => {
     const out: { group: string; items: typeof SECTIONS }[] = [];
-    for (const s of SECTIONS) {
+    for (const s of allowed) {
       let g = out.find((x) => x.group === s.group);
       if (!g) { g = { group: s.group, items: [] }; out.push(g); }
       g.items.push(s);
     }
     return out;
-  }, []);
+  }, [allowed]);
 
   return (
     <div className="admin-app">
@@ -692,6 +886,7 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
             {section !== 'create-job' && <button className="aa-btn aa-btn--primary" onClick={() => go('create-job')}><Ic d={ICON.plus} size={15} /> Post a job</button>}
           </header>
           <div className="aa-content">{body}</div>
+          {forward && <ApplyJobsModal api={api} candidates={forward} onClose={() => setForward(null)} />}
         </div>
       </div>
     </div>

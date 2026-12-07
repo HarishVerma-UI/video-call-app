@@ -8,9 +8,14 @@
 //
 // The CV is read in the browser first with the normal parser (POST /api/profile/cv/parse),
 // the admin checks the fields, then these two calls create the account and attach the file.
+//
+// Talent partners with the "talent.create" permission use the same flow for candidates:
+//   POST /api/recruiter/candidates          same body (always a job seeker, never a mentor/partner)
+//   POST /api/recruiter/candidates/:id/cv   only for candidates that partner created
+// An email that's already registered is refused (409): partners never take over accounts.
 // Accounts are passwordless: the member signs in with a one-time email code, like everyone.
 import { HttpError, readJson, readRaw, sendJson } from './http.js';
-import { isSuperAdmin } from './auth/roles.js';
+import { hasPermission, isStaff, isSuperAdmin } from './auth/roles.js';
 import { DuplicateEmailError, publicUser } from './db/userStore.js';
 import { publicProfile } from './db/socialStore.js';
 import { MediaError } from './media.js';
@@ -27,10 +32,10 @@ function entries(v, shape, n = 20) {
 }
 const safeFilename = (v) => (str(v, 120).replace(/[^\w.\- ()]/g, '_') || 'cv');
 
-export function welcomeEmail({ name, email, loginUrl }) {
+export function welcomeEmail({ name, email, loginUrl, by = 'The huddlex team' }) {
   const hi = name ? `Hi ${name},` : 'Hi,';
-  const text = `${hi}\n\nThe huddlex team created your profile from your CV. You can sign in any time with your email (${email}); we'll send you a one-time code, no password needed:\n\n${loginUrl}\n\nCheck your profile, add anything we missed, and start applying, connecting and booking mentors.\n\nhuddlex.io`;
-  const html = layout(`<p style="margin:0 0 12px">${esc(hi)}</p><p style="margin:0 0 16px">The huddlex team created your profile from your CV. Sign in with your email <strong>${esc(email)}</strong>; we'll send you a one-time code, no password needed.</p><p style="margin:0 0 16px"><a href="${esc(loginUrl)}" style="display:inline-block;padding:11px 20px;background:#1e6bff;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Sign in to huddlex</a></p><p style="margin:0;color:#475273">Check your profile, add anything we missed, and start applying, connecting and booking mentors.</p>`);
+  const text = `${hi}\n\n${by} created your profile from your CV. You can sign in any time with your email (${email}); we'll send you a one-time code, no password needed:\n\n${loginUrl}\n\nCheck your profile, add anything we missed, and start applying, connecting and booking mentors.\n\nhuddlex.io`;
+  const html = layout(`<p style="margin:0 0 12px">${esc(hi)}</p><p style="margin:0 0 16px">${esc(by)} created your profile from your CV. Sign in with your email <strong>${esc(email)}</strong>; we'll send you a one-time code, no password needed.</p><p style="margin:0 0 16px"><a href="${esc(loginUrl)}" style="display:inline-block;padding:11px 20px;background:#1e6bff;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Sign in to huddlex</a></p><p style="margin:0;color:#475273">Check your profile, add anything we missed, and start applying, connecting and booking mentors.</p>`);
   return { subject: 'Your huddlex profile is ready', text, html };
 }
 
@@ -42,11 +47,18 @@ export function createAdminCvProfiles({ store, social = {}, media, requireUser, 
     if (!isSuperAdmin(user.role)) throw new HttpError(403, 'Super-admins only.', { code: 'forbidden' });
     return user;
   }
+  async function requirePartner(req) {
+    const user = await requireUser(req);
+    if (!isStaff(user.role) || !hasPermission(user, 'talent.create')) throw new HttpError(403, 'Ask an admin to turn on creating candidates for you.', { code: 'permission' });
+    return user;
+  }
+  const createdKey = (id) => `talent.createdBy.${id}`;
   const base = (req) => appUrl || (req.headers.host ? `http://${req.headers.host}` : '');
 
-  async function create(req, res) {
-    const admin = await requireAdmin(req);
+  async function create(req, res, asPartner = false) {
+    const admin = asPartner ? await requirePartner(req) : await requireAdmin(req);
     const b = await readJson(req, 128 * 1024);
+    if (asPartner) { b.role = 'member'; b.mentor = false; }
     const name = str(b.name, 40).replace(/\s+/g, ' ');
     const email = str(b.email, 254).toLowerCase();
     const role = b.role === 'recruiter' ? 'recruiter' : 'member';
@@ -59,7 +71,9 @@ export function createAdminCvProfiles({ store, social = {}, media, requireUser, 
     try {
       user = await store.create({ name, email, passwordHash: null, role });
     } catch (err) {
-      if (err instanceof DuplicateEmailError) throw new HttpError(409, 'An account with this email already exists.', { fields: { email: 'Already registered.' } });
+      if (err instanceof DuplicateEmailError) {
+        throw new HttpError(409, asPartner ? 'This email is already on huddlex. Find them in the Talent Pool instead.' : 'An account with this email already exists.', { fields: { email: 'Already registered.' } });
+      }
       throw err;
     }
     await onRegister?.(user);
@@ -76,18 +90,23 @@ export function createAdminCvProfiles({ store, social = {}, media, requireUser, 
     });
     let emailed = false;
     if (b.sendWelcome && mailer?.configured) {
-      const r = await mailer.send({ to: email, ...welcomeEmail({ name, email, loginUrl: `${base(req)}/login` }) }).catch(() => ({ delivered: false }));
+      const r = await mailer.send({ to: email, ...welcomeEmail({ name, email, loginUrl: `${base(req)}/login`, ...(asPartner ? { by: `${admin.name} (a huddlex talent partner)` } : {}) }) }).catch(() => ({ delivered: false }));
       emailed = !!r.delivered;
     }
-    recordAudit({ ...actorOf(admin), action: 'created a profile from a CV', category: 'admin', target: `${name} · ${email}` });
+    if (asPartner) await social.settings?.set(createdKey(user.id), { by: admin.id, byName: admin.name, at: new Date().toISOString() }, admin.id);
+    recordAudit({ ...actorOf(admin), action: asPartner ? 'created a candidate' : 'created a profile from a CV', category: asPartner ? 'jobs' : 'admin', target: `${name} · ${email}` });
     log(`admin  created ${email} from a CV (${role}${b.mentor ? ', mentor' : ''}); welcome email: ${emailed}`);
     sendJson(res, 201, { user: publicUser(user), profile: publicProfile(profile, { full: true }), emailed });
   }
 
-  async function attachCv(req, res, id) {
-    const admin = await requireAdmin(req);
+  async function attachCv(req, res, id, asPartner = false) {
+    const admin = asPartner ? await requirePartner(req) : await requireAdmin(req);
     const user = await store.findById(id);
     if (!user) throw new HttpError(404, 'User not found.');
+    if (asPartner && !isSuperAdmin(admin.role)) {
+      const made = (await social.settings?.get(createdKey(id)))?.value;
+      if (made?.by !== admin.id) throw new HttpError(403, 'You can only add a CV to candidates you created.');
+    }
     const contentType = String(req.headers['content-type'] ?? '').split(';')[0].trim();
     const data = await readRaw(req);
     let key;
@@ -107,8 +126,11 @@ export function createAdminCvProfiles({ store, social = {}, media, requireUser, 
 
   async function handle(req, res, path) {
     if (path === '/api/admin/users/from-cv' && req.method === 'POST') return (await create(req, res), true);
+    if (path === '/api/recruiter/candidates' && req.method === 'POST') return (await create(req, res, true), true);
     const m = path.match(/^\/api\/admin\/users\/([a-f0-9]{24})\/cv$/);
     if (m && req.method === 'POST') return (await attachCv(req, res, m[1]), true);
+    const pm = path.match(/^\/api\/recruiter\/candidates\/([a-f0-9]{24})\/cv$/);
+    if (pm && req.method === 'POST') return (await attachCv(req, res, pm[1], true), true);
     return false;
   }
   return { handle };
