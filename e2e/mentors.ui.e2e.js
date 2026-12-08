@@ -84,11 +84,55 @@ test.describe('Mentors', () => {
     const ap = await actx.newPage();
     await signInAsAdmin(ap);
     await ap.goto('/admin');
-    await ap.getByRole('button', { name: 'Mentor Sessions' }).click();
+    await ap.locator('.aa-nav').getByRole('button', { name: 'Mentor Sessions' }).click();
     const row = ap.getByTestId('admin-mentor-sessions').locator('tbody tr').filter({ hasText: mentee.creds.name });
     await expect(row).toContainText(mentor.creds.name);
     await expect(row).toContainText('Confirmed');
     await expect(ap.getByTestId('admin-mentor-summary')).toContainText('Total sessions');
     await actx.close();
+  });
+  test('admin sets a mentor price; members see it on the premium profile and book a slot from there', async ({ page, request, browser }) => {
+    const mentor = await signUpAndSignIn(page, request, 'Rohan Premium');
+    await saveProfile(request, mentor.token, { headline: 'Principal Engineer', bio: 'I help engineers grow into senior roles.', mentor: true });
+    await page.reload();
+    await page.getByTestId('rail-mentors').click();
+    await page.getByTestId('track-frontend').check();
+    await page.getByTestId('slot-toggle').first().click();
+    await expect(page.getByTestId('open-slot-count')).toContainText('1 open slot');
+
+    // Admin: set the price (asks first).
+    const actx = await browser.newContext();
+    const ap = await actx.newPage();
+    await signInAsAdmin(ap);
+    await ap.goto('/admin');
+    await ap.locator('.aa-nav').getByRole('button', { name: 'Mentors & prices' }).click();
+    const row = ap.getByTestId('admin-mentors').locator('tbody tr').filter({ hasText: mentor.creds.name });
+    await row.getByTestId('mentor-price-input').fill('1499');
+    await row.getByTestId('mentor-price-save').click();
+    await ap.getByTestId('confirm-ok').click();
+    await expect(ap.getByTestId('mentor-price-msg')).toContainText(`${mentor.creds.name}: ₹1,499`);
+    await actx.close();
+
+    // Member: the card shows the price; the profile shows it with the slots; a slot opens booking.
+    const ctx = await browser.newContext();
+    const mp = await ctx.newPage();
+    await signUpAndSignIn(mp, request, 'Asha Learner');
+    await mp.getByTestId('rail-mentors').click();
+    await mp.getByTestId('mentor-cat-frontend').click();
+    const card = mp.getByTestId('mentor-card').filter({ hasText: mentor.creds.name });
+    await expect(card.getByTestId('mentor-card-price')).toContainText('₹1,499');
+    await card.getByTestId('mentor-open-profile').click();
+    const prof = mp.getByTestId('mentor-profile');
+    await expect(prof.getByTestId('mentor-profile-name')).toHaveText(mentor.creds.name);
+    await expect(prof.getByTestId('mentor-price')).toContainText('₹1,499');
+    await expect(prof).toContainText('I help engineers grow into senior roles.');
+    await expect(mp).toHaveURL(/\/mentors\?mentor=/);
+    await prof.getByTestId('profile-slot').first().click();
+    const modal = mp.getByTestId('booking-modal');
+    await expect(modal.getByTestId('booking-price')).toContainText('₹1,499');
+    await modal.getByTestId('book-goal').fill('Career plan for a staff role');
+    await modal.getByTestId('book-confirm').click();
+    await expect(mp.getByTestId('mn-toast')).toContainText(`Request sent to ${mentor.creds.name}`);
+    await ctx.close();
   });
 });

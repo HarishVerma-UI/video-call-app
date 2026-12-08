@@ -69,7 +69,7 @@ test('Live Jobs: 20 at a time, more load on scroll, details drawer, skill match'
   const token = await adminToken(request);
   const prefix = `Paged${tag()}`;
   await makeJobs(request, token, prefix, 22);
-  await page.goto('/#jobs');
+  await page.goto('/jobs');
   const board = page.getByTestId('live-jobs');
   await board.getByTestId('jobs-search').fill(prefix);
   await expect(board.getByTestId('job-card')).toHaveCount(20);
@@ -103,7 +103,7 @@ test('Quick Apply one job: file checks, upload, Applied badge, recruiter gets CV
   const token = await adminToken(request);
   const prefix = `Single${tag()}`;
   const [job] = await makeJobs(request, token, prefix, 1);
-  await page.goto('/');
+  await page.goto('/jobs');
   const board = page.getByTestId('live-jobs');
   await board.getByTestId('jobs-search').fill(prefix);
   const card = board.locator(`[data-job-id="${job.id}"]`);
@@ -164,7 +164,7 @@ test('applicant counts are real: a second applicant shows "2 applied"', async ({
     const r = await request.post('/api/public/quick-apply', { multipart: fd });
     expect(r.status()).toBe(201);
   }
-  await page.goto('/');
+  await page.goto('/jobs');
   const board = page.getByTestId('live-jobs');
   await board.getByTestId('jobs-search').fill(prefix);
   const card = board.locator(`[data-job-id="${job.id}"]`);
@@ -201,7 +201,7 @@ test('Request Talent: validation, success, and the lead in admin Talent Requests
   await page.goto('/login');
   await page.evaluate((s) => localStorage.setItem('huddle:session', JSON.stringify(s)), { token: login.token, user: login.user, expiresAt: login.expiresAt });
   await page.goto('/admin');
-  await page.getByRole('button', { name: 'Talent Requests' }).click();
+  await page.locator('.aa-nav').getByRole('button', { name: 'Talent Requests' }).click();
   await expect(page).toHaveURL(/\/admin\/leads$/);
   const row = page.getByTestId('admin-leads').getByRole('row', { name: new RegExp(company) });
   await expect(row).toContainText('Permanent Recruitment');
@@ -245,4 +245,32 @@ test.describe('Jobs header on a phone (signed in)', () => {
     await expect(page.getByTestId('my-applications')).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
+});
+
+test('Home shows the newest jobs first and links to the full jobs page; a job can be shared', async ({ page, request, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const token = await adminToken(request);
+  const prefix = `Newest${tag()}`;
+  const [older] = await makeJobs(request, token, `${prefix}A`, 1);
+  await new Promise((r) => setTimeout(r, 30));
+  const [newer] = await makeJobs(request, token, `${prefix}B`, 1);
+  const jobs = [older, newer];
+  await page.goto('/');
+  const box = page.getByTestId('newest-jobs');
+  await expect(box.getByTestId('newest-job')).not.toHaveCount(0);
+  // the job posted last is first
+  await expect(box.getByTestId('newest-job').first()).toContainText(jobs[1].title);
+  await expect(page.getByTestId('live-jobs')).toHaveCount(0); // the full board is on /jobs now
+  // share copies the job's own link
+  await box.getByTestId('newest-job').first().getByTestId('share-job').click();
+  await expect(box.getByTestId('newest-job').first().getByRole('status')).toHaveText('Link copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(new RegExp(`/jobs/${jobs[1].id}$`));
+  // See all → /jobs with the full board
+  await box.getByTestId('see-all-jobs').click();
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(page.getByTestId('live-jobs')).toBeVisible();
+  // the header's Jobs link goes there too
+  await page.goto('/');
+  await page.getByTestId('site-header').getByRole('link', { name: 'Jobs', exact: true }).first().click();
+  await expect(page).toHaveURL(/\/jobs$/);
 });

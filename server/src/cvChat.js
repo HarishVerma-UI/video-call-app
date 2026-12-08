@@ -122,7 +122,7 @@ let client = null;
  * store:false — members' CV conversations aren't kept on Google's side (we send the
  * transcript each turn instead). No temperature: newer Gemini models ignore it.
  */
-async function geminiGenerate({ apiKey, model, system, input, schema }) {
+export async function geminiGenerate({ apiKey, model, system, input, schema }) {
   if (!client) {
     const { GoogleGenAI } = await import('@google/genai');
     client = new GoogleGenAI({ apiKey });
@@ -140,7 +140,7 @@ async function geminiGenerate({ apiKey, model, system, input, schema }) {
   return res.output_text ?? '';
 }
 /** Overloaded / rate-limited / slow → worth one try on the fallback model. */
-const retryable = (err) => [429, 500, 503, 504].includes(Number(err?.status ?? err?.code)) || /overload|high demand|timeout|unavailable/i.test(String(err?.message));
+export const retryable = (err) => [429, 500, 503, 504].includes(Number(err?.status ?? err?.code)) || /overload|high demand|timeout|unavailable/i.test(String(err?.message));
 
 /**
  * @param {{ apiKey?: string, model?: string, fallbackModel?: string, requireUser: Function, settings?: object, log?: Function, generate?: Function }} deps

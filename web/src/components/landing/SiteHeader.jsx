@@ -50,7 +50,7 @@ export function SiteHeader({ activeRoute, goHome, darkMode, setDarkMode }) {
 
         <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-7">
           <a href="/" onClick={go('')} className={link} aria-current={isHome ? 'page' : undefined}>Home</a>
-          <a href="/#jobs" onClick={go('jobs')} className={link}>Jobs</a>
+          <a href="/jobs" onClick={go('jobs')} className={link}>Jobs</a>
           <div ref={svcRef} className="relative">
             <button type="button" className={`${link} inline-flex items-center gap-1`} aria-expanded={svc} aria-controls="services-menu" onClick={() => setSvc((v) => !v)} data-testid="nav-services">
               Services <Ico d={DOWN} className={`w-3.5 h-3.5 transition-transform ${svc ? 'rotate-180' : ''}`} />
@@ -92,7 +92,7 @@ export function SiteHeader({ activeRoute, goHome, darkMode, setDarkMode }) {
         <nav id="mobile-menu" aria-label="Mobile navigation" className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950">
           <ul className="space-y-1 text-sm font-semibold">
             <li><a href="/" onClick={go('')} className="block py-2">Home</a></li>
-            <li><a href="/#jobs" onClick={go('jobs')} className="block py-2">Jobs</a></li>
+            <li><a href="/jobs" onClick={go('jobs')} className="block py-2">Jobs</a></li>
             <li>
               <a href="/#services" onClick={go('services')} className="block py-2">Services</a>
               <ul className="ml-3 border-l border-slate-200 dark:border-slate-800 pl-3">

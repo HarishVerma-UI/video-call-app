@@ -1,6 +1,7 @@
 // Public job view at /jobs/<id> — shown to signed-out visitors who open a shared
 // job link. Anyone can read the posting; applying sends them to sign in / sign up.
 import { createApi, jobCategoryLabel, type Job } from '@vca/shared';
+import { ShareJob } from './ShareJob';
 import { useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../../config';
 
@@ -115,7 +116,7 @@ export function PublicJobPage({ jobId }: { jobId: string }) {
       </header>
 
       <div className="pubjob__card">
-        <div className="pubjob__eyebrow">Shared job</div>
+        <div className="pubjob__eyebrow" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>Shared job <ShareJob job={job} /></div>
         <h1 className="pubjob__title">{job.title}</h1>
         <div className="pubjob__company">{job.company}{job.country ? ` · ${job.country}` : ''}</div>
 

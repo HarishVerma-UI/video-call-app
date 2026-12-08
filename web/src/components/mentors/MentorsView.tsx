@@ -41,6 +41,20 @@ export function MentorsView({ studio, openStudio, openDirectory, openProfile, qu
   const [refresh, setRefresh] = useState(0);
   const [rateId] = useState(() => readParam('rate'));
   const [acceptId] = useState(() => readParam('accept'));
+  // /mentors?mentor=<id> opens that mentor's profile; Back closes it.
+  const [mentorId, setMentorIdState] = useState<string | null>(() => readParam('mentor'));
+  const setMentorId = useCallback((id: string | null) => {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set('mentor', id); else url.searchParams.delete('mentor');
+    if (id) history.pushState(history.state, '', url.pathname + url.search);
+    else history.replaceState(history.state, '', url.pathname + url.search);
+    setMentorIdState(id);
+  }, []);
+  useEffect(() => {
+    const onPop = () => setMentorIdState(readParam('mentor'));
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   useEffect(() => stripParams(), []);
 
   // Route guard: the studio is for mentors only.
@@ -80,7 +94,7 @@ export function MentorsView({ studio, openStudio, openDirectory, openProfile, qu
 
       {showStudio
         ? <MentorStudio onRate={setRating} acceptId={acceptId} refresh={refresh} />
-        : <MentorDirectory sessions={sessions} reloadSessions={loadSessions} onRate={setRating} openProfile={openProfile} query={query} onQueryChange={onQueryChange} />}
+        : <MentorDirectory sessions={sessions} reloadSessions={loadSessions} onRate={setRating} openProfile={openProfile} query={query} onQueryChange={onQueryChange} mentorId={mentorId} onMentorChange={setMentorId} />}
 
       {rating && (
         <RatingModal

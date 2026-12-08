@@ -331,12 +331,13 @@ export default function HuddleLandingPage({ initialPath = '/' }) {
          ====================================================================== */}
       <SiteHeader activeRoute={activeRoute} darkMode={darkMode} setDarkMode={setDarkMode}
         goHome={(anchor) => {
+          if (anchor === 'jobs') { navigateTo('jobs'); return; }
           if (activeRoute === 'home' && anchor) { scrollToId(anchor); return; }
           navigateTo('home', anchor || null);
         }} />
 
       {/* HOME (/): the professional growth & hiring ecosystem — see EcosystemHome.jsx */}
-      {activeRoute === 'home' && <EcosystemHome />}
+      {activeRoute === 'home' && <EcosystemHome openJobs={() => navigateTo('jobs')} />}
 
       {/* ======================================================================
           ROUTE 2: /job-seekers (EXPANDED JOB SEEKER FEATURES & 10 TEMPLATES)

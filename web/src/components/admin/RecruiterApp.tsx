@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import {
   hasTalentPermission, jobCategoryLabel, JOB_CATEGORIES, profileCompletion,
   type ApiClient, type ApplicationStatus, type DirectoryUser, type Job, type JobApplication,
-  type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard,
+  type JobAiDraft, type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard,
   type TalentPermission, type TalentQuery, type TalentResult,
 } from '@vca/shared';
 import { useAuth } from '../../auth/AuthContext';
@@ -23,6 +23,7 @@ import { UserDetailDrawer } from './UserDetail';
 import { detectRole } from '../career/ats';
 import { confirmDialog } from '../ConfirmDialog';
 import { jobsToJson, planJobImport, sampleJobsJson, type JobPlan } from './jobBulk';
+import { JobAiAssistant } from './JobAiAssistant';
 
 // ---- Candidate readiness & domain (all computed from REAL profile data) ----
 // Readiness is the same 0–100 metric as the member's own profile completion and
@@ -700,28 +701,64 @@ function Field({ label, children, wide }: { label: string; children: ReactNode; 
   return <label className={`aa-field${wide ? ' aa-field--wide' : ''}`}><span>{label}</span>{children}</label>;
 }
 
+/** The AI draft as job form fields. */
+function draftToForm(d: JobAiDraft): Partial<typeof EMPTY_JOB> {
+  return {
+    title: d.title, company: d.company, category: d.category, type: d.type, experience: d.experience,
+    country: d.country, remote: d.remote,
+    salaryMin: d.salaryMin != null ? String(d.salaryMin) : '', salaryMax: d.salaryMax != null ? String(d.salaryMax) : '',
+    ...(d.salaryCurrency ? { salaryCurrency: d.salaryCurrency } : {}),
+    description: d.description, requirements: d.requirements.join('\n'), skills: d.skills.join(', '),
+  };
+}
+function formToDraft(f: typeof EMPTY_JOB): Partial<JobAiDraft> {
+  const i = buildJobInput(f);
+  return { ...i, country: i.country ?? '', description: i.description ?? '', salaryCurrency: i.salaryCurrency ?? '' } as Partial<JobAiDraft>;
+}
+
 function CreateJobPage({ goJobs }: { goJobs: () => void }) {
-  const [mode, setMode] = useState<'form' | 'import'>('form');
+  const [mode, setMode] = useState<'form' | 'ai' | 'import'>('form');
   const { api } = useAuth();
+  const [fill, setFill] = useState<{ v: number; values: Partial<typeof EMPTY_JOB> } | null>(null);
+  const [current, setCurrent] = useState<typeof EMPTY_JOB>({ ...EMPTY_JOB });
   return (
     <>
       <div className="aa-toolbar">
         <div className="aa-seg">
           <button className={mode === 'form' ? 'is-on' : ''} onClick={() => setMode('form')}>Single job</button>
+          <button className={mode === 'ai' ? 'is-on' : ''} onClick={() => setMode('ai')} data-testid="job-mode-ai">✦ Write with AI</button>
           <button className={mode === 'import' ? 'is-on' : ''} onClick={() => setMode('import')} data-testid="job-mode-json">Bulk JSON (add or update)</button>
         </div>
       </div>
-      {mode === 'form' ? <JobForm onCreated={goJobs} api={api} /> : <JobImport api={api} />}
+      {mode === 'form' ? <JobForm onCreated={goJobs} api={api} />
+        : mode === 'ai' ? (
+          <div className="aa-jobwrap">
+            <JobAiAssistant api={api} draft={formToDraft(current)} onDraft={(d) => setFill((x) => ({ v: (x?.v ?? 0) + 1, values: draftToForm(d) }))} />
+            <JobForm onCreated={goJobs} api={api} fill={fill} onChange={setCurrent} />
+          </div>
+        ) : <JobImport api={api} />}
     </>
   );
 }
 
-function JobForm({ onCreated, api, job, onSaved, onCancel }: {
+function JobForm({ onCreated, api, job, onSaved, onCancel, fill, onChange }: {
   onCreated: () => void; api: ApiClient;
   /** Editing this job instead of posting a new one. */
   job?: Job; onSaved?: (j: Job) => void; onCancel?: () => void;
+  /** Values to put in the form (the AI assistant's draft); a new `v` applies them. */
+  fill?: { v: number; values: Partial<typeof EMPTY_JOB> } | null;
+  onChange?: (f: typeof EMPTY_JOB) => void;
 }) {
   const [f, setF] = useState(() => (job ? jobToForm(job) : { ...EMPTY_JOB }));
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (!fill) return;
+    setF((cur) => ({ ...cur, ...fill.values }));
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [fill]);
+  useEffect(() => { onChange?.(f); }, [f, onChange]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof typeof EMPTY_JOB, v: string | boolean) => setF((cur) => ({ ...cur, [k]: v }));
@@ -757,10 +794,10 @@ function JobForm({ onCreated, api, job, onSaved, onCancel }: {
     } finally { setBusy(false); }
   };
   return (
-    <form className={`aa-form${job ? '' : ' aa-card'}`} onSubmit={submit} data-testid={job ? 'job-edit-form' : 'job-form'}>
+    <form className={`aa-form${job ? '' : ' aa-card'}${flash ? ' is-filled' : ''}`} onSubmit={submit} data-testid={job ? 'job-edit-form' : 'job-form'}>
       <div className="aa-form__grid">
         <Field label="Job title *"><input data-testid="job-title" value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Senior Angular Developer" required /></Field>
-        <Field label="Company *"><input value={f.company} onChange={(e) => set('company', e.target.value)} placeholder="Infosys" required /></Field>
+        <Field label="Company *"><input data-testid="job-company" value={f.company} onChange={(e) => set('company', e.target.value)} placeholder="Infosys" required /></Field>
         <Field label="Category"><select value={f.category} onChange={(e) => set('category', e.target.value)}>{CATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Type"><select value={f.type} onChange={(e) => set('type', e.target.value)}>{JTYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Experience"><select value={f.experience} onChange={(e) => set('experience', e.target.value)}>{EXPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>

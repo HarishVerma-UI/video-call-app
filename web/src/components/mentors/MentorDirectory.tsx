@@ -1,6 +1,6 @@
 // Mentors directory: find a mentor by track or search, book a 1:1 (your Smart CV
 // score goes with the request), and follow your booked sessions.
-import { MENTOR_CATEGORIES, MENTOR_CATEGORY_IDS, type MentorCard, type MentorCategory, type MentorSession } from '@vca/shared';
+import { MENTOR_CATEGORIES, MENTOR_CATEGORY_IDS, type MentorCard, type MentorCategory, type MentorPrice, type MentorSession } from '@vca/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
@@ -10,11 +10,20 @@ import { cvFromProfile } from '../career/MasterCv';
 import { Pager } from '../Pager';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Stars, Toast, useToast } from './shared';
 import { confirmDialog } from '../ConfirmDialog';
+import { MentorProfile } from './MentorProfile';
+
+/** What the booking popup needs (from a directory card or the profile page). */
+type Bookable = Pick<MentorCard, 'userId' | 'name' | 'headline' | 'tracks' | 'nextSlots'> & { price?: MentorPrice | null; googleMeet?: boolean; slot?: string };
+/** Google Meet sessions open Meet in a new tab; others join the huddlex room. */
+export const joinSession = (s: MentorSession, joinRoom: (id: string) => void) => (s.meetUrl ? window.open(s.meetUrl, '_blank', 'noopener,noreferrer') : joinRoom(s.roomId));
 
 const MENTOR_PAGE = 12;
 
-export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile, query: topQuery, onQueryChange }: {
+export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile, query: topQuery, onQueryChange, mentorId, onMentorChange }: {
   sessions: MentorSession[] | null;
+  /** The mentor whose profile is open (from /mentors?mentor=<id>). */
+  mentorId?: string | null;
+  onMentorChange?: (id: string | null) => void;
   reloadSessions: () => void;
   onRate: (s: MentorSession) => void;
   openProfile: () => void;
@@ -35,7 +44,10 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState('');
-  const [booking, setBooking] = useState<MentorCard | null>(null);
+  const [booking, setBooking] = useState<Bookable | null>(null);
+  const [profileIdOwn, setProfileIdOwn] = useState<string | null>(null);
+  const profileId = mentorId !== undefined ? mentorId : profileIdOwn;
+  const setProfileId = (id: string | null) => (onMentorChange ? onMentorChange(id) : setProfileIdOwn(id));
   const [toast, setToast] = useToast();
 
   useEffect(() => { const t = setTimeout(() => setQuery(q), 250); return () => clearTimeout(t); }, [q]);
@@ -89,7 +101,7 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
                 </div>
                 <div className="mn-row__actions">
                   {s.status === 'confirmed' && (
-                    <button type="button" className="btn btn--primary btn--small" onClick={() => joinRoom(s.roomId)} data-testid="session-join" title={s.joinUrl}>Join Meet →</button>
+                    <button type="button" className="btn btn--primary btn--small" onClick={() => joinSession(s, joinRoom)} data-testid="session-join" title={s.joinUrl}>{s.meetUrl ? 'Join Google Meet ↗' : 'Join Meet →'}</button>
                   )}
                   {(s.status === 'pending' || s.status === 'confirmed') && new Date(s.startAt).getTime() > Date.now() && (
                     <button type="button" className="btn btn--secondary btn--small" onClick={() => void cancel(s)} data-testid="session-cancel">Cancel</button>
@@ -146,19 +158,23 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
                   <span className="mn-badge">{m.tracks.length ? catLabel(m.tracks[0]) : 'Mentor'}{m.tracks.length > 1 ? ` +${m.tracks.length - 1}` : ''}</span>
                   <Stars value={m.rating.avg} count={m.rating.count || undefined} />
                 </div>
-                <div className="mn-mentor__who">
+                <button type="button" className="mn-mentor__who mn-mentor__link" onClick={() => setProfileId(m.userId)} aria-label={`View ${m.name}’s profile`} data-testid="mentor-open-profile">
                   {m.photoUrl ? <img className="mn-avatar" src={m.photoUrl} alt="" /> : <span className="mn-avatar">{initials(m.name)}</span>}
                   <div className="mn-min0">
                     <h3 className="mn-mentor__name">{m.name}{m.isMe && <small className="mn-muted"> (you)</small>}</h3>
                     <p className="mn-muted mn-small mn-clamp">{m.headline || 'Mentor on huddlex'}</p>
                   </div>
-                </div>
+                </button>
                 {m.skills.length > 0 && <div className="mn-chips">{m.skills.map((s) => <span key={s} className="mn-chip">{s}</span>)}</div>}
               </div>
               <div className="mn-mentor__foot">
                 <div className="mn-mentor__meta">
                   <span>{m.sessionsDone} session{m.sessionsDone === 1 ? '' : 's'} · Next slot:</span>
                   <strong className={m.nextSlots[0] ? 'mn-good' : 'mn-muted'}>{m.nextSlots[0] ? fmtWhen(m.nextSlots[0]) : 'None open'}</strong>
+                </div>
+                <div className="mn-mentor__meta">
+                  {m.price ? <span className="mn-mentor__price" data-testid="mentor-card-price">{m.price.amount ? <>{m.price.label.replace(' / session', '')} <small>/ session</small></> : 'Free'}</span> : <span />}
+                  <button type="button" className="link-btn" onClick={() => setProfileId(m.userId)}>View profile</button>
                 </div>
                 <button type="button" className="btn btn--primary btn--wide" disabled={m.isMe || m.nextSlots.length === 0} onClick={() => setBooking(m)} data-testid="mentor-book">
                   {m.isMe ? 'This is you' : m.nextSlots.length ? 'Book 1:1 Session' : 'No open slots'}
@@ -178,11 +194,15 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
           openProfile={openProfile}
           onBooked={(s, emailed) => {
             setBooking(null);
+            setProfileId(null);
             setToast(`✓ Request sent to ${s.mentorName}.${emailed ? ' Check your email for the invite and join link.' : ''}`);
             reloadSessions();
             load();
           }}
         />
+      )}
+      {profileId && !booking && (
+        <MentorProfile userId={profileId} onClose={() => setProfileId(null)} onBook={(pm, slot) => setBooking({ ...pm, slot })} />
       )}
       <Toast msg={toast} />
     </div>
@@ -190,7 +210,7 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
 }
 
 function BookingModal({ mentor, ats, onClose, onBooked, openProfile }: {
-  mentor: MentorCard;
+  mentor: Bookable;
   ats: number | null;
   onClose: () => void;
   onBooked: (s: MentorSession, emailed: boolean) => void;
@@ -199,7 +219,7 @@ function BookingModal({ mentor, ats, onClose, onBooked, openProfile }: {
   const { api } = useAuth();
   const tracks = mentor.tracks.length ? mentor.tracks : MENTOR_CATEGORY_IDS;
   const [category, setCategory] = useState<MentorCategory>(tracks[0]);
-  const [slot, setSlot] = useState(mentor.nextSlots[0]);
+  const [slot, setSlot] = useState(mentor.slot && mentor.nextSlots.includes(mentor.slot) ? mentor.slot : mentor.nextSlots[0]);
   const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -220,7 +240,8 @@ function BookingModal({ mentor, ats, onClose, onBooked, openProfile }: {
     <Modal title={`Book 1:1 with ${mentor.name}`} onClose={onClose} testId="booking-modal">
       <span className="mn-badge">{catLabel(category)}</span>
       <h3 className="mn-modal__title">Book 1:1 with {mentor.name}</h3>
-      <p className="mn-muted mn-small">{mentor.headline || 'Mentor on huddlex'} · 30 min video call</p>
+      <p className="mn-muted mn-small">{mentor.headline || 'Mentor on huddlex'} · 30 min {mentor.googleMeet ? 'Google Meet' : 'video call'}</p>
+      {mentor.price && <p className="mn-book-price" data-testid="booking-price">{mentor.price.amount ? <><strong>{mentor.price.label.replace(' / session', '')}</strong> per session</> : <strong>Free session</strong>}</p>}
 
       <div className={`mn-attach${ats == null ? ' mn-attach--warn' : ''}`}>
         {ats != null
@@ -253,7 +274,9 @@ function BookingModal({ mentor, ats, onClose, onBooked, openProfile }: {
       <button type="button" className="btn btn--primary btn--wide" onClick={() => void confirm()} disabled={busy || !slot} data-testid="book-confirm">
         {busy ? 'Booking…' : 'Confirm 1:1 Session'}
       </button>
-      <p className="mn-muted mn-small mn-center">You and {mentor.name.split(' ')[0]} both get an email with the calendar invite and the join link.</p>
+      <p className="mn-muted mn-small mn-center">{mentor.googleMeet
+        ? <>You get an email now, and a Google Calendar invite with the Meet link when {mentor.name.split(' ')[0]} accepts.</>
+        : <>You and {mentor.name.split(' ')[0]} both get an email with the calendar invite and the join link.</>}</p>
     </Modal>
   );
 }

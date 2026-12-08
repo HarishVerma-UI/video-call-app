@@ -17,7 +17,8 @@ import { createAdminCvProfiles } from './adminCvProfiles.js';
 import { setAuditStore } from './audit.js';
 import { HttpError, readJson, sendJson } from './http.js';
 import { createRateLimiter } from './auth/rateLimit.js';
-import { createCvChat } from './cvChat.js';
+import { createCvChat, geminiGenerate, retryable } from './cvChat.js';
+import { createJobAi } from './jobAi.js';
 import { createCvAiExtract } from './cvAi.js';
 import { createPdfExtractor } from './cvWorkerPool.js';
 import { createPublicCv } from './publicCv.js';
@@ -108,6 +109,8 @@ export function createApp(
     messages = createMemoryMessageStore(),
     activity = createMemoryActivityStore(),
     social = createMemorySocialStores(),
+    googleFetch,
+    jobAiGenerate,
     log = () => {},
     cvChatGenerate, // tests inject a fake model
     mailer: mailerOverride, // tests inject a mailer that records what was sent
@@ -160,13 +163,14 @@ export function createApp(
   const pdfExtractor = createPdfExtractor({ size: config.cv?.parseWorkers, log });
   const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, peekSignupTicket: auth.peekSignupTicket, trustProxy: config.trustProxy, notify, isOnline: (id) => signaling?.isOnline(id) ?? false, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
   const cvChat = createCvChat({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, settings: social.settings ?? createMemorySettingsStore(), log, generate: cvChatGenerate });
+  const jobAi = createJobAi({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, log, generate: jobAiGenerate ?? geminiGenerate, retryable });
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
   const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
   const leads = createLeads({ settings: social.settings, requireUser: auth.requireUser, mailer, notifyTo: config.leadsEmails?.length ? config.leadsEmails : [config.adminEmail], trustProxy: config.trustProxy, log });
   const bulkMail = createBulkMail({ users: store, profiles: social.profiles, settings: social.settings, campaigns: social.mailCampaigns, requireUser: auth.requireUser, mailer, secret: config.jwtSecret, appUrl: config.appUrl, perSec: config.bulkMailPerSec ?? 5, senders: parseSenders(config.bulkMailSenders), log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant, statusMail });
   const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
-  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000 });
+  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000, google: config.oauth?.google ?? {}, secret: config.jwtSecret, googleFetch });
 
   const cors = (req) => {
     const origin = req.headers.origin;
@@ -207,6 +211,7 @@ export function createApp(
     }
     if (await auth.handle(req, res, path)) return;
     if (await cvChat.handle(req, res, path)) return; // before admin: owns /api/admin/ai/*
+    if (await jobAi.handle(req, res, path)) return; // /api/recruiter/job-ai
     if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
     if (await leads.handle(req, res, path, url)) return; // before admin: owns /api/admin/enquiries
     if (await bulkMail.handle(req, res, path, url)) return; // /api/admin/bulk-mail, /api/mail/*

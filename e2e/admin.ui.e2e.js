@@ -30,7 +30,7 @@ test.describe('UI: Admin dashboard', () => {
     await page.getByTestId('rail-admin').click();
     await expect(page).toHaveURL(/\/admin$/);
     await expect(page.locator('.aa-topbar__title')).toHaveText('Dashboard');
-    await expect(page.locator('.aa-kpi').first()).toBeVisible();
+    await expect(page.locator('.aa-ktile').first()).toBeVisible();
 
     // Step 2: every section opens with its title
     for (const label of ['Users', 'Connections', 'Posts', 'Comments', 'Jobs', 'Post a Job', 'Applications', 'AI CV Prompt', 'Activity Logs', 'Dashboard']) {

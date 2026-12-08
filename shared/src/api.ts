@@ -247,7 +247,36 @@ export interface MentorCard {
   /** Open start times (ISO), soonest first. */
   nextSlots: string[];
   isMe: boolean;
+  /** Set by an admin; null when not set yet. */
+  price?: MentorPrice | null;
 }
+/** amount 0 = free. label e.g. "₹1,499 / session" or "Free". */
+export interface MentorPrice { amount: number; currency: string; label: string }
+/** The AI job assistant's draft (fields of a job post). */
+export interface JobAiDraft {
+  title: string; company: string; category: JobCategory; type: JobType; experience: JobExperience;
+  country: string; remote: boolean; salaryMin: number | null; salaryMax: number | null; salaryCurrency: string;
+  description: string; requirements: string[]; skills: string[];
+}
+export interface JobAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: JobAiDraft }
+export interface MentorReview { stars: number; comment: string; by: string; category: string; at: string }
+/** One mentor's full profile page. */
+export interface MentorProfileDetail {
+  userId: string; name: string; headline: string; location: string; bio: string;
+  skills: string[]; focusAreas: string[];
+  experience: { title: string; company: string; start?: string; end?: string; description?: string }[];
+  education: { school: string; degree?: string; start?: string; end?: string }[];
+  photoUrl: string | null;
+  tracks: MentorCategory[]; accepting: boolean; nextSlots: string[];
+  rating: { avg: number | null; count: number; breakdown: number[] };
+  sessionsDone: number; mentees: number; acceptRate: number | null; memberSince: string | null;
+  googleMeet: boolean; price: MentorPrice | null; reviews: MentorReview[]; isMe: boolean;
+}
+export interface AdminMentorRow {
+  userId: string; name: string; headline: string; tracks: MentorCategory[]; accepting: boolean;
+  openSlots: number; sessionsDone: number; upcoming: number; rating: number | null; googleMeet: boolean; price: MentorPrice | null;
+}
+export interface MentorGoogleStatus { configured: boolean; connected: boolean; email: string | null; connectedAt: string | null }
 export type MentorSessionStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'completed' | 'expired';
 export interface MentorRating { stars: number; comment: string }
 export interface MentorSession {
@@ -262,6 +291,9 @@ export interface MentorSession {
   goal: string;
   roomId: string;
   joinUrl: string;
+  /** 'google' = Google Meet (meetUrl once the mentor accepts); 'huddlex' = the in-app room. */
+  meetProvider?: 'google' | 'huddlex';
+  meetUrl?: string | null;
   mentorId: string;
   mentorName: string;
   mentorHeadline: string;
@@ -283,6 +315,8 @@ export interface MentorStudio {
   openSlots: string[];
   sessions: MentorSession[];
   stats: { completed: number; pending: number; avgAts: number | null; rating: { avg: number | null; count: number } };
+  /** Set by an admin. */
+  price?: MentorPrice | null;
 }
 export interface MenteeDetail {
   userId: string;
@@ -667,6 +701,20 @@ export interface AdminStats {
   jobsByCategory: Record<JobCategory, number>;
   applicationsTotal: number;
   applicationsByStatus: StatusCounts;
+  kpis?: AdminKpis;
+}
+/** Extra dashboard KPIs; a field is missing when its store isn't available. */
+export interface AdminKpis {
+  signups30d: number; activeToday: number; active30d: number;
+  mentors?: number; jobReady?: number; withCv?: number;
+  jobsNew7d?: number; jobsExternal?: number; applications7d?: number; applicants?: number; hireRate?: number | null;
+  leads?: { total: number; open: number };
+  sessions?: { total: number; upcoming: number; completed: number; avgRating: number | null };
+}
+export interface AdminUserActivity {
+  jobsPosted: (Job & { applicantCount: number })[];
+  applications: { id: string; jobId: string; title: string; company: string; status: ApplicationStatus; createdAt: string | null; addedBy: string | null }[];
+  mentoring: { asMentor: number; asMentee: number; recent: { id: string; with: string; as: 'mentor' | 'mentee'; status: MentorSessionStatus; startAt: string }[] } | null;
 }
 
 /** Admin console content-list rows. */
@@ -761,6 +809,7 @@ export interface ApiClient {
   adminUpdateUser(id: string, patch: { name?: string; email?: string; role?: UserRole; password?: string; recruiterApplicationStatus?: 'approved' | 'rejected'; permissions?: TalentPermission[] }): Promise<{ user: AuthUser }>;
   adminDeleteUser(id: string): Promise<{ ok: boolean; id: string }>;
   adminStats(): Promise<AdminStats>;
+  adminUserActivity(userId: string): Promise<AdminUserActivity>;
   adminListRecruiters(): Promise<{ recruiters: RecruiterSummary[] }>;
   adminListRecruiterRequests(): Promise<{ requests: AuthUser[] }>;
   /** Paginated audit log (super-admin only). */
@@ -894,6 +943,8 @@ export interface ApiClient {
   recruiterJobs(opts?: { page?: number; limit?: number; q?: string }): Promise<{ jobs: Job[]; total: number; page: number; limit: number }>;
   recruiterCreateJob(input: JobInput): Promise<{ job: Job }>;
   recruiterUpdateJob(id: string, patch: Partial<JobInput>): Promise<{ job: Job }>;
+  jobAiStatus(): Promise<{ configured: boolean }>;
+  jobAi(input: { messages: { role: 'user' | 'assistant'; text: string }[]; draft?: Partial<JobAiDraft> }): Promise<JobAiReply>;
   recruiterDeleteJob(id: string): Promise<{ ok: boolean; id: string }>;
   recruiterApplicants(jobId: string): Promise<{ job: Job; applicants: JobApplication[] }>;
   recruiterAllApplicants(params?: { page?: number; limit?: number; search?: string; status?: ApplicationStatus | '' }): Promise<{ applicants: JobApplication[]; total: number; page: number; limit: number }>;
@@ -926,6 +977,12 @@ export interface ApiClient {
   mentorStudio(): Promise<MentorStudio>;
   saveMentorSettings(patch: Partial<MentorSettings>): Promise<{ settings: MentorSettings; openSlots: string[] }>;
   mentorMentee(sessionId: string): Promise<{ mentee: MenteeDetail }>;
+  mentorProfile(userId: string): Promise<{ mentor: MentorProfileDetail }>;
+  mentorGoogle(): Promise<MentorGoogleStatus>;
+  mentorGoogleConnect(): Promise<{ url: string }>;
+  mentorGoogleDisconnect(): Promise<{ ok: true }>;
+  adminMentors(): Promise<{ mentors: AdminMentorRow[]; currencies: string[] }>;
+  adminSetMentorPrice(userId: string, input: { amount: number; currency: string }): Promise<{ price: MentorPrice; emailed: boolean }>;
   adminCreateFromCv(input: AdminCvProfileInput): Promise<{ user: AuthUser; profile: Profile; emailed: boolean }>;
   adminAttachCv(userId: string, file: Blob, contentType: string, fileName: string): Promise<{ profile: Profile }>;
   adminListMentorSessions(opts?: { page?: number; limit?: number; search?: string; status?: string }): Promise<AdminMentorSessions>;
@@ -1000,6 +1057,7 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     adminUpdateUser: (id, patch) => request('PATCH', `/api/admin/users/${encodeURIComponent(id)}`, patch),
     adminDeleteUser: (id) => request('DELETE', `/api/admin/users/${encodeURIComponent(id)}`),
     adminStats: () => request('GET', '/api/admin/stats'),
+    adminUserActivity: (userId) => request('GET', `/api/admin/users/${encodeURIComponent(userId)}/activity`),
     adminListRecruiters: () => request('GET', '/api/admin/recruiters'),
     adminListRecruiterRequests: () => request('GET', '/api/admin/recruiter-applications'),
     adminAudit: ({ page = 1, limit = 50, category } = {}) => {
@@ -1208,6 +1266,8 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     },
     recruiterCreateJob: (input) => request('POST', '/api/recruiter/jobs', input),
     recruiterUpdateJob: (id, patch) => request('PATCH', `/api/recruiter/jobs/${encodeURIComponent(id)}`, patch),
+    jobAiStatus: () => request('GET', '/api/recruiter/job-ai'),
+    jobAi: (input) => request('POST', '/api/recruiter/job-ai', input),
     recruiterDeleteJob: (id) => request('DELETE', `/api/recruiter/jobs/${encodeURIComponent(id)}`),
     recruiterApplicants: (jobId) => request('GET', `/api/recruiter/jobs/${encodeURIComponent(jobId)}/applicants`),
     recruiterAllApplicants: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {
@@ -1251,6 +1311,12 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     mentorStudio: () => request('GET', '/api/mentor/studio'),
     saveMentorSettings: (patch) => request('PUT', '/api/mentor/studio/settings', patch),
     mentorMentee: (sessionId) => request('GET', `/api/mentor/sessions/${encodeURIComponent(sessionId)}/mentee`),
+    mentorProfile: (userId) => request('GET', `/api/mentors/${encodeURIComponent(userId)}`),
+    mentorGoogle: () => request('GET', '/api/mentor/google'),
+    mentorGoogleConnect: () => request('POST', '/api/mentor/google/connect', {}),
+    mentorGoogleDisconnect: () => request('DELETE', '/api/mentor/google'),
+    adminMentors: () => request('GET', '/api/admin/mentors'),
+    adminSetMentorPrice: (userId, input) => request('PUT', `/api/admin/mentors/${encodeURIComponent(userId)}/price`, input),
     adminCreateFromCv: (input) => request('POST', '/api/admin/users/from-cv', input),
     adminAttachCv: (userId, file, contentType, fileName) => uploadCv(`/api/admin/users/${encodeURIComponent(userId)}/cv`, file, contentType, fileName),
     adminListMentorSessions: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {
