@@ -46,6 +46,16 @@ function salaryText(j: Pick<Job, 'salaryMin' | 'salaryMax' | 'salaryCurrency'>, 
   if (hi) return `≤ ${money(hi, cur)}`;
   return null;
 }
+/** "today", "3d ago", "2w ago", "4mo ago": when a job was posted. */
+function postedAgo(iso?: string | null): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (!Number.isFinite(t)) return '';
+  const d = Math.floor((Date.now() - t) / 864e5);
+  if (d < 1) return 'today';
+  if (d < 7) return `${d}d ago`;
+  if (d < 60) return `${Math.floor(d / 7)}w ago`;
+  return `${Math.floor(d / 30)}mo ago`;
+}
 const matchBand = (s: number) => (s >= 75 ? 'high' : s >= 50 ? 'mid' : 'low');
 const initial = (s: string) => (s || '?').charAt(0).toUpperCase();
 
@@ -108,6 +118,8 @@ function sortJobs(jobs: Job[], sort: JobSort): Job[] {
 }
 
 /* ─── job card ─────────────────────────────────────────── */
+const Pin = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>;
+const Lock = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
 function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readiness }: {
   job: Job; onOpen: () => void; onView: () => void; onApply: () => void; onTailor?: () => void; scan?: CardScan; readiness?: Readiness;
 }) {
@@ -133,10 +145,12 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readin
           )}
       </div>
 
-      <div className="jcard__facts">
-        {sal && <span className="jsalary">💲 {sal}</span>}
-        <span className="jcard__loc">📍 {job.remote ? t('jobs.remote') : job.country || t('jobs.anywhere')}</span>
-      </div>
+      <ul className="jcard__facts" aria-label="Job details">
+        {sal && <li className="jsalary" data-testid="job-salary">{sal}</li>}
+        <li className="jcard__fact"><Pin />{job.remote ? (job.country ? `${t('jobs.remote')} · ${job.country}` : t('jobs.remote')) : job.country || t('jobs.anywhere')}</li>
+        <li className="jcard__fact">{typeLabel(t, job.type)} · {expLabel(t, job.experience)}</li>
+        {postedAgo(job.createdAt) && <li className="jcard__fact jcard__fact--muted">Posted {postedAgo(job.createdAt)}</li>}
+      </ul>
 
       {job.skills.length > 0 && (
         <div className="jcard__skills">
@@ -147,11 +161,11 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readin
         </div>
       )}
 
-      <div className="jcard__foot">
-        {job.appliedByMe && <span className="jcard__applied">{t('jobs.applied')}</span>}
-        {!job.appliedByMe && readiness && !readiness.ready && (
-          <span className="jcard__lock" data-testid="apply-lock">🔒 {!readiness.hasCv ? t('scan.lockCv') : t('scan.lockProfile', { pct: readiness.completion })}</span>
-        )}
+      {!job.appliedByMe && readiness && !readiness.ready && (
+        <p className="jcard__lock" data-testid="apply-lock"><Lock />{!readiness.hasCv ? t('scan.lockCv') : t('scan.lockProfile', { pct: readiness.completion })}</p>
+      )}
+      <div className={`jcard__foot${onTailor && !job.appliedByMe ? ' has-tailor' : ''}`}>
+        {job.appliedByMe && <span className="jcard__applied">✓ {t('jobs.applied')}</span>}
         {onTailor && !job.appliedByMe && (
           <button className="btn btn--ghost btn--small jcard__tailor" onClick={(e) => { e.stopPropagation(); onTailor(); }} title="Make a copy of your CV aimed at this job" data-testid="tailor-cv">
             Tailor my CV
