@@ -111,6 +111,7 @@ export function createMedia(s3 = {}, log = () => {}) {
    *  so images and files keep working in the UI indefinitely. */
   async function viewUrl(key, { expiresIn = 3600, download } = {}) {
     if (!key) return null;
+    download = withFileExtension(download, key);
     if (localDirectory) {
       const base = `/media/${key}`;
       return download ? `${base}?download=${encodeURIComponent(download)}` : base;
@@ -263,6 +264,18 @@ export function createMedia(s3 = {}, log = () => {}) {
   }
 
   return { configured, presignUpload, putFile, viewUrl, deleteFile, hasFile, handleLocal };
+}
+
+/**
+ * A download name always ends in the stored file's own extension ("Main CV" →
+ * "Main CV.pdf"), so the file opens as what it is (a PDF, a Word file) on any computer.
+ */
+export function withFileExtension(name, key) {
+  if (!name) return name;
+  const ext = path.extname(String(key)).toLowerCase();
+  if (!ext) return name;
+  const base = String(name).replace(/[\/\\]+/g, '-').trim() || 'file';
+  return base.toLowerCase().endsWith(ext) ? base : `${base.replace(/\.(pdf|docx?|txt|rtf|odt)$/i, '')}${ext}`;
 }
 
 export class MediaError extends Error {

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { createMedia } from '../src/media.js';
+import { createMedia, withFileExtension } from '../src/media.js';
 
 let media;
 let directory;
@@ -140,4 +140,13 @@ test('plain-text (.txt) CVs are accepted; binary pretending to be text is not', 
   assert.throws(() => validateUploadBuffer('cv', 'text/plain', Buffer.from([0x41, 0x00, 0x42, 0x43])), /malformed|allowed|match/i);
   assert.throws(() => validateUploadBuffer('cv', 'text/plain', Buffer.from([0xff, 0xfe, 0xfd, 0x41])), /malformed|allowed|match/i);
   assert.throws(() => validateUploadBuffer('photo', 'text/plain', Buffer.from('hi')), /allowed/);
+});
+
+test('download names always end in the stored file type, so a CV opens as a PDF', async () => {
+  assert.equal(withFileExtension('Main CV', 'cv/a/1-x.pdf'), 'Main CV.pdf');
+  assert.equal(withFileExtension('CV for UI/UX Lead, Acme', 'cv/a/1-x.pdf'), 'CV for UI-UX Lead, Acme.pdf');
+  assert.equal(withFileExtension('resume.PDF', 'cv/a/1-x.pdf'), 'resume.PDF');
+  assert.equal(withFileExtension('old.docx', 'cv/a/1-x.pdf'), 'old.pdf');
+  const url = await media.viewUrl('cv/aaaaaaaaaaaaaaaaaaaaaaaa/1-abc.pdf', { download: 'Main CV' });
+  assert.match(url, /download=Main%20CV\.pdf$/);
 });

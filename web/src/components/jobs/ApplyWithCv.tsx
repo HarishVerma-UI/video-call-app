@@ -84,7 +84,8 @@ export function ApplyWithCv({ job, completion, mode = 'apply', onClose, onApplie
   /** A copy of the main CV (or of `from`) named for this job; becomes the selected CV. */
   const createCopy = (from?: ResumeDoc | null) => {
     if (!profileCv && !from) return null;
-    const main = from ?? resumes.find((r) => isMain(r.doc))?.doc ?? null;
+    // The main CV, else the CV edited last: a copy keeps its template and layout exactly.
+    const main = from ?? resumes.find((r) => isMain(r.doc))?.doc ?? [...resumes].sort((a, b) => b.doc.updatedAt.localeCompare(a.doc.updatedAt))[0]?.doc ?? null;
     const copy = tailoredCopy(main, profileCv ?? { ...EMPTY_FALLBACK, name: user?.name ?? '' }, job, posting);
     setStore((s: Store) => ({ ...s, docs: [copy, ...s.docs] }));
     setPicked(copy.id);

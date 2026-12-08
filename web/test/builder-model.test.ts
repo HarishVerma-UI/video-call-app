@@ -97,3 +97,17 @@ test('studio CV data: a skill joins the right group and the flat list', () => {
   assert.deepEqual(out.skillGroups, [{ category: 'Frontend', items: 'React' }, { category: 'Cloud', items: 'AWS, Docker' }]);
   assert.deepEqual(out.skills, ['React', 'AWS', 'Docker']);
 });
+
+import { tailoredCopy } from '../src/components/career/builder/model.ts';
+test('a job copy and a new main CV keep the user’s own template, never a default one', () => {
+  const d = { ...grouped(), tags: [] as string[] };
+  const job = { id: 'j1', title: 'UI Lead', company: 'Acme' };
+  const copy = tailoredCopy(d, toCv(d), job, 'React');
+  assert.deepEqual(copy.design, d.design, 'tailored copy: same design');
+  assert.notEqual(copy.design, d.design, 'a copy, not the same object');
+  // No main CV yet: the new main CV takes the design of the CV edited last.
+  const { store } = withMainCv({ docs: [d], apps: [] }, { ...toCv(d), summary: 'Changed' });
+  const main = store.docs.find((x) => x.kind === 'resume' && x.tags.includes(MASTER_TAG)) as typeof d;
+  assert.equal(main.design.template, d.design.template);
+  assert.deepEqual(main.design, d.design);
+});
