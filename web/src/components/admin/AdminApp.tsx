@@ -1132,6 +1132,18 @@ export function AdminApp({ exit }: { exit: () => void }) {
   const { user, api } = useAuth();
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu is a slide-over only on narrow screens: close it (and its dimming layer) when
+  // the window widens or zooms out, and on Escape, so it can't come back over the page later.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const mq = window.matchMedia('(min-width: 861px)');
+    const onWide = () => { if (mq.matches) setMenuOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    onWide();
+    mq.addEventListener('change', onWide);
+    window.addEventListener('keydown', onKey);
+    return () => { mq.removeEventListener('change', onWide); window.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
 
   useEffect(() => {
     const onPop = () => setSection(sectionFromPath());

@@ -809,6 +809,18 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
   const allowed = useMemo(() => SECTIONS.filter((s) => !s.needs || can(s.needs)), [can]);
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu is a slide-over only on narrow screens: close it (and its dimming layer) when
+  // the window widens or zooms out, and on Escape, so it can't come back over the page later.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const mq = window.matchMedia('(min-width: 861px)');
+    const onWide = () => { if (mq.matches) setMenuOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    onWide();
+    mq.addEventListener('change', onWide);
+    window.addEventListener('keydown', onKey);
+    return () => { mq.removeEventListener('change', onWide); window.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
   const [forward, setForward] = useState<{ id: string; name: string }[] | null>(null);
 
   useEffect(() => {
