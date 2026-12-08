@@ -106,7 +106,8 @@
 .jcard.is-scanning::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--r-accent) 12%, transparent) 50%, transparent 70%); background-size: 220% 100%; animation: r-shimmer 1s linear infinite; pointer-events: none; }
 .jscanbadge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--r-tint); color: var(--r-accent); font-size: .7rem; font-weight: 700; white-space: nowrap; }
 .jscanbadge--queued { background: var(--r-border); color: var(--r-muted); }
-.jcard__lock { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; color: var(--r-warn-fg); font-size: .74rem; font-weight: 600; }
+.jcard__lock { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, var(--r-warn-fg) 9%, transparent); color: var(--r-warn-fg); font-size: .8rem; font-weight: 600; line-height: 1.35; }
+.jcard__lock .jcard__ic { color: currentColor; }
 
 /* filter counts */
 .jobs__filter option { font-variant-numeric: tabular-nums; }
@@ -185,3 +186,5 @@
   .rblock { padding: 20px 16px; }
   .rblock__list li { flex-direction: column; align-items: stretch; }
 }
+.rdrawer__head .rdrawer__close { flex: none; width: 38px; height: 38px; border-radius: 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); }
+.rdrawer__head .rdrawer__close:hover { background: var(--surface-3, var(--surface-2)); }

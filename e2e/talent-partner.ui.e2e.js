@@ -196,4 +196,63 @@ test.describe('UI: Talent partner tools', () => {
     await page.getByTestId('confirm-ok').click();
     await expect(page.getByTestId('tpl-on_hold')).not.toContainText('Edited');
   });
+  test('the partner edits a job post, then adds and updates jobs from JSON', async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const H = await adminHeaders(request);
+    const t = tag();
+    const partner = await registerUser(request, `Ravi Partner ${t}`);
+    expect((await request.patch(`/api/admin/users/${partner.user.id}`, { headers: H, data: { role: 'recruiter' } })).ok()).toBe(true);
+    const PH = { Authorization: `Bearer ${partner.token}` };
+    const first = (await (await request.post('/api/recruiter/jobs', { headers: PH, data: { title: `Angular Dev ${t}`, company: 'Acme', country: 'Pune, IN', skills: ['Angular'] } })).json()).job;
+    const second = (await (await request.post('/api/recruiter/jobs', { headers: PH, data: { title: `QA Lead ${t}`, company: 'Acme' } })).json()).job;
+
+    await useSession(page, partner);
+    await page.goto('/recruiter');
+    await partnerNav(page, 'My Jobs');
+
+    // Edit: the form opens filled in; saving asks first; the table shows the new title
+    const row = page.locator('.aa-table-wrap tbody tr', { hasText: first.title });
+    await row.getByTestId('job-edit').click();
+    const drawer = page.getByTestId('job-edit-drawer');
+    await expect(drawer.getByTestId('job-title')).toHaveValue(first.title);
+    await expect(drawer.getByLabel('Location')).toHaveValue('Pune, IN');
+    await drawer.getByTestId('job-title').fill(`Senior Angular Dev ${t}`);
+    await drawer.getByLabel('Location').fill('');
+    await drawer.getByTestId('job-save').click();
+    await expect(page.getByTestId('confirm-dialog')).toContainText('Save changes to this job?');
+    await page.getByTestId('confirm-ok').click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByTestId('job-flash')).toContainText(`Senior Angular Dev ${t}`);
+    await expect(page.locator('.aa-table-wrap tbody tr', { hasText: `Senior Angular Dev ${t}` })).toHaveCount(1);
+    const saved = (await (await request.get('/api/recruiter/jobs', { headers: PH })).json()).jobs.find((j) => j.id === first.id);
+    expect(saved.country).toBe('');
+
+    // Bulk JSON: the sample fills the box; then one new job + one update + one bad item
+    await partnerNav(page, 'Post a Job');
+    await page.getByTestId('job-mode-json').click();
+    await page.getByTestId('job-import-sample').click();
+    await expect(page.getByTestId('job-import-json')).toHaveValue(/Senior Angular Developer/);
+    const json = [
+      { title: `Data Analyst ${t}`, company: 'Globex', category: 'data', skills: ['SQL', 'Python'] },
+      { id: second.id, active: false, salaryMax: 900000 },
+      { id: 'not-mine', active: false },
+    ];
+    await page.getByTestId('job-import-json').fill(JSON.stringify(json, null, 2));
+    await page.getByTestId('job-import-verify').click();
+    const preview = page.getByTestId('job-import-preview');
+    await expect(preview).toContainText('1 new');
+    await expect(preview).toContainText('1 update');
+    await expect(preview).toContainText('1 skipped');
+    await expect(preview).toContainText('not one of your jobs');
+    await expect(preview).toContainText('salaryMax, active');
+    await page.getByTestId('job-import-run').click();
+    await page.getByTestId('confirm-ok').click();
+    await expect(page.getByTestId('job-import-result')).toContainText('Posted 1 new job and updated 1.');
+    const jobs = (await (await request.get('/api/recruiter/jobs', { headers: PH })).json()).jobs;
+    expect(jobs.find((j) => j.title === `Data Analyst ${t}`)?.category).toBe('data');
+    const upd = jobs.find((j) => j.id === second.id);
+    expect(upd.active).toBe(false);
+    expect(upd.salaryMax).toBe(900000);
+    expect(upd.title).toBe(second.title);
+  });
 });

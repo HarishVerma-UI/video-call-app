@@ -287,7 +287,7 @@ export function JobDrawer({ job, fit, r, onClose, onApply, onOpenFull, salary }:
             <h2 id="rdrawer-h">{job.title}</h2>
             {salary && <em>{salary}</em>}
           </div>
-          <button ref={closeRef} type="button" className="icon-btn" onClick={onClose} aria-label={t('scan.close')}><CloseIcon width={20} height={20} /></button>
+          <button ref={closeRef} type="button" className="icon-btn rdrawer__close" onClick={onClose} aria-label={t('scan.close')}><CloseIcon width={20} height={20} /></button>
         </header>
 
         <section className="rdrawer__sec">

@@ -328,7 +328,7 @@ export const newRule = (field: TalentQueryField = 'skills'): TalentRule => {
 };
 /** "Skills has any of React, Node AND Experience at least 3 years" */
 export function describeQuery(q: TalentQuery): string {
-  return q.rules.map((r) => {
+  return q.rules.filter((r) => r.value !== '' && r.value != null).map((r) => {
     const f = QUERY_FIELDS[r.field];
     const op = f.ops.find(([v]) => v === r.op)?.[1] ?? r.op;
     const v = f.kind === 'bool' ? (r.value === true || r.value === 'true' ? 'yes' : 'no') : f.kind === 'status' ? statusLabel(String(r.value)) : `${r.value}${f.unit ? ` ${f.unit}` : ''}`;
@@ -388,7 +388,7 @@ export function QueryBuilder({ api, value, onChange, onRun, running }: {
           const f = QUERY_FIELDS[r.field];
           return (
             <li key={i} className="aa-qb__rule" data-testid="qb-rule">
-              {i > 0 && <span className="aa-qb__join">{value.match === 'any' ? 'OR' : 'AND'}</span>}
+              <span className={`aa-qb__join${i === 0 ? ' aa-qb__join--first' : ''}`}>{i === 0 ? 'Where' : value.match === 'any' ? 'OR' : 'AND'}</span>
               <select aria-label="Field" value={r.field} onChange={(e) => setRule(i, newRule(e.target.value as TalentQueryField))} data-testid="qb-field">
                 {FIELD_ORDER.map((k) => <option key={k} value={k}>{QUERY_FIELDS[k].label}</option>)}
               </select>

@@ -27,7 +27,8 @@ const I = {
   clock: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M12 6v6l4 2'],
   users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
   brief: ['M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16', 'M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'],
-  money: ['M12 2v20', 'M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6'],
+  // a banknote, not a dollar sign: salaries are in many currencies
+  money: ['M3 7h18v10H3z', 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5', 'M6 10v.01', 'M18 14v.01'],
   up: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M17 8l-5-5-5 5', 'M12 3v12'],
   file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6'],
   x: ['M18 6 6 18', 'M6 6l12 12'],
@@ -45,9 +46,12 @@ function ago(iso) {
   const d = Math.round(s / 86400);
   return d < 30 ? `${d}d ago` : `${Math.round(d / 30)}mo ago`;
 }
+// Jobs store either a code (INR) or the symbol typed in the form (₹).
+const CUR_CODE = { '₹': 'INR', Rs: 'INR', 'Rs.': 'INR', $: 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', 'A$': 'AUD', 'C$': 'CAD', 'S$': 'SGD', AED: 'AED' };
 function money(n, cur) {
-  try { return new Intl.NumberFormat(cur === 'INR' ? 'en-IN' : 'en', { style: 'currency', currency: cur || 'USD', notation: 'compact', maximumFractionDigits: 1 }).format(n); }
-  catch { return `${cur} ${n}`; }
+  const code = CUR_CODE[String(cur ?? '').trim()] ?? (String(cur ?? '').trim().toUpperCase() || 'USD');
+  try { return new Intl.NumberFormat(code === 'INR' ? 'en-IN' : 'en', { style: 'currency', currency: code, notation: 'compact', maximumFractionDigits: 1 }).format(n); }
+  catch { return `${cur ?? ''}${Number(n).toLocaleString('en-IN')}`; }
 }
 export function salaryText(j) {
   if (j.salaryMin && j.salaryMax) return `${money(j.salaryMin, j.salaryCurrency)} – ${money(j.salaryMax, j.salaryCurrency)}`;

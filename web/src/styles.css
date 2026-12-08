@@ -230,7 +230,7 @@ svg {
   display: inline-grid;
   place-items: center;
   border-radius: var(--r-sm);
-  color: rgba(243, 242, 248, 0.58);
+  color: var(--muted);
   transition: background 0.15s, color 0.15s;
 }
 .icon-btn:hover {
@@ -3943,15 +3943,28 @@ a.sidebar-ads__link:hover .sidebar-ads__title { color: var(--accent); }
 .jmatch--high { background: var(--live-soft); color: var(--live); }
 .jmatch--mid { background: var(--accent-soft); color: var(--accent); }
 .jmatch--low { background: var(--surface-3); color: var(--muted); }
-.jcard__facts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.jsalary { background: var(--spark-soft); color: var(--text); font-weight: 600; font-size: .82rem; padding: 4px 12px; border-radius: 999px; }
-.jcard__loc { color: var(--muted); font-size: .82rem; margin-left: auto; }
+.jcard__facts { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; font-size: .84rem; color: var(--text-2, var(--muted)); }
+.jcard__facts li { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.jcard__ic { flex: none; color: var(--muted); }
+.jcard__fact--muted { color: var(--muted); }
+.jsalary { background: var(--spark-soft); color: var(--text); font-weight: 700; font-size: .84rem; padding: 4px 10px; border-radius: 8px; font-variant-numeric: tabular-nums; }
 .jcard__skills { display: flex; flex-wrap: wrap; gap: 6px; }
 .jskill { font-size: .75rem; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; }
 .jskill--match { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
-.jcard__foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
-.jcard__applied { color: var(--live); font-size: .8rem; font-weight: 600; margin-right: auto; }
+.jcard__foot { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.jcard__applied { color: var(--live); font-size: .84rem; font-weight: 700; margin-right: auto; }
 .jcard__apply, .jcard__view { min-width: 96px; justify-content: center; }
+/* Phones: one tap target per row-half, Apply full width under the thumb. */
+@media (max-width: 520px) {
+  .jcard { padding: 14px; gap: 10px; border-radius: 14px; }
+  .jcard__logo { width: 40px; height: 40px; border-radius: 10px; }
+  .jcard__title { font-size: 1.02rem; }
+  .jmatch { min-width: 48px; padding: 7px 8px; font-size: .92rem; }
+  .jcard__foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .jcard__foot > * { min-width: 0; width: 100%; min-height: 42px; }
+  .jcard__foot.has-tailor .jcard__apply { grid-column: 1 / -1; }
+  .jcard__foot .jcard__applied { grid-column: 1 / -1; min-height: 0; }
+}
 
 .hub-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
 .hub-card--accent { background: var(--accent-soft); border-color: transparent; }

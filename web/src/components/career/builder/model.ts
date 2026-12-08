@@ -286,9 +286,18 @@ export function withMainCv(s: Store, cv: CvData, versionName = 'Before CV update
     const next = { ...applyCvContent(pushVersionOf(main, versionName), cv), updatedAt: now() };
     return { store: { ...s, docs: s.docs.map((x) => (x.id === main.id ? next : x)) }, id: main.id, changed: true };
   }
-  const d = newResume('Main CV', fromCvData(cv, defaultDesign('classic')));
+  // No main CV yet: keep the look of the CV the user edited last (classic only when there is none).
+  const d = newResume('Main CV', fromCvData(cv, designOfNewest(s)));
   d.tags = [MASTER_TAG];
   return { store: { ...s, docs: [d, ...s.docs] }, id: d.id, changed: true };
+}
+
+/** The design of the most recently edited CV, or classic when there is none. */
+export function designOfNewest(s: Store): Design {
+  const last = s.docs
+    .filter((x): x is ResumeDoc => x.kind === 'resume' && !x.deletedAt)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  return last ? structuredClone(last.design) : defaultDesign('classic');
 }
 
 /** A copy of the main CV for one job: same design and sections, named for the job. */

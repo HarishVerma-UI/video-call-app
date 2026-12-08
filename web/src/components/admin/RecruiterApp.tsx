@@ -22,6 +22,7 @@ import { CreateFromCvPage } from './CreateFromCv';
 import { UserDetailDrawer } from './UserDetail';
 import { detectRole } from '../career/ats';
 import { confirmDialog } from '../ConfirmDialog';
+import { jobsToJson, planJobImport, sampleJobsJson, type JobPlan } from './jobBulk';
 
 // ---- Candidate readiness & domain (all computed from REAL profile data) ----
 // Readiness is the same 0–100 metric as the member's own profile completion and
@@ -135,6 +136,7 @@ const ICON = {
   apps: 'M8 3H6a2 2 0 0 0-2 2v14l4-3h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2M9 12l2 2 4-4',
   users: 'M9 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.5 20a5.5 5.5 0 0 1 11 0M16 6.5a3 3 0 0 1 0 6M18 20a4.8 4.8 0 0 0-3-4.4',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4-4',
+  edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z',
   trash: 'M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13',
   download: 'M12 3v12M8 11l4 4 4-4M5 21h14',
   back: 'M15 18l-6-6 6-6',
@@ -267,6 +269,8 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
   useEffect(() => { setPage(1); }, [debounced]);
   const { data, loading, reload } = usePage(() => api.recruiterJobs({ page, limit: 25, q: debounced }), [page, debounced]);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<Job | null>(null);
+  const [flash, setFlash] = useState('');
   const jobs = data?.jobs ?? [];
   const defs = useMemo<ColumnDef<Job>[]>(() => [
     { id: 'role', label: 'Role', locked: true, render: (j) => <><div className="aa-u__name">{j.title}</div><div className="aa-u__mail">{j.company}</div></>, csv: (j) => j.title },
@@ -280,7 +284,7 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
     { id: 'applicants', label: 'Applicants', render: (j) => <b className="aa-tnum">{j.applicantCount ?? 0}</b>, csv: (j) => j.applicantCount ?? 0 },
     { id: 'status', label: 'Status', render: (j) => <span className={`aa-pill aa-pill--${j.active === false ? 'muted' : 'good'}`}><span className="aa-pdot" />{j.active === false ? 'Closed' : 'Live'}</span>, csv: (j) => (j.active === false ? 'Closed' : 'Live') },
     { id: 'posted', label: 'Posted', render: (j) => <span style={{ color: 'var(--aa-muted)' }}>{fmtDate(j.createdAt)}</span>, csv: (j) => j.createdAt ?? '' },
-    { id: 'actions', label: '', locked: true, render: (j) => <div className="aa-rowact"><button className="aa-iconbtn aa-iconbtn--danger" title="Delete job" disabled={busy} onClick={() => del(j)}><Ic d={ICON.trash} size={15} /></button></div> },
+    { id: 'actions', label: '', locked: true, render: (j) => <div className="aa-rowact"><button className="aa-iconbtn" title="Edit job" aria-label={`Edit ${j.title}`} data-testid="job-edit" onClick={() => setEditing(j)}><Ic d={ICON.edit} size={15} /></button><button className="aa-iconbtn aa-iconbtn--danger" title="Delete job" disabled={busy} onClick={() => del(j)}><Ic d={ICON.trash} size={15} /></button></div> },
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [busy]);
   const cols = useColumns('partner.jobs', defs);
@@ -298,6 +302,7 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
         <button className="aa-btn aa-btn--sm" onClick={() => downloadCsv('huddle-my-jobs.csv', cols.csvRows(jobs))} disabled={!jobs.length}><Ic d={ICON.download} size={14} /> Export CSV</button>
         <button className="aa-btn aa-btn--primary aa-btn--sm" onClick={goCreate}><Ic d={ICON.plus} size={14} /> Post a job</button>
       </div>
+      {flash && <p className="aa-msg aa-msg--ok" role="status" data-testid="job-flash">{flash}</p>}
       <div className="aa-card">
         <div className="aa-table-wrap">
           <table>
@@ -311,7 +316,35 @@ function JobsPage({ goCreate }: { goCreate: () => void }) {
         </div>
         <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? jobs.length} onPage={setPage} />
       </div>
+      {editing && <EditJobDrawer job={editing} onClose={() => setEditing(null)} onSaved={(j) => { setEditing(null); setFlash(`Saved changes to “${j.title}”.`); reload(); }} />}
     </>
+  );
+}
+
+/** Edit one of my jobs in a side panel; applications to it are kept. */
+function EditJobDrawer({ job, onClose, onSaved }: { job: Job; onClose: () => void; onSaved: (j: Job) => void }) {
+  const { api } = useAuth();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="aa-drawer" role="dialog" aria-modal="true" aria-label={`Edit ${job.title}`} data-testid="job-edit-drawer">
+      <div className="aa-drawer__scrim" onClick={onClose} />
+      <aside className="aa-drawer__panel aa-drawer__panel--wide">
+        <header className="aa-drawer__head">
+          <div className="aa-drawer__who">
+            <div className="aa-drawer__name">Edit job</div>
+            <div className="aa-drawer__mail">{job.title} · {job.company}</div>
+          </div>
+          <button className="aa-iconbtn" onClick={onClose} aria-label="Close"><Ic d={ICON.x} size={18} /></button>
+        </header>
+        <div className="aa-drawer__body">
+          <JobForm api={api} job={job} onCreated={onClose} onSaved={onSaved} onCancel={onClose} />
+        </div>
+      </aside>
+    </div>
   );
 }
 
@@ -633,24 +666,34 @@ const EMPTY_JOB = {
   country: '', remote: false, salaryMin: '', salaryMax: '', salaryCurrency: '₹',
   description: '', requirements: '', skills: '', applyUrl: '', source: '', active: true,
 };
-function buildJobInput(f: typeof EMPTY_JOB): JobInput {
+/** The form as a job. For an edit, empty fields are sent as '' so clearing a field really clears it. */
+function buildJobInput(f: typeof EMPTY_JOB, edit = false): JobInput {
+  const opt = (v: string) => v.trim() || (edit ? '' : undefined);
   return {
     title: f.title.trim(),
     company: f.company.trim(),
     category: f.category as JobCategory,
     type: f.type as JobType,
     experience: f.experience as JobExperience,
-    country: f.country.trim() || undefined,
+    country: opt(f.country),
     remote: f.remote,
     salaryMin: f.salaryMin ? Number(f.salaryMin) : null,
     salaryMax: f.salaryMax ? Number(f.salaryMax) : null,
     salaryCurrency: f.salaryCurrency.trim() || undefined,
-    description: f.description.trim() || undefined,
+    description: opt(f.description),
     requirements: f.requirements.split('\n').map((s) => s.trim()).filter(Boolean),
     skills: f.skills.split(',').map((s) => s.trim()).filter(Boolean),
-    applyUrl: f.applyUrl.trim() || undefined,
-    source: f.source.trim() || undefined,
+    applyUrl: opt(f.applyUrl),
+    source: opt(f.source),
     active: f.active,
+  };
+}
+function jobToForm(j: Job): typeof EMPTY_JOB {
+  return {
+    title: j.title ?? '', company: j.company ?? '', category: j.category ?? 'tech', type: j.type ?? 'full-time', experience: j.experience ?? 'mid',
+    country: j.country ?? '', remote: !!j.remote, salaryMin: j.salaryMin != null ? String(j.salaryMin) : '', salaryMax: j.salaryMax != null ? String(j.salaryMax) : '',
+    salaryCurrency: j.salaryCurrency ?? '', description: j.description ?? '', requirements: (j.requirements ?? []).join('\n'), skills: (j.skills ?? []).join(', '),
+    applyUrl: j.applyUrl ?? '', source: j.source ?? '', active: j.active !== false,
   };
 }
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
@@ -665,7 +708,7 @@ function CreateJobPage({ goJobs }: { goJobs: () => void }) {
       <div className="aa-toolbar">
         <div className="aa-seg">
           <button className={mode === 'form' ? 'is-on' : ''} onClick={() => setMode('form')}>Single job</button>
-          <button className={mode === 'import' ? 'is-on' : ''} onClick={() => setMode('import')}>Import JSON</button>
+          <button className={mode === 'import' ? 'is-on' : ''} onClick={() => setMode('import')} data-testid="job-mode-json">Bulk JSON (add or update)</button>
         </div>
       </div>
       {mode === 'form' ? <JobForm onCreated={goJobs} api={api} /> : <JobImport api={api} />}
@@ -673,14 +716,37 @@ function CreateJobPage({ goJobs }: { goJobs: () => void }) {
   );
 }
 
-function JobForm({ onCreated, api }: { onCreated: () => void; api: ApiClient }) {
-  const [f, setF] = useState({ ...EMPTY_JOB });
+function JobForm({ onCreated, api, job, onSaved, onCancel }: {
+  onCreated: () => void; api: ApiClient;
+  /** Editing this job instead of posting a new one. */
+  job?: Job; onSaved?: (j: Job) => void; onCancel?: () => void;
+}) {
+  const [f, setF] = useState(() => (job ? jobToForm(job) : { ...EMPTY_JOB }));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const set = (k: keyof typeof EMPTY_JOB, v: string | boolean) => setF((cur) => ({ ...cur, [k]: v }));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!f.title.trim() || !f.company.trim()) { setMsg({ ok: false, text: 'Title and company are required.' }); return; }
+    if (f.salaryMin && f.salaryMax && Number(f.salaryMin) > Number(f.salaryMax)) { setMsg({ ok: false, text: 'Salary min is more than salary max.' }); return; }
+    if (job) {
+      const n = job.applicantCount ?? 0;
+      const closing = job.active !== false && !f.active;
+      const ok = await confirmDialog({
+        title: 'Save changes to this job?',
+        message: `“${f.title.trim()}” updates right away for everyone who sees it.${n ? ` ${n} application${n === 1 ? '' : 's'} stay as they are.` : ''}${closing ? ' It will be closed, so no one new can apply.' : ''}`,
+        confirmLabel: 'Save changes',
+      });
+      if (!ok) return;
+      setBusy(true); setMsg(null);
+      try {
+        const { job: saved } = await api.recruiterUpdateJob(job.id, buildJobInput(f, true));
+        onSaved?.(saved);
+      } catch (err) {
+        setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not save the job.' });
+      } finally { setBusy(false); }
+      return;
+    }
     setBusy(true); setMsg(null);
     try {
       const { job } = await api.recruiterCreateJob(buildJobInput(f));
@@ -691,9 +757,9 @@ function JobForm({ onCreated, api }: { onCreated: () => void; api: ApiClient }) 
     } finally { setBusy(false); }
   };
   return (
-    <form className="aa-card aa-form" onSubmit={submit}>
+    <form className={`aa-form${job ? '' : ' aa-card'}`} onSubmit={submit} data-testid={job ? 'job-edit-form' : 'job-form'}>
       <div className="aa-form__grid">
-        <Field label="Job title *"><input value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Senior Angular Developer" required /></Field>
+        <Field label="Job title *"><input data-testid="job-title" value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Senior Angular Developer" required /></Field>
         <Field label="Company *"><input value={f.company} onChange={(e) => set('company', e.target.value)} placeholder="Infosys" required /></Field>
         <Field label="Category"><select value={f.category} onChange={(e) => set('category', e.target.value)}>{CATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Type"><select value={f.type} onChange={(e) => set('type', e.target.value)}>{JTYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -711,66 +777,136 @@ function JobForm({ onCreated, api }: { onCreated: () => void; api: ApiClient }) 
         <Field label="Source"><input value={f.source} onChange={(e) => set('source', e.target.value)} placeholder="Company site" /></Field>
       </div>
       <label className="aa-checkline"><input type="checkbox" className="aa-check" checked={f.remote} onChange={(e) => set('remote', e.target.checked)} /> Remote-friendly</label>
-      <label className="aa-checkline"><input type="checkbox" className="aa-check" checked={f.active} onChange={(e) => set('active', e.target.checked)} /> Publish immediately (live)</label>
+      <label className="aa-checkline"><input type="checkbox" className="aa-check" checked={f.active} onChange={(e) => set('active', e.target.checked)} data-testid="job-active" /> {job ? 'Live (people can apply)' : 'Publish immediately (live)'}</label>
       {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`}>{msg.text}</p>}
       <div className="aa-form__actions">
+        {job && <button type="button" className="aa-btn" onClick={onCancel} disabled={busy}>Cancel</button>}
         {msg?.ok && <button type="button" className="aa-btn" onClick={onCreated}>View my jobs →</button>}
-        <button type="submit" className="aa-btn aa-btn--primary" disabled={busy}>{busy ? 'Posting…' : 'Post job'}</button>
+        <button type="submit" className="aa-btn aa-btn--primary" disabled={busy} data-testid="job-save">{job ? (busy ? 'Saving…' : 'Save changes') : (busy ? 'Posting…' : 'Post job')}</button>
       </div>
     </form>
   );
 }
 
+/** Post new jobs and update existing ones from one JSON array (items with "id" update that job). */
 function JobImport({ api }: { api: ApiClient }) {
   const [raw, setRaw] = useState('');
-  const [parsed, setParsed] = useState<{ valid: JobInput[]; invalid: { i: number; why: string }[] } | null>(null);
+  const [mine, setMine] = useState<Job[] | null>(null);
+  const [plan, setPlan] = useState<JobPlan | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ created: number; failed: number } | null>(null);
+  const [result, setResult] = useState<{ created: number; updated: number; failed: string[] } | null>(null);
   const [err, setErr] = useState('');
+  const [showHelp, setShowHelp] = useState(false);
 
-  const verify = () => {
-    setErr(''); setResult(null); setParsed(null);
-    let data: unknown;
-    try { data = JSON.parse(raw); } catch { setErr('That isn’t valid JSON. Paste an array of job objects.'); return; }
-    const arr = Array.isArray(data) ? data : [data];
-    const valid: JobInput[] = [];
-    const invalid: { i: number; why: string }[] = [];
-    arr.forEach((item, i) => {
-      if (!item || typeof item !== 'object') { invalid.push({ i, why: 'not an object' }); return; }
-      const o = item as Record<string, unknown>;
-      if (!o.title || typeof o.title !== 'string') { invalid.push({ i, why: 'missing "title"' }); return; }
-      if (!o.company || typeof o.company !== 'string') { invalid.push({ i, why: 'missing "company"' }); return; }
-      valid.push(o as unknown as JobInput);
-    });
-    setParsed({ valid, invalid });
+  /** Every job I can update (all pages). */
+  const loadMine = async () => {
+    if (mine) return mine;
+    const { jobs } = await api.recruiterJobs();
+    setMine(jobs);
+    return jobs;
   };
-  // Talent Partner jobs are created one at a time (each scoped to this talent partner as owner).
-  const doImport = async () => {
-    if (!parsed?.valid.length || busy) return;
+  const edit = (v: string) => { setRaw(v); setPlan(null); setResult(null); setErr(''); };
+  const useSample = async () => {
+    if (raw.trim() && !(await confirmDialog({ title: 'Replace what you pasted?', message: 'The box will be filled with sample JSON.', confirmLabel: 'Use sample' }))) return;
+    try { edit(sampleJobsJson(await loadMine())); } catch { edit(sampleJobsJson([])); }
+  };
+  const exportMine = async () => {
+    setErr('');
+    try {
+      const jobs = await loadMine();
+      if (!jobs.length) { setErr('You haven’t posted any jobs yet.'); return; }
+      const text = jobsToJson(jobs);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.download = 'huddlex-my-jobs.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Couldn’t load your jobs.'); }
+  };
+  const editMine = async () => {
+    try {
+      const jobs = await loadMine();
+      if (!jobs.length) { setErr('You haven’t posted any jobs yet.'); return; }
+      if (raw.trim() && !(await confirmDialog({ title: 'Replace what you pasted?', message: `The box will be filled with your ${jobs.length} job${jobs.length === 1 ? '' : 's'}.`, confirmLabel: 'Load my jobs' }))) return;
+      edit(jobsToJson(jobs));
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Couldn’t load your jobs.'); }
+  };
+  const loadFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 2_000_000) { setErr('That file is over 2 MB.'); return; }
+    void file.text().then(edit);
+  };
+  const verify = async () => {
+    setErr(''); setResult(null); setPlan(null);
+    let jobs: Job[];
+    try { jobs = await loadMine(); } catch (e) { setErr(e instanceof Error ? e.message : 'Couldn’t load your jobs.'); return; }
+    const p = planJobImport(raw, jobs);
+    if ('error' in p) setErr(p.error); else setPlan(p);
+  };
+  const total = plan ? plan.creates.length + plan.updates.length : 0;
+  const run = async () => {
+    if (!plan || !total || busy) return;
+    const parts = [plan.creates.length ? `post ${plan.creates.length} new job${plan.creates.length === 1 ? '' : 's'}` : '', plan.updates.length ? `update ${plan.updates.length} of your jobs` : ''].filter(Boolean).join(' and ');
+    if (!(await confirmDialog({ title: 'Apply this JSON?', message: `This will ${parts}. Changes are live right away.${plan.invalid.length ? ` ${plan.invalid.length} item${plan.invalid.length === 1 ? ' is' : 's are'} skipped.` : ''}`, confirmLabel: 'Apply' }))) return;
     setBusy(true); setErr('');
-    let created = 0, failed = 0;
-    for (const input of parsed.valid) {
-      try { await api.recruiterCreateJob(input); created++; } catch { failed++; }
+    let created = 0, updated = 0;
+    const failed: string[] = [];
+    for (const c of plan.creates) {
+      try { await api.recruiterCreateJob(c.input as JobInput); created++; } catch (e) { failed.push(`Item #${c.index + 1}: ${e instanceof Error ? e.message : 'failed'}`); }
     }
-    setResult({ created, failed }); setParsed(null); setRaw(''); setBusy(false);
+    for (const u of plan.updates) {
+      try { await api.recruiterUpdateJob(u.id, u.input); updated++; } catch (e) { failed.push(`Item #${u.index + 1}: ${e instanceof Error ? e.message : 'failed'}`); }
+    }
+    setResult({ created, updated, failed }); setPlan(null); setMine(null); setBusy(false);
+    if (!failed.length) setRaw('');
   };
   return (
-    <div className="aa-card aa-form">
-      <p className="aa-form__hint">Paste a JSON array of jobs (each needs at least <code>title</code> and <code>company</code>). Verify first, then import, each is posted under your account.</p>
-      <textarea className="aa-json" rows={12} value={raw} onChange={(e) => { setRaw(e.target.value); setParsed(null); setResult(null); }} spellCheck={false}
-        placeholder={'[\n  {\n    "title": "Senior Angular Developer",\n    "company": "Infosys",\n    "category": "tech",\n    "country": "Bengaluru, IN",\n    "skills": ["Angular", "TypeScript"],\n    "applyUrl": "https://..."\n  }\n]'} />
-      {err && <p className="aa-msg">{err}</p>}
-      {parsed && (
-        <div className="aa-import-preview">
-          <p><b className="aa-up">{parsed.valid.length}</b> valid{parsed.invalid.length > 0 ? <> · <b className="aa-down">{parsed.invalid.length} invalid</b></> : ' · all good'}</p>
-          {parsed.invalid.length > 0 && <ul className="aa-import-errs">{parsed.invalid.slice(0, 8).map((x) => <li key={x.i}>Item #{x.i + 1}: {x.why}</li>)}</ul>}
-          <ul className="aa-import-list">{parsed.valid.slice(0, 6).map((j, i) => <li key={i}><b>{j.title}</b> · {j.company}</li>)}{parsed.valid.length > 6 && <li>…and {parsed.valid.length - 6} more</li>}</ul>
+    <div className="aa-card aa-form" data-testid="job-import">
+      <p className="aa-form__hint">
+        Paste a JSON array. Items <b>without</b> <code>"id"</code> are posted as new jobs (they need <code>title</code> and <code>company</code>).
+        Items <b>with</b> the <code>"id"</code> of one of your jobs update that job, and only the fields you include change.
+        {' '}<button type="button" className="aa-linkbtn" onClick={() => setShowHelp((v) => !v)} aria-expanded={showHelp}>{showHelp ? 'Hide fields' : 'Show fields'}</button>
+      </p>
+      {showHelp && (
+        <ul className="aa-import-list aa-import-help" data-testid="job-import-help">
+          <li><b>id</b>: one of your jobs, to update it (use “Edit my jobs as JSON” to get the ids)</li>
+          <li><b>title</b>, <b>company</b>: text, required for new jobs</li>
+          <li><b>category</b>: tech, data, design, product, sales, marketing, hr, finance, operations, support, non-tech</li>
+          <li><b>type</b>: full-time, part-time, contract, internship · <b>experience</b>: entry, mid, senior, lead</li>
+          <li><b>country</b>, <b>description</b>, <b>source</b>, <b>salaryCurrency</b>: text · <b>applyUrl</b>: https:// link to apply on the company’s site</li>
+          <li><b>salaryMin</b>, <b>salaryMax</b>: numbers (or null) · <b>remote</b>, <b>active</b>: true or false</li>
+          <li><b>requirements</b>, <b>skills</b>: lists of text, e.g. ["Angular", "TypeScript"]</li>
+        </ul>
+      )}
+      <div className="aa-import-tools">
+        <button type="button" className="aa-btn aa-btn--sm" onClick={() => void useSample()} data-testid="job-import-sample">Use sample JSON</button>
+        <button type="button" className="aa-btn aa-btn--sm" onClick={() => void editMine()} data-testid="job-import-mine">Edit my jobs as JSON</button>
+        <button type="button" className="aa-btn aa-btn--sm" onClick={() => void exportMine()}><Ic d={ICON.download} size={14} /> Download my jobs (.json)</button>
+        <label className="aa-btn aa-btn--sm">Open a .json file<input type="file" accept="application/json,.json" hidden onChange={(e) => { loadFile(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      </div>
+      <textarea className="aa-json" rows={14} value={raw} onChange={(e) => edit(e.target.value)} spellCheck={false} data-testid="job-import-json" aria-label="Jobs JSON"
+        placeholder={'[\n  { "title": "Senior Angular Developer", "company": "Acme Software", "skills": ["Angular", "TypeScript"] },\n  { "id": "<one of your job ids>", "active": false }\n]'} />
+      {err && <p className="aa-msg" role="alert">{err}</p>}
+      {plan && (
+        <div className="aa-import-preview" data-testid="job-import-preview">
+          <p>
+            <b className="aa-up">{plan.creates.length}</b> new · <b className="aa-up">{plan.updates.length}</b> update{plan.updates.length === 1 ? '' : 's'}
+            {plan.invalid.length > 0 ? <> · <b className="aa-down">{plan.invalid.length} skipped</b></> : ' · all good'}
+          </p>
+          {plan.invalid.length > 0 && <ul className="aa-import-errs">{plan.invalid.slice(0, 10).map((x) => <li key={x.index}>Item #{x.index + 1}: {x.why}</li>)}{plan.invalid.length > 10 && <li>…and {plan.invalid.length - 10} more</li>}</ul>}
+          {plan.creates.length > 0 && <><h4 className="aa-import-h">New jobs</h4><ul className="aa-import-list">{plan.creates.slice(0, 8).map((c) => <li key={c.index}><b>{c.label}</b></li>)}{plan.creates.length > 8 && <li>…and {plan.creates.length - 8} more</li>}</ul></>}
+          {plan.updates.length > 0 && <><h4 className="aa-import-h">Updates</h4><ul className="aa-import-list">{plan.updates.slice(0, 8).map((u) => <li key={u.index}><b>{u.label}</b>: {u.changed.join(', ')}</li>)}{plan.updates.length > 8 && <li>…and {plan.updates.length - 8} more</li>}</ul></>}
         </div>
       )}
-      {result && <p className="aa-msg aa-msg--ok">Posted {result.created} job{result.created !== 1 ? 's' : ''}{result.failed ? `, ${result.failed} failed` : ''}.</p>}
+      {result && (
+        <div className={`aa-msg${result.failed.length ? '' : ' aa-msg--ok'}`} role="status" data-testid="job-import-result">
+          Posted {result.created} new job{result.created === 1 ? '' : 's'} and updated {result.updated}.{result.failed.length ? ` ${result.failed.length} failed:` : ''}
+          {result.failed.length > 0 && <ul className="aa-import-errs">{result.failed.slice(0, 8).map((f) => <li key={f}>{f}</li>)}</ul>}
+        </div>
+      )}
       <div className="aa-form__actions">
-        <button className="aa-btn" onClick={verify} disabled={!raw.trim()}>Verify JSON</button>
-        <button className="aa-btn aa-btn--primary" onClick={doImport} disabled={!parsed?.valid.length || busy}>{busy ? 'Posting…' : `Post ${parsed?.valid.length ?? ''} jobs`}</button>
+        <button className="aa-btn" onClick={() => void verify()} disabled={!raw.trim() || busy} data-testid="job-import-verify">Check JSON</button>
+        <button className="aa-btn aa-btn--primary" onClick={() => void run()} disabled={!total || busy} data-testid="job-import-run">{busy ? 'Working…' : total ? `Apply ${total} change${total === 1 ? '' : 's'}` : 'Apply'}</button>
       </div>
     </div>
   );
@@ -790,7 +926,7 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string; needs
 const TITLES: Record<Section, [string, string]> = {
   dashboard: ['Dashboard', 'Your hiring pipeline at a glance'],
   jobs: ['My Jobs', 'Every role you’ve posted'],
-  'create-job': ['Post a Job', 'Create a job or import several from JSON'],
+  'create-job': ['Post a Job', 'Post one job, or add and update many with JSON'],
   candidates: ['Candidates', 'Everyone who applied to your roles'],
   people: ['Talent Pool', 'Find job seekers by skills, experience, readiness and more'],
   'add-candidate': ['Add candidate', 'Create a job seeker from a CV and put them forward for jobs'],
@@ -809,6 +945,18 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
   const allowed = useMemo(() => SECTIONS.filter((s) => !s.needs || can(s.needs)), [can]);
   const [section, setSection] = useState<Section>(() => sectionFromPath());
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu is a slide-over only on narrow screens: close it (and its dimming layer) when
+  // the window widens or zooms out, and on Escape, so it can't come back over the page later.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const mq = window.matchMedia('(min-width: 861px)');
+    const onWide = () => { if (mq.matches) setMenuOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    onWide();
+    mq.addEventListener('change', onWide);
+    window.addEventListener('keydown', onKey);
+    return () => { mq.removeEventListener('change', onWide); window.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
   const [forward, setForward] = useState<{ id: string; name: string }[] | null>(null);
 
   useEffect(() => {
