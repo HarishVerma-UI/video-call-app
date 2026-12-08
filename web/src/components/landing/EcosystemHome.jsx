@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createApi } from '@vca/shared';
 import { API_BASE } from '../../config';
-import { LiveJobsSection } from './LiveJobs';
+import { NewestJobs } from './LiveJobs';
 
 const Ico = ({ d, className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -60,7 +60,7 @@ const ROLES = [
   {
     id: 'seeker', label: 'Job Seeker', tone: 'emerald', title: 'Career studio', sub: 'Build skills, sharpen your CV, apply',
     steps: ['Upload your CV once, or write it with AI', 'Check the ATS match and missing keywords for each job', 'Tailor your CV and apply in one step', 'Book a mentor to practise before the interview'],
-    cta: { label: 'Explore live jobs', anchor: 'jobs' },
+    cta: { label: 'Explore live jobs', href: '/jobs' },
   },
   {
     id: 'company', label: 'Company', tone: 'slate', title: 'Hiring request', sub: 'Better-matched, interview-ready talent',
@@ -91,7 +91,7 @@ const STAGES = [
 ];
 
 /* ---------------- page ---------------- */
-export function EcosystemHome() {
+export function EcosystemHome({ openJobs = () => { location.href = '/jobs'; } }) {
   const [prefill, setPrefill] = useState(null); // { service, message } for the contact form
   const goContact = (service, message = '') => { setPrefill({ service, message, at: Date.now() }); scrollToId('contact'); };
 
@@ -103,11 +103,11 @@ export function EcosystemHome() {
 
   return (
     <main id="top" data-testid="ecosystem-home">
-      <Hero onRequest={() => goContact('it-recruitment')} />
+      <Hero onRequest={() => goContact('it-recruitment')} openJobs={openJobs} />
       <Ecosystem onRequest={() => goContact('it-recruitment')} />
       <div className="border-t border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
-          <LiveJobsSection id="jobs" />
+          <NewestJobs openJobs={openJobs} />
         </div>
       </div>
       <Journey />
@@ -134,11 +134,11 @@ function Anchor({ cta, className, children }) {
 }
 
 /* ---------- 1. hero ---------- */
-function Hero({ onRequest }) {
+function Hero({ onRequest, openJobs }) {
   return (
-    <section className="relative overflow-hidden border-b border-slate-200/70 dark:border-slate-800" aria-labelledby="hero-title">
+    <section className="hl-hero relative overflow-hidden border-b border-slate-200/70 dark:border-slate-800" aria-labelledby="hero-title">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_18%,rgba(30,107,255,0.13),transparent_32%),radial-gradient(circle_at_12%_82%,rgba(124,58,237,0.09),transparent_34%)] dark:bg-[radial-gradient(circle_at_85%_18%,rgba(30,107,255,0.22),transparent_34%),radial-gradient(circle_at_12%_82%,rgba(124,58,237,0.16),transparent_34%)]" />
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 hl-grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+      <div className="hl-hero__in relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 hl-grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
         <div className="lg:col-span-6">
           <p className="inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-4 py-2 text-[11px] font-bold tracking-widest text-[#1E6BFF] shadow-sm dark:border-blue-900/60 dark:bg-slate-900 dark:text-blue-300">
             <span className="h-2 w-2 rounded-full bg-emerald-500" />THE PROFESSIONAL GROWTH &amp; HIRING ECOSYSTEM
@@ -148,20 +148,20 @@ function Hero({ onRequest }) {
             <span className="bg-gradient-to-r from-[#1E6BFF] to-violet-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-violet-400">One connected ecosystem.</span>{' '}
             Better hiring.
           </h1>
-          <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600 dark:text-slate-300">
+          <p className="hl-hero__lead mt-6 max-w-xl text-lg leading-8 text-slate-600 dark:text-slate-300">
             Huddlex connects mentors, recruiters, and job seekers so companies hire better-prepared talent, backed by AI CV tools, live mock interviews, and connected recruitment workflows.
           </p>
-          <div className="mt-8 flex flex-col sm:flex-row gap-3">
+          <div className="hl-hero__ctas mt-8 flex flex-col sm:flex-row gap-3">
             <a href="/#contact" onClick={(e) => { e.preventDefault(); onRequest(); }} data-testid="hero-request-talent"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] px-7 py-4 text-sm font-bold text-white shadow-lg shadow-blue-200/70 dark:shadow-none transition hover:-translate-y-0.5">
               Request Talent <Ico d={ARROW} />
             </a>
-            <a href="/#jobs" onClick={(e) => { e.preventDefault(); scrollToId('jobs'); }} data-testid="hero-explore-jobs"
+            <a href="/jobs" onClick={(e) => { e.preventDefault(); openJobs(); }} data-testid="hero-explore-jobs"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-7 py-4 text-sm font-bold hover:border-[#1E6BFF] hover:text-[#1E6BFF] dark:border-slate-700 dark:bg-slate-900">
               Explore Live Jobs
             </a>
           </div>
-          <ul className="mt-9 hl-grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-200/70 pt-6 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-400">
+          <ul className="hl-hero__pills mt-9 hl-grid grid-cols-2 sm:grid-cols-4 gap-3 border-t border-slate-200/70 pt-6 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:text-slate-400">
             {[['bg-violet-500', 'Mentors earn'], ['bg-[#1E6BFF]', 'Recruiters place'], ['bg-emerald-500', 'Seekers grow'], ['bg-slate-800 dark:bg-slate-200', 'Companies hire']].map(([c, t]) => (
               <li key={t} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${c}`} />{t}</li>
             ))}
@@ -190,7 +190,7 @@ function Workspace() {
   return (
     <div className="relative">
       <div aria-hidden="true" className="absolute -inset-4 rounded-[2rem] bg-gradient-to-tr from-blue-200/50 via-violet-200/40 to-emerald-200/40 blur-2xl dark:from-blue-900/30 dark:via-violet-900/20 dark:to-emerald-900/20" />
-      <div className="relative rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-[0_15px_50px_rgba(15,23,42,0.08)] dark:border-slate-800 dark:bg-slate-900" data-testid="workspace-card">
+      <div className="hl-ws relative rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-7 shadow-[0_15px_50px_rgba(15,23,42,0.08)] dark:border-slate-800 dark:bg-slate-900" data-testid="workspace-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div>
             <p className="text-sm font-bold">One workspace, four views</p>

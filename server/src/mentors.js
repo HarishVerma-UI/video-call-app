@@ -24,6 +24,7 @@ import { createRateLimiter } from './auth/rateLimit.js';
 import { recordAudit, actorOf } from './audit.js';
 import { publicNotification } from './db/socialStore.js';
 import { escapeHtml as esc, layout } from './mailer.js';
+import { createGoogleCalendar } from './googleCalendar.js';
 
 export const MENTOR_CATEGORIES = { cv: 'CV Builder', ai: 'AI Coach', frontend: 'Frontend', backend: 'Backend' };
 const CATEGORY_IDS = Object.keys(MENTOR_CATEGORIES);
@@ -31,6 +32,15 @@ export const SESSION_MINUTES = 30;
 const MAX_SLOTS = 60;
 const MAX_DAYS_AHEAD = 60;
 const settingsKey = (userId) => `mentor.${userId}`;
+/** The session price, set by an admin per mentor: { amount (0 = free), currency }. */
+const priceKey = (userId) => `mentorprice.${userId}`;
+export const PRICE_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AUD'];
+const CUR_SYMBOL = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AUD: 'A$' };
+export function priceLabel(p) {
+  if (!p) return '';
+  if (!p.amount) return 'Free';
+  return `${CUR_SYMBOL[p.currency] ?? `${p.currency} `}${Number(p.amount).toLocaleString('en-IN')} / session`;
+}
 
 /* ---------------- time + calendar helpers ---------------- */
 function validTz(tz) {
@@ -85,6 +95,15 @@ function facts(rows) {
     .join('')}</table>`;
 }
 const joinBlock = (url) => `<p style="margin:0 0 6px">${button(url, 'Join Meet →')}</p><p style="margin:0 0 16px;font-size:12px;color:#7d89a6">Or open: <a href="${esc(url)}" style="color:#1e6bff">${esc(url)}</a></p>`;
+/** The join part of an email: the link, or (Google Meet, not yet accepted) when it will come. */
+const pendingMeet = (s) => s.meetProvider === 'google' && !s.meetUrl;
+const meetPart = (s) => (pendingMeet(s)
+  ? `<p style="margin:0 0 16px;font-size:13px;color:#475273">This mentor uses <strong>Google Meet</strong>. The Meet link and the Google Calendar invite come as soon as the request is accepted.</p>`
+  : joinBlock(s.joinUrl));
+const meetText = (s) => (pendingMeet(s) ? 'Google Meet link: sent when the request is accepted.' : `Join link (works at the session time): ${s.joinUrl}`);
+const inviteNote = (s) => (s.meetProvider === 'google'
+  ? (s.meetUrl ? 'It is in your Google Calendar; Google sent the invite.' : '')
+  : 'The calendar invite is attached.');
 const plainFacts = (rows) => rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `${k}: ${v}`).join('\n');
 const atsText = (s) => (typeof s.ats === 'number' ? `${s.ats}/100` : 'not scored yet');
 
@@ -96,8 +115,8 @@ export const mentorEmails = {
     const rows = [['Mentor', s.mentorName], ['Track', cat], ['When', `${when} · ${s.durationMin} min`], ['Your focus', s.goal], ['Status', 'Waiting for the mentor to accept']];
     return {
       subject: `Request sent: ${cat} 1:1 with ${s.mentorName}, ${when}`,
-      text: `Hi ${s.menteeName},\n\nYour 1:1 request is with ${s.mentorName}. We'll email you when they accept.\n\n${plainFacts(rows)}\n\nJoin link (works at the session time): ${s.joinUrl}\nYour sessions: ${sessionsUrl}\n\nThe calendar invite is attached.\n\nhuddlex.io`,
-      html: layout(`<p style="margin:0 0 12px">Hi ${esc(s.menteeName)},</p><p style="margin:0 0 16px">Your 1:1 request is with <strong>${esc(s.mentorName)}</strong>. We'll email you as soon as they accept.</p>${facts(rows)}${joinBlock(s.joinUrl)}<p style="margin:0 0 8px">${ghost(sessionsUrl, 'My sessions')}</p><p style="margin:0;font-size:13px;color:#7d89a6">The calendar invite is attached.</p>`),
+      text: `Hi ${s.menteeName},\n\nYour 1:1 request is with ${s.mentorName}. We'll email you when they accept.\n\n${plainFacts(rows)}\n\n${meetText(s)}\nYour sessions: ${sessionsUrl}\n\n${inviteNote(s)}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(s.menteeName)},</p><p style="margin:0 0 16px">Your 1:1 request is with <strong>${esc(s.mentorName)}</strong>. We'll email you as soon as they accept.</p>${facts(rows)}${meetPart(s)}<p style="margin:0 0 8px">${ghost(sessionsUrl, 'My sessions')}</p>${inviteNote(s) ? `<p style="margin:0;font-size:13px;color:#7d89a6">${inviteNote(s)}</p>` : ''}`),
     };
   },
   requestToMentor(s, { acceptUrl, studioUrl }) {
@@ -106,8 +125,8 @@ export const mentorEmails = {
     const rows = [['Mentee', s.menteeName], ['Headline', s.menteeHeadline], ['Track', cat], ['When', `${when} · ${s.durationMin} min`], ['Focus', s.goal || 'Not given'], ['Smart CV ATS score', atsText(s)], ['Top skills', (s.menteeSkills ?? []).slice(0, 8).join(', ')]];
     return {
       subject: `New 1:1 request: ${s.menteeName} · ${cat} · ${when}`,
-      text: `Hi ${s.mentorName},\n\n${s.menteeName} asked for a 1:1 session.\n\n${plainFacts(rows)}\n\nAccept: ${acceptUrl}\nMentor Studio: ${studioUrl}\nJoin link: ${s.joinUrl}\n\nhuddlex.io`,
-      html: layout(`<p style="margin:0 0 12px">Hi ${esc(s.mentorName)},</p><p style="margin:0 0 16px"><strong>${esc(s.menteeName)}</strong> asked for a 1:1 session. Their Smart CV summary is below.</p>${facts(rows)}<p style="margin:0 0 16px">${button(acceptUrl, 'Accept request')} &nbsp; ${ghost(studioUrl, 'View in Mentor Studio')}</p><p style="margin:0 0 6px;font-size:13px;color:#475273">Join link for the session:</p><p style="margin:0;font-size:13px"><a href="${esc(s.joinUrl)}" style="color:#1e6bff">${esc(s.joinUrl)}</a></p>`),
+      text: `Hi ${s.mentorName},\n\n${s.menteeName} asked for a 1:1 session.\n\n${plainFacts(rows)}\n\nAccept: ${acceptUrl}\nMentor Studio: ${studioUrl}\n${pendingMeet(s) ? 'When you accept, the session goes into your Google Calendar with a Google Meet link, and Google invites the mentee.' : `Join link: ${s.joinUrl}`}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(s.mentorName)},</p><p style="margin:0 0 16px"><strong>${esc(s.menteeName)}</strong> asked for a 1:1 session. Their Smart CV summary is below.</p>${facts(rows)}<p style="margin:0 0 16px">${button(acceptUrl, 'Accept request')} &nbsp; ${ghost(studioUrl, 'View in Mentor Studio')}</p>${pendingMeet(s) ? '<p style="margin:0;font-size:13px;color:#475273">When you accept, the session goes into your Google Calendar with a Google Meet link, and Google invites the mentee.</p>' : `<p style="margin:0 0 6px;font-size:13px;color:#475273">Join link for the session:</p><p style="margin:0;font-size:13px"><a href="${esc(s.joinUrl)}" style="color:#1e6bff">${esc(s.joinUrl)}</a></p>`}`),
     };
   },
   confirmed(s, who) {
@@ -117,8 +136,8 @@ export const mentorEmails = {
     const rows = [[who === 'mentee' ? 'Mentor' : 'Mentee', other], ['Track', MENTOR_CATEGORIES[s.category]], ['When', `${when} · ${s.durationMin} min`], ['Focus', s.goal]];
     return {
       subject: `Confirmed: 1:1 with ${other}, ${when}`,
-      text: `Hi ${name},\n\nYour 1:1 session is confirmed.\n\n${plainFacts(rows)}\n\nJoin: ${s.joinUrl}\n\nThe calendar invite is attached. We'll remind you before it starts.\n\nhuddlex.io`,
-      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your 1:1 session is <strong>confirmed</strong>.</p>${facts(rows)}${joinBlock(s.joinUrl)}<p style="margin:0;font-size:13px;color:#7d89a6">The calendar invite is attached. We'll remind you before it starts.</p>`),
+      text: `Hi ${name},\n\nYour 1:1 session is confirmed.\n\n${plainFacts(rows)}\n\n${s.meetUrl ? 'Google Meet' : 'Join'}: ${s.joinUrl}\n\n${inviteNote(s)} We'll remind you before it starts.\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your 1:1 session is <strong>confirmed</strong>.</p>${facts([...rows, ['Video', s.meetUrl ? 'Google Meet' : 'huddlex video room']])}${joinBlock(s.joinUrl)}<p style="margin:0;font-size:13px;color:#7d89a6">${inviteNote(s)} We'll remind you before it starts.</p>`),
     };
   },
   reminder(s, who, minutes) {
@@ -141,18 +160,34 @@ export const mentorEmails = {
       html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your <strong>${esc(MENTOR_CATEGORIES[s.category])}</strong> 1:1 with <strong>${esc(other)}</strong> is done. Thank you!</p><p style="margin:0 0 16px">Please rate ${esc(other)} from 1 to 5 stars. It takes ten seconds and helps everyone choose well.</p><p style="margin:0 0 8px">${button(rateUrl, `Rate ${other} ★`)}</p>`),
     };
   },
-  closed(s, who, kind) {
-    // kind: declined | cancelled | expired
+  closed(s, who, kind, { byMe = false } = {}) {
+    // kind: declined | cancelled | expired. byMe: the email to the person who did it (a receipt).
     const other = who === 'mentee' ? s.mentorName : s.menteeName;
     const name = who === 'mentee' ? s.menteeName : s.mentorName;
     const when = formatWhen(s.startAt, who === 'mentee' ? s.menteeTz : s.mentorTz);
-    const line = kind === 'declined' ? `${other} can't take your 1:1 request for ${when}.`
-      : kind === 'expired' ? `${other} didn't answer your 1:1 request for ${when} in time, so it was closed.`
+    const line = byMe
+      ? (kind === 'declined' ? `You declined ${other}'s 1:1 request for ${when}. They have been told and can book another time.`
+        : `You cancelled the 1:1 with ${other} on ${when}. They have been told${s.googleEventId ? ' and the Google Calendar event was cancelled' : ''}.`)
+      : kind === 'declined' ? `${other} can't take your 1:1 request for ${when}.`
+      : kind === 'expired' ? (who === 'mentor'
+        ? `You didn't answer ${other}'s 1:1 request for ${when} before it started, so it was closed. Answer requests in Mentor Studio to keep your rating up.`
+        : `${other} didn't answer your 1:1 request for ${when} in time, so it was closed.`)
       : `${other} cancelled the 1:1 session on ${when}.`;
     return {
-      subject: kind === 'cancelled' ? `Cancelled: 1:1 with ${other}, ${when}` : `Your 1:1 request with ${other} was not confirmed`,
+      subject: byMe ? (kind === 'declined' ? `You declined: 1:1 request from ${other}, ${when}` : `You cancelled: 1:1 with ${other}, ${when}`)
+        : kind === 'cancelled' ? `Cancelled: 1:1 with ${other}, ${when}`
+        : kind === 'expired' && who === 'mentor' ? `Closed: unanswered 1:1 request from ${other}, ${when}`
+        : `Your 1:1 request with ${other} was not confirmed`,
       text: `Hi ${name},\n\n${line}${who === 'mentee' ? ' You can book another mentor or another time on huddlex.' : ''}\n\nhuddlex.io`,
       html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">${esc(line)}</p>${who === 'mentee' ? '<p style="margin:0;color:#475273">You can book another mentor or another time on huddlex.</p>' : ''}`),
+    };
+  },
+  priceSet(name, price, studioUrl) {
+    const label = priceLabel(price);
+    return {
+      subject: `Your huddlex mentor price is now ${label}`,
+      text: `Hi ${name},\n\nThe huddlex team set your 1:1 session price to ${label}. It shows on your mentor profile and when people book you.\n\nMentor Studio: ${studioUrl}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">The huddlex team set your 1:1 session price to <strong>${esc(label)}</strong>. It shows on your mentor profile and when people book you.</p><p style="margin:0">${ghost(studioUrl, 'Open Mentor Studio')}</p>`),
     };
   },
 };
@@ -172,6 +207,9 @@ function publicSession(s, viewerId) {
     goal: s.goal ?? '',
     roomId: s.roomId,
     joinUrl: s.joinUrl,
+    /** 'google' = Google Meet (meetUrl once accepted); else the huddlex room. */
+    meetProvider: s.meetProvider === 'google' ? 'google' : 'huddlex',
+    meetUrl: s.meetUrl ?? null,
     mentorId: s.mentorId,
     mentorName: s.mentorName,
     mentorHeadline: s.mentorHeadline ?? '',
@@ -202,7 +240,7 @@ function cleanSettings(v = {}) {
 }
 const avg = (xs) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
-export function createMentors({ users, social = {}, media, requireUser, notify = () => 0, mailer, appUrl = '', trustProxy = false, log = () => {}, reminderLeadMin = 60, completeGraceMin = 15, tickMs = 60_000 }) {
+export function createMentors({ users, social = {}, media, requireUser, notify = () => 0, mailer, appUrl = '', trustProxy = false, log = () => {}, reminderLeadMin = 60, completeGraceMin = 15, tickMs = 60_000, google = {}, secret = '', googleFetch }) {
   const { profiles, settings, mentorSessions: sessions, notifications } = social;
   const bookLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 60_000 });
 
@@ -231,6 +269,16 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     if (!p?.mentor) throw new HttpError(403, 'Mentor Studio is for mentors. Turn on “I’m available as a mentor” in your profile.', { code: 'not-mentor' });
     return { user, profile: p };
   }
+  const calendar = createGoogleCalendar({
+    clientId: google.clientId, clientSecret: google.clientSecret, secret, settings, requireMentor, appUrl, trustProxy, log,
+    ...(googleFetch ? { fetchImpl: googleFetch } : {}),
+  });
+  async function getPrice(userId) {
+    const d = await settings?.get(priceKey(userId));
+    const v = d?.value;
+    return v && Number.isFinite(Number(v.amount)) ? { amount: Number(v.amount), currency: PRICE_CURRENCIES.includes(v.currency) ? v.currency : 'INR' } : null;
+  }
+  const withLabel = (p) => (p ? { ...p, label: priceLabel(p) } : null);
   /** Taken = a pending or confirmed session at that time. */
   async function openSlots(mentorId, st, nowMs = Date.now()) {
     const { items } = await sessions.find({ mentorId, status: ['pending', 'confirmed'], startAfter: new Date(nowMs - 60_000) });
@@ -317,6 +365,7 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       sessionsDone: doneBy.get(p.userId) ?? 0,
       nextSlots: slots.slice(0, 8),
       isMe: p.userId === me.id,
+      price: withLabel(await getPrice(p.userId)),
     })));
     sendJson(res, 200, { mentors, categories: MENTOR_CATEGORIES, page, limit, total: rows.length });
   }
@@ -348,6 +397,8 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     const mentorUser = await users.findById(mentorId);
     const roomId = `session-${randomBytes(9).toString('hex')}`;
     const baseUrl = baseFrom(req);
+    const viaGoogle = await calendar.isConnected(mentorId).catch(() => false);
+    const price = await getPrice(mentorId);
     const s = await sessions.create({
       mentorId, menteeId: user.id,
       mentorName: mentorUser?.name || mentor.name || 'Mentor',
@@ -359,14 +410,17 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       startAt: startIso, durationMin: SESSION_MINUTES,
       menteeTz: validTz(body.tz), mentorTz: st.tz,
       roomId, joinUrl: `${baseUrl}/r/${roomId}`, baseUrl,
+      meetProvider: viaGoogle ? 'google' : 'huddlex',
+      price,
       status: 'pending',
     });
     const links = linksFor(s);
-    const ics = sessionIcs(s);
+    // Google Meet sessions get their invite from Google once accepted (no .ics with a link that would change).
+    const files = viaGoogle ? [] : [sessionIcs(s)];
     // Both emails go out together; neither failing blocks the booking.
     const [menteeMailed, mentorMailed] = await Promise.all([
-      sendMail(s.menteeId, mentorEmails.requestToMentee(s, links), [ics]),
-      sendMail(s.mentorId, mentorEmails.requestToMentor(s, links), [ics]),
+      sendMail(s.menteeId, mentorEmails.requestToMentee(s, links), files),
+      sendMail(s.mentorId, mentorEmails.requestToMentor(s, links), files),
     ]);
     await inApp(s.mentorId, { actorId: user.id, actorName: s.menteeName, text: `requested a ${MENTOR_CATEGORIES[category]} 1:1 on ${formatWhen(startIso, s.mentorTz)}` });
     push(s.mentorId, s);
@@ -408,15 +462,30 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       next = await sessions.transition(id, 'pending', { status: action === 'accept' ? 'confirmed' : 'declined', decidedAt: new Date() });
       if (!next) throw new HttpError(409, 'This request was already answered.', { code: 'not-pending' });
       if (action === 'accept') {
-        const ics = sessionIcs(next);
+        if (next.meetProvider === 'google') {
+          // Into the mentor's Google Calendar with a Meet link; Google invites the mentee.
+          const mentee = await users.findById(next.menteeId).catch(() => null);
+          const ev = await calendar.createSessionEvent(next.mentorId, {
+            id: next.id,
+            title: `${MENTOR_CATEGORIES[next.category]} 1:1: ${next.mentorName} & ${next.menteeName}`,
+            description: `huddlex 1:1 mentor session.${next.goal ? `\nFocus: ${next.goal}` : ''}\nManage it: ${linksFor(next).sessionsUrl}`,
+            startAt: next.startAt, durationMin: next.durationMin ?? SESSION_MINUTES, menteeEmail: mentee?.email || '', timeZone: next.mentorTz,
+          });
+          next = (ev?.meetUrl
+            ? await sessions.update(next.id, { meetUrl: ev.meetUrl, joinUrl: ev.meetUrl, googleEventId: ev.eventId })
+            // Google failed (or the mentor disconnected): keep the huddlex room, with the usual invite.
+            : await sessions.update(next.id, { meetProvider: 'huddlex' })) ?? next;
+        }
+        const files = next.meetUrl ? [] : [sessionIcs(next)];
         await Promise.all([
-          sendMail(next.menteeId, mentorEmails.confirmed(next, 'mentee'), [ics]),
-          sendMail(next.mentorId, mentorEmails.confirmed(next, 'mentor'), [ics]),
+          sendMail(next.menteeId, mentorEmails.confirmed(next, 'mentee'), files),
+          sendMail(next.mentorId, mentorEmails.confirmed(next, 'mentor'), files),
           inApp(next.menteeId, { actorId: user.id, actorName: next.mentorName, roomId: next.roomId, text: `accepted your 1:1 on ${formatWhen(next.startAt, next.menteeTz)}` }),
         ]);
       } else {
         await Promise.all([
           sendMail(next.menteeId, mentorEmails.closed(next, 'mentee', 'declined')),
+          sendMail(next.mentorId, mentorEmails.closed(next, 'mentor', 'declined', { byMe: true })),
           inApp(next.menteeId, { actorId: user.id, actorName: next.mentorName, text: 'couldn’t take your 1:1 request' }),
         ]);
       }
@@ -426,8 +495,11 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       if (!next) throw new HttpError(409, 'This session can’t be cancelled now.');
       const otherId = role === 'mentor' ? next.menteeId : next.mentorId;
       const otherWho = role === 'mentor' ? 'mentee' : 'mentor';
+      if (next.googleEventId) await calendar.cancelSessionEvent(next.mentorId, next.googleEventId);
+      const cancelIcs = next.meetUrl ? [] : [sessionIcs(next, { cancelled: true })];
       await Promise.all([
-        sendMail(otherId, mentorEmails.closed(next, otherWho, 'cancelled'), [sessionIcs(next, { cancelled: true })]),
+        sendMail(otherId, mentorEmails.closed(next, otherWho, 'cancelled'), cancelIcs),
+        sendMail(user.id, mentorEmails.closed(next, role, 'cancelled', { byMe: true }), cancelIcs),
         inApp(otherId, { actorId: user.id, actorName: user.name, text: 'cancelled your 1:1 session' }),
       ]);
     } else if (action === 'complete') {
@@ -476,6 +548,7 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       sessions: items.map((s) => publicSession(s, user.id)),
       stats: { completed: done.length, pending: items.filter((s) => s.status === 'pending').length, avgAts: avg(atsList), rating: { avg: avg(stars), count: stars.length } },
       categories: MENTOR_CATEGORIES,
+      price: withLabel(await getPrice(user.id)),
     });
   }
 
@@ -527,6 +600,110 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
         cvUrl: p?.cvKey && media?.viewUrl ? await media.viewUrl(p.cvKey, { download: p.cvName || 'cv' }).catch(() => null) : null,
       },
     });
+  }
+
+  /* ---------- one mentor's profile (premium page) ---------- */
+  // GET /api/mentors/:userId → everything the profile page shows. Reviews are the
+  // mentees' ratings with comments, newest first, first names only.
+  async function mentorProfile(req, res, userId) {
+    const me = await requireUser(req);
+    const p = await profiles.get(userId);
+    if (!p?.mentor) throw new HttpError(404, 'This mentor isn’t available.');
+    const st = await getSettings(userId);
+    const { items } = await sessions.find({ mentorId: userId, limit: 2000 });
+    const done = items.filter((x) => x.status === 'completed');
+    const rated = done.filter((x) => x.ratings?.mentor?.stars).sort((a, b) => String(b.completedAt ?? b.startAt).localeCompare(String(a.completedAt ?? a.startAt)));
+    const stars = rated.map((x) => x.ratings.mentor.stars);
+    const mentees = new Set(done.map((x) => x.menteeId)).size;
+    const decided = items.filter((x) => ['confirmed', 'completed', 'declined', 'expired'].includes(x.status));
+    const accepted = decided.filter((x) => x.status === 'confirmed' || x.status === 'completed').length;
+    const u = await users.findById(userId).catch(() => null);
+    sendJson(res, 200, {
+      mentor: {
+        userId,
+        name: p.name || u?.name || 'Mentor',
+        headline: p.headline ?? '',
+        location: p.location ?? '',
+        bio: p.bio ?? '',
+        skills: p.skills ?? [],
+        focusAreas: p.focusAreas ?? [],
+        experience: (p.experience ?? []).slice(0, 8),
+        education: (p.education ?? []).slice(0, 4),
+        photoUrl: p.photoKey && media?.viewUrl ? await media.viewUrl(p.photoKey).catch(() => null) : null,
+        tracks: st.tracks,
+        accepting: st.accepting,
+        nextSlots: st.accepting ? (await openSlots(userId, st)).slice(0, 24) : [],
+        rating: { avg: avg(stars), count: stars.length, breakdown: [5, 4, 3, 2, 1].map((n) => stars.filter((x) => x === n).length) },
+        sessionsDone: done.length,
+        mentees,
+        // Share of answered requests the mentor accepted (null until there are a few).
+        acceptRate: decided.length >= 3 ? Math.round((accepted / decided.length) * 100) : null,
+        memberSince: u?.createdAt ? new Date(u.createdAt).toISOString() : null,
+        googleMeet: await calendar.isConnected(userId).catch(() => false),
+        price: withLabel(await getPrice(userId)),
+        reviews: rated.filter((x) => x.ratings.mentor.comment).slice(0, 12).map((x) => ({
+          stars: x.ratings.mentor.stars,
+          comment: x.ratings.mentor.comment,
+          by: String(x.menteeName || 'Member').split(/\s+/)[0],
+          category: MENTOR_CATEGORIES[x.category] ?? x.category,
+          at: new Date(x.completedAt ?? x.startAt).toISOString(),
+        })),
+        isMe: userId === me.id,
+      },
+      categories: MENTOR_CATEGORIES,
+    });
+  }
+
+  /* ---------- admin: mentors and their prices ---------- */
+  async function requireAdmin(req) {
+    const user = await requireUser(req);
+    if (!isSuperAdmin(user.role)) throw new HttpError(403, 'Super-admin access required.');
+    return user;
+  }
+  // GET /api/admin/mentors → every mentor with price, rating and sessions.
+  async function adminMentors(req, res) {
+    await requireAdmin(req);
+    const [{ items }, all] = await Promise.all([
+      profiles.search({ role: 'mentor', limit: 2000 }),
+      sessions.find({ limit: 20_000 }).then((r) => r.items),
+    ]);
+    const mentors = await Promise.all(items.map(async (p) => {
+      const mine = all.filter((x) => x.mentorId === p.userId);
+      const done = mine.filter((x) => x.status === 'completed');
+      const st = await getSettings(p.userId);
+      return {
+        userId: p.userId, name: p.name ?? '', headline: p.headline ?? '', tracks: st.tracks, accepting: st.accepting,
+        openSlots: (await openSlots(p.userId, st)).length,
+        sessionsDone: done.length, upcoming: mine.filter((x) => x.status === 'pending' || x.status === 'confirmed').length,
+        rating: avg(done.map((x) => x.ratings?.mentor?.stars).filter(Boolean)),
+        googleMeet: await calendar.isConnected(p.userId).catch(() => false),
+        price: withLabel(await getPrice(p.userId)),
+      };
+    }));
+    mentors.sort((a, b) => a.name.localeCompare(b.name));
+    sendJson(res, 200, { mentors, currencies: PRICE_CURRENCIES });
+  }
+  // PUT /api/admin/mentors/:userId/price { amount (0 = free), currency } → emails the mentor.
+  async function adminSetPrice(req, res, userId) {
+    const admin = await requireAdmin(req);
+    const p = await profiles.get(userId);
+    if (!p?.mentor) throw new HttpError(404, 'That person isn’t a mentor.');
+    const body = await readJson(req);
+    const amount = Number(body.amount);
+    if (!Number.isFinite(amount) || amount < 0 || amount > 1_000_000) throw new HttpError(400, 'Enter a price from 0 (free) up to 1,000,000.', { fields: { amount: 'Enter a valid price.' } });
+    const currency = PRICE_CURRENCIES.includes(body.currency) ? body.currency : 'INR';
+    const price = { amount: Math.round(amount), currency };
+    const before = await getPrice(userId);
+    await settings.set(priceKey(userId), price, admin.id);
+    const changedPrice = !before || before.amount !== price.amount || before.currency !== price.currency;
+    let emailed = false;
+    if (changedPrice) {
+      const name = (await users.findById(userId).catch(() => null))?.name || p.name || 'there';
+      emailed = await sendMail(userId, mentorEmails.priceSet(name, price, linksFor({ baseUrl: appUrl || baseFrom(req), id: '' }).studioUrl));
+      await inApp(userId, { actorId: admin.id, actorName: 'huddlex team', text: `set your 1:1 price to ${priceLabel(price)}` });
+      recordAudit({ ...actorOf(admin), action: 'set a mentor price', category: 'mentors', target: `${p.name ?? userId} · ${priceLabel(price)}` });
+    }
+    sendJson(res, 200, { price: withLabel(price), emailed });
   }
 
   /* ---------- admin ---------- */
@@ -590,7 +767,10 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       for (const s of stale.items) {
         const next = await sessions.transition(s.id, 'pending', { status: 'expired' });
         if (!next) continue;
-        await sendMail(next.menteeId, mentorEmails.closed(next, 'mentee', 'expired'));
+        await Promise.all([
+          sendMail(next.menteeId, mentorEmails.closed(next, 'mentee', 'expired')),
+          sendMail(next.mentorId, mentorEmails.closed(next, 'mentor', 'expired')),
+        ]);
         push(next.menteeId, next);
         counts.expired++;
       }
@@ -618,6 +798,12 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     const mentee = path.match(/^\/api\/mentor\/sessions\/([a-f0-9]{24})\/mentee$/);
     if (mentee && m === 'GET') return (await menteeProfile(req, res, mentee[1]), true);
     if (path === '/api/admin/mentor-sessions' && m === 'GET') return (await adminList(req, res, url), true);
+    if (path === '/api/admin/mentors' && m === 'GET') return (await adminMentors(req, res), true);
+    const price = path.match(/^\/api\/admin\/mentors\/([a-f0-9]{24})\/price$/);
+    if (price && m === 'PUT') return (await adminSetPrice(req, res, price[1]), true);
+    const prof = path.match(/^\/api\/mentors\/([a-f0-9]{24})$/);
+    if (prof && m === 'GET') return (await mentorProfile(req, res, prof[1]), true);
+    if (await calendar.handle(req, res, path, url)) return true;
     return false;
   }
 

@@ -228,7 +228,9 @@ export function createMedia(s3 = {}, log = () => {}) {
         'Content-Type': contentTypeForFile,
         'Content-Length': data.length,
         'Content-Disposition': download ? `attachment; filename="${path.basename(download).replace(/["\\\r\n]/g, '_')}"` : 'inline',
-        'Cache-Control': 'public, max-age=86400',
+        // Keys are unique per upload (time + random) and never rewritten: browsers keep them for a year
+        // instead of downloading photos and CVs again every day (less data out of the server).
+        'Cache-Control': 'public, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff',
       });
       res.end(req.method === 'HEAD' ? undefined : data);

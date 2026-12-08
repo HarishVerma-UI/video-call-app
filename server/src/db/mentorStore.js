@@ -8,7 +8,7 @@ const now = () => new Date();
 const copy = (d) => (d ? structuredClone(d) : null);
 
 /** Session fields the API may change after creation. */
-const PATCHABLE = ['status', 'reminderSentAt', 'completedAt', 'decidedAt', 'cancelledBy', 'ratings', 'doneMailSentAt'];
+const PATCHABLE = ['meetProvider', 'meetUrl', 'joinUrl', 'googleEventId', 'status', 'reminderSentAt', 'completedAt', 'decidedAt', 'cancelledBy', 'ratings', 'doneMailSentAt'];
 
 /**
  * Filter: { mentorId, menteeId, userId (either side), status: string|string[], startBefore: Date, startAfter: Date,

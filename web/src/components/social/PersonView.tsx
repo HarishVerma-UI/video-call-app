@@ -74,6 +74,12 @@ export function PersonView({ userId, openMessages, back }: { userId: string; ope
             )}
           </div>
           <div className="person-identity__actions">
+            {profile.mentor && (
+              <button type="button" className="btn btn--primary btn--small" data-testid="person-mentor-profile"
+                onClick={() => { history.pushState(null, '', `/mentors?mentor=${encodeURIComponent(profile.userId)}`); window.dispatchEvent(new PopStateEvent('popstate')); }}>
+                ★ Mentor profile &amp; booking
+              </button>
+            )}
             <ConnectButton profile={profile} api={api} onChange={onConn} />
             {!full && (
               // Messages are limited to connections (server rule), so show the option

@@ -1,12 +1,13 @@
 // Mentor Studio (mentors only): incoming 1:1 requests with the mentee's Smart CV,
 // confirmed schedule with Join Meet, past sessions to rate, open slots and tracks.
-import { MENTOR_CATEGORIES, MENTOR_CATEGORY_IDS, type MenteeDetail, type MentorCategory, type MentorSession, type MentorStudio as Studio } from '@vca/shared';
+import { MENTOR_CATEGORIES, MENTOR_CATEGORY_IDS, type MenteeDetail, type MentorCategory, type MentorGoogleStatus, type MentorSession, type MentorStudio as Studio } from '@vca/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
 import { usePresence } from '../../presence';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Toast, useToast } from './shared';
 import { confirmDialog } from '../ConfirmDialog';
+import { joinSession } from './MentorDirectory';
 
 const DAY_TIMES = ['09:00', '10:00', '11:30', '14:00', '16:30', '18:00', '19:30', '21:00'];
 const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -24,6 +25,29 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
   const [busyId, setBusyId] = useState('');
   const [day, setDay] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return dayKey(d); });
   const [custom, setCustom] = useState('20:00');
+
+  const [google, setGoogle] = useState<MentorGoogleStatus | null>(null);
+  const loadGoogle = useCallback(() => { api.mentorGoogle().then(setGoogle).catch(() => setGoogle(null)); }, [api]);
+  useEffect(() => loadGoogle(), [loadGoogle]);
+  // Back from Google's consent page: /mentor/studio?google=connected|cancelled|…
+  useEffect(() => {
+    const url = new URL(location.href);
+    const g = url.searchParams.get('google');
+    if (!g) return;
+    url.searchParams.delete('google');
+    history.replaceState(history.state, '', url.pathname + url.search);
+    setToast(g === 'connected' ? '✓ Google Calendar connected. Accepted sessions now get a Google Meet link.'
+      : g === 'cancelled' ? 'Google Calendar was not connected.'
+      : g === 'no-calendar' ? 'Please allow calendar access to connect Google Calendar.'
+      : 'Couldn’t connect Google Calendar. Try again.');
+  }, [setToast]);
+  const connectGoogle = async () => {
+    try { const { url } = await api.mentorGoogleConnect(); location.href = url; } catch (e) { setToast(errText(e, 'Couldn’t start Google sign-in.')); }
+  };
+  const disconnectGoogle = async () => {
+    if (!(await confirmDialog({ title: 'Disconnect Google Calendar?', message: 'New sessions will use the huddlex video room and an emailed calendar invite. Sessions already in your calendar stay there.', confirmLabel: 'Disconnect', danger: true }))) return;
+    try { await api.mentorGoogleDisconnect(); setToast('Google Calendar disconnected.'); loadGoogle(); } catch (e) { setToast(errText(e, 'Couldn’t disconnect.')); }
+  };
 
   const load = useCallback(() => {
     api.mentorStudio().then(setData).catch((e) => setError(errText(e, 'Could not load your studio.')));
@@ -99,7 +123,7 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                 </div>
                 <div className="mn-next__actions">
                   <button type="button" className="btn btn--secondary btn--small" onClick={() => setCvFor(next)}>Inspect CV</button>
-                  <button type="button" className="btn btn--primary btn--small" onClick={() => joinRoom(next.roomId)}>Join Meet →</button>
+                  <button type="button" className="btn btn--primary btn--small" onClick={() => joinSession(next, joinRoom)}>{next.meetUrl ? 'Join Google Meet ↗' : 'Join Meet →'}</button>
                 </div>
               </div>
             ) : (
@@ -112,8 +136,26 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
           <div className="mn-kpi"><span>Pending requests</span><strong className="mn-accent">{data.stats.pending}</strong></div>
           <div className="mn-kpi"><span>Avg mentee ATS</span><strong className="mn-good">{data.stats.avgAts ?? '–'}</strong></div>
           <div className="mn-kpi"><span>Mentor rating</span><strong>{data.stats.rating.avg != null ? `${data.stats.rating.avg} ★` : '–'}</strong><small>{data.stats.rating.count} review{data.stats.rating.count === 1 ? '' : 's'}</small></div>
+          <div className="mn-kpi" data-testid="studio-price"><span>Your session price</span><strong>{data.price ? (data.price.amount ? data.price.label.replace(' / session', '') : 'Free') : '–'}</strong><small>{data.price ? 'Set by the huddlex team' : 'The huddlex team sets it'}</small></div>
         </div>
       </section>
+
+      {google?.configured && (
+        <section className="mn-card mn-gcal" data-testid="studio-google">
+          <div className="mn-gcal__who">
+            <span className="mn-gcal__icon" aria-hidden="true">📅</span>
+            <div>
+              <h2 className="mn-h3">Google Calendar &amp; Meet</h2>
+              <p className="mn-muted mn-small">{google.connected
+                ? <>Connected{google.email ? <> as <strong>{google.email}</strong></> : ''}. Each session you accept goes into your Google Calendar with a Google Meet link, and Google invites the mentee.</>
+                : 'Connect your Google account so each session you accept gets a Google Meet link and goes into your Google Calendar. Mentees get the Google invite.'}</p>
+            </div>
+          </div>
+          {google.connected
+            ? <button type="button" className="btn btn--secondary btn--small" onClick={() => void disconnectGoogle()} data-testid="google-disconnect">Disconnect</button>
+            : <button type="button" className="btn btn--primary btn--small" onClick={() => void connectGoogle()} data-testid="google-connect">Connect Google Calendar</button>}
+        </section>
+      )}
 
       <div className="mn-studio-grid">
         <div className="mn-stack">
@@ -168,7 +210,7 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                       </div>
                       <div className="mn-row__actions">
                         <button type="button" className="btn btn--secondary btn--small" onClick={() => setCvFor(s)}>Smart CV</button>
-                        <button type="button" className="btn btn--primary btn--small" onClick={() => joinRoom(s.roomId)} title={s.joinUrl} data-testid="studio-join">Join Meet →</button>
+                        <button type="button" className="btn btn--primary btn--small" onClick={() => joinSession(s, joinRoom)} title={s.joinUrl} data-testid="studio-join">{s.meetUrl ? 'Join Google Meet ↗' : 'Join Meet →'}</button>
                         {started
                           ? <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => void act(s, 'complete', 'Marked done. We asked you both for a rating.')} data-testid="studio-complete">Mark done</button>
                           : <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => { void confirmDialog({ title: 'Cancel this session?', message: `The 1:1 with ${s.menteeName} will be cancelled and they will be told.`, confirmLabel: 'Cancel session', cancelLabel: 'Keep it', danger: true }).then((ok) => { if (ok) void act(s, 'cancel', 'Session cancelled. We told the mentee.'); }); }}>Cancel</button>}

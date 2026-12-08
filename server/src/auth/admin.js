@@ -15,6 +15,7 @@ import { cleanPermissions, isSuperAdmin, isValidRole, normalizeRole } from './ro
 import { APPLICATION_STATUSES, JOB_CATS, emptyStatusCounts, jobPatchFrom } from '../jobsValidate.js';
 import { recordAudit, actorOf } from '../audit.js';
 import { applicationCvUrl } from '../recruiter.js';
+import { readiness } from '../talentQuery.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const cleanName = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
@@ -399,7 +400,76 @@ export function createAdmin(opts) {
       for (const a of apps) if (platform.applicationsByStatus[a.status] !== undefined) platform.applicationsByStatus[a.status]++;
     }
 
-    sendJson(res, 200, { totalUsers: total, byRole, recentSignups, recentLogins, dailyActivity, userGrowth, ...platform, ...extra });
+    // More KPIs for the dashboard, all from real data (nothing estimated).
+    const day = 24 * 60 * 60 * 1000;
+    const since = (ts, ms) => ts && now - new Date(ts).getTime() <= ms;
+    const kpis = { signups30d: users.filter((u) => since(u.createdAt, 30 * day)).length, activeToday: users.filter((u) => since(u.lastLoginAt, day)).length, active30d: users.filter((u) => since(u.lastLoginAt, 30 * day)).length };
+    const profilesStore = opts.social?.profiles;
+    if (profilesStore) {
+      const [{ items: profs }, mentorsRes] = await Promise.all([profilesStore.search({ limit: 5000 }), profilesStore.search({ role: 'mentor', limit: 1 })]);
+      kpis.mentors = mentorsRes.total;
+      kpis.jobReady = profs.filter((p) => readiness(p) >= 70).length;
+      kpis.withCv = profs.filter((p) => p.cvKey).length;
+    }
+    if (jobsStore) {
+      const jobs = await jobsStore.list({ activeOnly: false });
+      kpis.jobsNew7d = jobs.filter((j) => since(j.createdAt, 7 * day)).length;
+      kpis.jobsExternal = jobs.filter((j) => j.applyUrl).length;
+      const apps = jobs.length ? await jobsStore.applicationsForJobIds(jobs.map((j) => j.id)) : [];
+      kpis.applications7d = apps.filter((a) => since(a.createdAt, 7 * day)).length;
+      kpis.applicants = new Set(apps.map((a) => a.userId)).size;
+      kpis.hireRate = apps.length ? Math.round((apps.filter((a) => a.status === 'hired').length / apps.length) * 1000) / 10 : null;
+    }
+    const settingsStore = opts.social?.settings;
+    if (settingsStore) {
+      const leads = (await settingsStore.list('lead.')).map((d) => d.value).filter(Boolean);
+      kpis.leads = { total: leads.length, open: leads.filter((l) => l.status === 'new' || l.status === 'contacted').length };
+    }
+    const sessionsStore = opts.social?.mentorSessions;
+    if (sessionsStore) {
+      const { items: ss } = await sessionsStore.find({ limit: 20_000 });
+      const stars = ss.map((x) => x.ratings?.mentor?.stars).filter(Boolean);
+      kpis.sessions = {
+        total: ss.length,
+        upcoming: ss.filter((x) => (x.status === 'pending' || x.status === 'confirmed') && new Date(x.startAt).getTime() > now).length,
+        completed: ss.filter((x) => x.status === 'completed').length,
+        avgRating: stars.length ? Math.round((stars.reduce((a, b) => a + b, 0) / stars.length) * 10) / 10 : null,
+      };
+    }
+
+    sendJson(res, 200, { totalUsers: total, byRole, recentSignups, recentLogins, dailyActivity, userGrowth, ...platform, ...extra, kpis });
+  }
+
+  // GET /api/admin/users/:id/activity → the jobs they posted, their applications and mentoring.
+  async function userActivity(req, res, id) {
+    await requireAdmin(req);
+    const user = await opts.store.findById(id);
+    if (!user) throw new HttpError(404, 'User not found.');
+    const jobsStore = opts.social?.jobs;
+    const out = { jobsPosted: [], applications: [], mentoring: null };
+    if (jobsStore) {
+      const all = await jobsStore.list({ activeOnly: false });
+      const mine = all.filter((j) => j.postedBy === id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      const apps = mine.length ? await jobsStore.applicationsForJobIds(mine.map((j) => j.id)) : [];
+      const count = new Map();
+      for (const a of apps) count.set(a.jobId, (count.get(a.jobId) ?? 0) + 1);
+      out.jobsPosted = mine.slice(0, 100).map((j) => ({ ...publicJob(j), applicantCount: count.get(j.id) ?? 0 }));
+      const byId = new Map(all.map((j) => [j.id, j]));
+      out.applications = (await jobsStore.applicationsForUser(id))
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, 100)
+        .map((a) => ({ id: a.id, jobId: a.jobId, title: byId.get(a.jobId)?.title ?? 'Removed job', company: byId.get(a.jobId)?.company ?? '', status: a.status, createdAt: a.createdAt ? new Date(a.createdAt).toISOString() : null, addedBy: a.addedBy?.name ?? null }));
+    }
+    const sessionsStore = opts.social?.mentorSessions;
+    if (sessionsStore) {
+      const { items } = await sessionsStore.find({ userId: id, limit: 500 });
+      out.mentoring = {
+        asMentor: items.filter((s) => s.mentorId === id).length,
+        asMentee: items.filter((s) => s.menteeId === id).length,
+        recent: items.slice(0, 10).map((s) => ({ id: s.id, with: s.mentorId === id ? s.menteeName : s.mentorName, as: s.mentorId === id ? 'mentor' : 'mentee', status: s.status, startAt: new Date(s.startAt).toISOString() })),
+      };
+    }
+    sendJson(res, 200, out);
   }
 
   async function auditHandler(req, res, url) {
@@ -581,6 +651,7 @@ export function createAdmin(opts) {
 
   /** Returns true if the request was an admin route (and has been answered). */
   async function handle(req, res, pathname, url) {
+    let uam;
     if (!pathname.startsWith('/api/admin/')) return false;
     if (pathname === '/api/admin/users' && req.method === 'GET') await listUsers(req, res, url);
     else if (pathname === '/api/admin/users' && req.method === 'POST') await createUser(req, res);
@@ -588,6 +659,7 @@ export function createAdmin(opts) {
     else if (pathname === '/api/admin/jobs/bulk-delete' && req.method === 'POST') await bulkDeleteJobs(req, res);
     else if (pathname === '/api/admin/audit' && req.method === 'GET') await auditHandler(req, res, url);
     else if (pathname === '/api/admin/stats' && req.method === 'GET') await statsHandler(req, res);
+    else if ((uam = pathname.match(/^\/api\/admin\/users\/([^/]+)\/activity$/)) && req.method === 'GET') await userActivity(req, res, decodeURIComponent(uam[1]));
     else if (pathname === '/api/admin/recruiters' && req.method === 'GET') await listRecruiters(req, res);
     else if (pathname === '/api/admin/recruiter-applications' && req.method === 'GET') await listRecruiterApplications(req, res);
     else if (pathname === '/api/admin/ads' && req.method === 'GET') await listAds(req, res);

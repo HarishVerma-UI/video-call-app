@@ -16,6 +16,7 @@ import { STATUS_LABEL } from '../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Pager } from './Pager';
 import { ApplyWithCv } from './jobs/ApplyWithCv';
+import { ShareJob } from './jobs/ShareJob';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { activeLocale, convert, useMoney, type CurrencyCode } from '../i18n';
@@ -105,7 +106,7 @@ function matchesFilters(j: Job, f: JobFilters, skip?: keyof JobFilters): boolean
 }
 
 type JobSort = 'match' | 'recent' | 'salary';
-const SORTS: JobSort[] = ['match', 'recent', 'salary'];
+const SORTS: JobSort[] = ['recent', 'match', 'salary'];
 const salaryKey = (j: Job) => j.salaryMax ?? j.salaryMin ?? 0;
 /** Salary in USD so jobs posted in different currencies sort fairly. */
 const salaryUsd = (j: Job) => convert(salaryKey(j), j.salaryCurrency, 'USD').value;
@@ -143,6 +144,7 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readin
           : typeof job.matchScore === 'number' && (
             <span className={`jmatch jmatch--${matchBand(job.matchScore)}`} data-testid="job-match">{job.matchScore}%<small>{t('jobs.match')}</small></span>
           )}
+        <ShareJob job={job} />
       </div>
 
       <ul className="jcard__facts" aria-label="Job details">
@@ -424,6 +426,7 @@ function JobDetailPage({ job, fit, allJobs, saved, onToggleSave, onBack, onApply
               {typeof job.matchScore === 'number' && (
                 <span className={`jmatch jmatch--${matchBand(job.matchScore)} jobd__match`}>{job.matchScore}%<small>{t('jobs.match')}</small></span>
               )}
+              <ShareJob job={job} className="jshare--lg" />
             </div>
 
             <div className="jobd__facts">
@@ -711,7 +714,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     return next;
   });
   const [jobs, setJobs] = useState<Job[] | null>(null);
-  const [sort, setSort] = useState<JobSort>('match');
+  const [sort, setSort] = useState<JobSort>('recent');
   const [filters, setFilters] = useState<JobFilters>(EMPTY);
   const [selected, setSelected] = useState<Job | null>(null);
   const [jobMissing, setJobMissing] = useState(false);

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createApi, jobCategoryLabel } from '@vca/shared';
 import { API_BASE } from '../../config';
+import { SHARE_ICON, shareJob } from '../../shareJob';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const OK_EXT = ['pdf', 'doc', 'docx'];
@@ -289,6 +290,21 @@ export function LiveJobsSection({ id = 'jobs', heading = true }) {
 }
 
 /* ---------- one job card ---------- */
+/** Small icon button: share sheet on phones, copies the job link elsewhere ("Link copied"). */
+export function ShareJobButton({ job, className = '' }) {
+  const [done, setDone] = useState('');
+  useEffect(() => { if (!done) return undefined; const t = setTimeout(() => setDone(''), 1800); return () => clearTimeout(t); }, [done]);
+  const label = done === 'copied' ? 'Link copied' : done === 'failed' ? 'Couldn’t copy' : 'Share job';
+  return (
+    <button type="button" onClick={async (e) => { e.stopPropagation(); const r = await shareJob(job); if (r === 'copied' || r === 'failed') setDone(r); }}
+      aria-label="Share this job" title={label} data-testid="share-job"
+      className={`relative inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-lg text-slate-500 hover:text-[#1E6BFF] hover:bg-blue-50 dark:text-slate-400 dark:hover:bg-slate-800 ${className}`}>
+      <Ico d={SHARE_ICON} className="w-4 h-4" />
+      {done && <span role="status" className="absolute -top-8 right-0 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white shadow dark:bg-slate-100 dark:text-slate-900">{label}</span>}
+    </button>
+  );
+}
+
 function JobCard({ job: j, applied, match, onView, onApply }) {
   const external = !!j.applyUrl;
   const sal = salaryText(j);
@@ -339,6 +355,7 @@ function JobCard({ job: j, applied, match, onView, onApply }) {
       </div>
       <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
         <button type="button" onClick={onView} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-[#1E6BFF]" data-testid="view-details">View details</button>
+        <ShareJobButton job={j} />
         <span className="flex-1" />
         {external ? (
           <a href={j.applyUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-[#1E6BFF]">
@@ -399,6 +416,7 @@ function JobDrawer({ job: j, applied, match, onClose, onApply }) {
         </div>
         <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-slate-100 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur px-5 py-3">
           <a href={`/jobs/${encodeURIComponent(j.id)}`} className="text-xs font-bold text-[#1E6BFF] hover:underline">Open full job page</a>
+          <ShareJobButton job={j} />
           <span className="flex-1" />
           {external ? (
             <a href={j.applyUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1E6BFF] text-white text-sm font-bold">Apply on company site <Ico d={I.ext} /></a>
@@ -590,5 +608,66 @@ function QuickApplyModal({ api, jobs, onClose, onApplied, onRemove }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Home page: the 6 newest jobs, each linking to its page, and a way to the full board at /jobs. */
+export function NewestJobs({ openJobs }) {
+  const api = useMemo(() => createApi(API_BASE, () => null), []);
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.publicJobs('', { page: 1, limit: 6 }).then((r) => { if (live) setData(r); }).catch(() => { if (live) setData({ jobs: [], total: 0 }); });
+    return () => { live = false; };
+  }, [api]);
+  const all = (e) => { e.preventDefault(); openJobs(); };
+  return (
+    <section id="jobs" aria-labelledby="newest-jobs-title" className="scroll-mt-20" data-testid="newest-jobs">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-widest text-[#1E6BFF] dark:text-blue-400">Live jobs</p>
+          <h2 id="newest-jobs-title" className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight">Newest jobs</h2>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Fresh roles first. Apply in a minute, no account needed for Quick Apply.</p>
+        </div>
+        <a href="/jobs" onClick={all} className="inline-flex items-center gap-2 rounded-xl bg-[#1E6BFF] hover:bg-[#1557D6] px-5 py-3 text-sm font-bold text-white" data-testid="see-all-jobs">
+          {data?.total ? `See all ${data.total} jobs` : 'See all jobs'} <Ico d="M5 12h14M13 6l6 6-6 6" />
+        </a>
+      </div>
+      {!data ? (
+        <ul className="mt-8 hl-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-busy="true">
+          {[0, 1, 2].map((i) => <li key={i} className="h-36 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900 animate-pulse" />)}
+        </ul>
+      ) : data.jobs.length === 0 ? (
+        <p className="mt-8 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 text-center text-sm text-slate-600 dark:text-slate-300">New jobs appear here as soon as they are posted.</p>
+      ) : (
+        <ul className="mt-8 hl-grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {data.jobs.map((j) => {
+            const sal = salaryText(j);
+            return (
+              <li key={j.id} className="relative flex flex-col rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 hover:border-blue-300 hover:shadow-sm dark:hover:border-blue-800 transition" data-testid="newest-job">
+                <div className="flex items-start gap-3">
+                  <span className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-[#1E6BFF] to-violet-600 text-white text-sm font-extrabold flex items-center justify-center" aria-hidden="true">{(j.company || '?').trim().charAt(0).toUpperCase()}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">{j.company}</p>
+                    <h3 className="mt-0.5 text-[15px] font-extrabold leading-snug">
+                      <a href={`/jobs/${encodeURIComponent(j.id)}`} className="hover:text-[#1E6BFF] after:absolute after:inset-0 after:content-['']">{j.title}</a>
+                    </h3>
+                  </div>
+                  <ShareJobButton job={j} className="relative z-[1]" />
+                </div>
+                <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                  {sal && <span className="inline-flex items-center gap-1"><Ico d={I.money} className="w-3.5 h-3.5" />{sal}</span>}
+                  <span className="inline-flex items-center gap-1"><Ico d={I.pin} className="w-3.5 h-3.5" />{j.remote ? 'Remote' : j.country || 'On-site'}</span>
+                  {j.createdAt && <span className="inline-flex items-center gap-1"><Ico d={I.clock} className="w-3.5 h-3.5" />{ago(j.createdAt)}</span>}
+                </p>
+                {(j.skills ?? []).length > 0 && (
+                  <p className="mt-3 flex flex-wrap gap-1.5">{j.skills.slice(0, 4).map((s) => <span key={s} className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{s}</span>)}</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

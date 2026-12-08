@@ -18,6 +18,7 @@ import { UserDetailDrawer } from './UserDetail';
 import { UserEditDrawer } from './UserEditDrawer';
 import { CreateFromCvPage } from './CreateFromCv';
 import { BulkMailPage } from './BulkMail';
+import { MentorsAdminPage } from './MentorsAdmin';
 import { confirmDialog } from '../ConfirmDialog';
 import { ColCells, ColHead, ColumnsMenu, useColumns, type ColumnDef } from './columns';
 import { StatusTemplatesEditor, confirmStatusChange } from './talentTools';
@@ -193,7 +194,7 @@ function useOnline(): { count: number; users: { userId: string; name: string }[]
 }
 
 /* ================= DASHBOARD ================= */
-function DashboardPage() {
+function DashboardPage({ go }: { go: (s: Section) => void }) {
   const { api } = useAuth();
   const { data: stats } = usePage<AdminStats>(() => api.adminStats());
   const online = useOnline();
@@ -206,16 +207,34 @@ function DashboardPage() {
   });
   if (!stats) return <div className="aa-skeleton" />;
 
-  const kpis: { label: string; val: number; icon: string; c: string }[] = [
-    { label: 'Online now', val: online?.count ?? stats.online?.count ?? 0, icon: ICON.dot, c: '--aa-good' },
-    { label: 'Total users', val: stats.totalUsers, icon: ICON.users, c: '--aa-s1' },
-    { label: 'Talent Partners & admins', val: (stats.byRole.recruiter || 0) + (stats.byRole.super_admin || 0), icon: ICON.users, c: '--aa-s7' },
-    { label: 'Connections', val: counts?.connections ?? 0, icon: ICON.conn, c: '--aa-s3' },
-    { label: 'Posts', val: counts?.posts ?? 0, icon: ICON.posts, c: '--aa-s2' },
-    { label: 'Comments', val: counts?.comments ?? 0, icon: ICON.comments, c: '--aa-s5' },
-    { label: 'Live jobs', val: stats.jobsActive, icon: ICON.jobs, c: '--aa-s4' },
-    { label: 'Applications', val: stats.applicationsTotal, icon: ICON.apps, c: '--aa-s6' },
-    { label: 'New signups (7d)', val: stats.recentSignups, icon: ICON.users, c: '--aa-accent' },
+  const k = stats.kpis;
+  const pct = (n: number | null | undefined) => (n == null ? '–' : `${n}%`);
+  type Tile = { label: string; val: string | number; sub?: string; icon: string; c: string; to?: Section; testId?: string };
+  const groups: { title: string; tiles: Tile[] }[] = [
+    { title: 'People', tiles: [
+      { label: 'Online now', val: online?.count ?? stats.online?.count ?? 0, sub: 'with huddlex open', icon: ICON.dot, c: '--aa-good' },
+      { label: 'Total users', val: stats.totalUsers, sub: `+${stats.recentSignups} this week${k ? ` · +${k.signups30d} in 30 days` : ''}`, icon: ICON.users, c: '--aa-s1', to: 'users', testId: 'kpi-users' },
+      { label: 'Active today', val: k?.activeToday ?? '–', sub: k ? `${k.active30d} active in 30 days` : undefined, icon: ICON.spark, c: '--aa-s3', to: 'users' },
+      { label: 'Job-ready profiles', val: k?.jobReady ?? '–', sub: k?.withCv != null ? `${k.withCv} with a CV` : '70%+ complete', icon: ICON.cv, c: '--aa-s4', to: 'users' },
+      { label: 'Talent partners', val: stats.byRole.recruiter || 0, sub: `${stats.byRole.super_admin || 0} admin${stats.byRole.super_admin === 1 ? '' : 's'}`, icon: ICON.users, c: '--aa-s7', to: 'users' },
+      { label: 'Mentors', val: k?.mentors ?? '–', icon: ICON.mentor, c: '--aa-s5', to: 'mentors' },
+    ] },
+    { title: 'Hiring', tiles: [
+      { label: 'Live jobs', val: stats.jobsActive, sub: `of ${stats.jobsTotal}${k?.jobsNew7d != null ? ` · ${k.jobsNew7d} new this week` : ''}`, icon: ICON.jobs, c: '--aa-s4', to: 'jobs', testId: 'kpi-jobs' },
+      { label: 'Applications', val: stats.applicationsTotal, sub: k?.applications7d != null ? `${k.applications7d} this week` : undefined, icon: ICON.apps, c: '--aa-s6', to: 'applications' },
+      { label: 'Candidates applying', val: k?.applicants ?? '–', sub: 'unique people', icon: ICON.users, c: '--aa-s1', to: 'applications' },
+      { label: 'Selected rate', val: pct(k?.hireRate), sub: `${stats.applicationsByStatus.hired} selected`, icon: ICON.apps, c: '--aa-good', to: 'applications' },
+      { label: 'Talent requests', val: k?.leads?.total ?? '–', sub: k?.leads ? `${k.leads.open} open` : undefined, icon: ICON.lead, c: '--aa-s2', to: 'leads' },
+      { label: 'Jobs on other sites', val: k?.jobsExternal ?? '–', sub: 'apply on the company site', icon: ICON.jobs, c: '--aa-s7', to: 'jobs' },
+    ] },
+    { title: 'Mentoring & community', tiles: [
+      { label: 'Mentor sessions', val: k?.sessions?.total ?? '–', sub: k?.sessions ? `${k.sessions.upcoming} upcoming · ${k.sessions.completed} done` : undefined, icon: ICON.mentor, c: '--aa-s5', to: 'mentor-sessions' },
+      { label: 'Mentor rating', val: k?.sessions?.avgRating != null ? `${k.sessions.avgRating} ★` : '–', sub: 'average from mentees', icon: ICON.spark, c: '--aa-s2', to: 'mentor-sessions' },
+      { label: 'Live calls', val: stats.activeCalls.rooms, sub: `${stats.activeCalls.participants} people in calls`, icon: ICON.dot, c: '--aa-good' },
+      { label: 'Connections', val: counts?.connections ?? '–', icon: ICON.conn, c: '--aa-s3', to: 'connections' },
+      { label: 'Posts', val: counts?.posts ?? '–', icon: ICON.posts, c: '--aa-s2', to: 'posts' },
+      { label: 'Comments', val: counts?.comments ?? '–', icon: ICON.comments, c: '--aa-s5', to: 'comments' },
+    ] },
   ];
   const catPalette = ['--aa-s1', '--aa-s2', '--aa-s3', '--aa-s4', '--aa-s5', '--aa-s6', '--aa-s7', '--aa-accent'];
   const catSegments = JOB_CATEGORIES
@@ -224,16 +243,26 @@ function DashboardPage() {
 
   return (
     <>
-      <div className="aa-kpis">
-        {kpis.map((k) => (
-          <div className="aa-kpi" key={k.label}>
-            <div className="aa-kpi__top">
-              <span className="aa-kpi__ic" style={{ background: `color-mix(in srgb, var(${k.c}) 14%, transparent)`, color: `var(${k.c})` }}><Ic d={k.icon} size={18} /></span>
-            </div>
-            <div><div className="aa-kpi__val aa-tnum">{fmt(k.val)}</div><div className="aa-kpi__label">{k.label}</div></div>
+      {groups.map((g) => (
+        <section className="aa-kgroup" key={g.title} aria-label={g.title}>
+          <h2 className="aa-kgroup__title">{g.title}</h2>
+          <div className="aa-ktiles">
+            {g.tiles.map((t) => {
+              const inner = (
+                <>
+                  <span className="aa-ktile__ic" style={{ background: `color-mix(in srgb, var(${t.c}) 14%, transparent)`, color: `var(${t.c})` }}><Ic d={t.icon} size={16} /></span>
+                  <span className="aa-ktile__label">{t.label}</span>
+                  <span className="aa-ktile__val aa-tnum">{typeof t.val === 'number' ? fmt(t.val) : t.val}</span>
+                  {t.sub && <span className="aa-ktile__sub">{t.sub}</span>}
+                </>
+              );
+              return t.to
+                ? <button type="button" className="aa-ktile" key={t.label} onClick={() => go(t.to!)} data-testid={t.testId} title={`Open ${t.label.toLowerCase()}`}>{inner}</button>
+                : <div className="aa-ktile" key={t.label} data-testid={t.testId}>{inner}</div>;
+            })}
           </div>
-        ))}
-      </div>
+        </section>
+      ))}
 
       <div className="aa-card" data-testid="admin-online">
         <div className="aa-card__head"><h3><span className="aa-live-dot" aria-hidden="true" /> Online now</h3><span className="aa-sub">{(online ?? stats.online)?.count ?? 0} signed in with huddle open · updates every 20 s</span></div>
@@ -380,7 +409,7 @@ function UsersPage() {
         </div>
         <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? users.length} onPage={setPage} />
       </div>
-      {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} />}
+      {detail && <UserDetailDrawer user={detail} onClose={() => setDetail(null)} loadActivity={() => api.adminUserActivity(detail.id)} />}
       {edit && <UserEditDrawer user={edit} onClose={() => setEdit(null)} onSaved={(u) => { setEdit(u); reload(); }} />}
     </>
   );
@@ -1086,7 +1115,7 @@ function AiPromptPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'status-mail' | 'mentor-sessions' | 'ai-prompt' | 'logs';
+type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'status-mail' | 'mentors' | 'mentor-sessions' | 'ai-prompt' | 'logs';
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'users', label: 'Users', icon: ICON.users, group: 'People & social' },
@@ -1098,6 +1127,7 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
   { id: 'create-job', label: 'Post a Job', icon: ICON.plus, group: 'Jobs & hiring' },
   { id: 'applications', label: 'Applications', icon: ICON.apps, group: 'Jobs & hiring' },
   { id: 'leads', label: 'Talent Requests', icon: ICON.lead, group: 'Jobs & hiring' },
+  { id: 'mentors', label: 'Mentors & prices', icon: ICON.mentor, group: 'Mentoring' },
   { id: 'mentor-sessions', label: 'Mentor Sessions', icon: ICON.mentor, group: 'Mentoring' },
   { id: 'bulk-mail', label: 'Bulk Email', icon: ICON.mail, group: 'Communication' },
   { id: 'status-mail', label: 'Status emails', icon: ICON.mail, group: 'Communication' },
@@ -1117,6 +1147,7 @@ const TITLES: Record<Section, [string, string]> = {
   leads: ['Talent Requests', 'Request Talent enquiries from companies: your lead list'],
   'bulk-mail': ['Bulk Email', 'Email users or an uploaded list, with opens, clicks and unsubscribes tracked'],
   'status-mail': ['Status emails', 'What candidates get when their application moves (sent from the no-reply address)'],
+  mentors: ['Mentors & prices', 'Set what each mentor charges per session; mentors are emailed when it changes'],
   'mentor-sessions': ['Mentor Sessions', 'Every 1:1 booking, its status and both ratings'],
   'ai-prompt': ['AI CV Prompt', 'Control how the AI CV Builder talks to members'],
   logs: ['Activity Logs', 'Full audit trail of platform events'],
@@ -1171,10 +1202,11 @@ export function AdminApp({ exit }: { exit: () => void }) {
       case 'leads': return <LeadsPage />;
       case 'bulk-mail': return <BulkMailPage />;
       case 'status-mail': return <StatusTemplatesEditor api={api} scope="admin" />;
+      case 'mentors': return <MentorsAdminPage />;
       case 'mentor-sessions': return <MentorSessionsPage />;
       case 'ai-prompt': return <AiPromptPage />;
       case 'logs': return <LogsPage />;
-      default: return <DashboardPage />;
+      default: return <DashboardPage go={go} />;
     }
   })();
 
