@@ -85,6 +85,15 @@ export const PeopleIcon = (p: P) => (
     <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14a6.5 6.5 0 0 1 3 6" />
   </svg>
 );
+/** Talent Partner: a person and a magnifier (finding candidates), distinct from Jobs' briefcase. */
+export const TalentIcon = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="9" cy="7.5" r="3.5" />
+    <path d="M2.5 20a6.5 6.5 0 0 1 10.6-5" />
+    <circle cx="17" cy="15" r="3.2" />
+    <path d="M19.4 17.4 22 20" />
+  </svg>
+);
 export const PhoneIcon = (p: P) => (
   <svg {...base(p)}>
     <path d="M5 3h3.5l1.8 4.6-2.3 1.4a11 11 0 0 0 7 7l1.4-2.3L21 15.5V19a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z" />

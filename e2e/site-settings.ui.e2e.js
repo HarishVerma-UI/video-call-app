@@ -94,3 +94,64 @@ test('admin hides the Resume section; members lose Resume and Tailor, but still 
     await actx.close();
   }
 });
+
+test('admin turns on direct apply for a category: those jobs apply in one click with the profile CV, no popup', async ({ page, request, browser }) => {
+  const login = await adminLogin(request);
+  const H = { Authorization: `Bearer ${login.token}` };
+  const t = tag();
+  const call = (await (await request.post('/api/recruiter/jobs', { headers: H, data: { title: `Telecaller ${t}`, company: 'CallCo', category: 'telecalling', skills: ['Hindi', 'CRM'] } })).json()).job;
+  const tech = (await (await request.post('/api/recruiter/jobs', { headers: H, data: { title: `Angular Dev ${t}`, company: 'Initech', category: 'tech', skills: ['Angular'] } })).json()).job;
+
+  const me = await signUpAndSignIn(page, request, 'Direct Member');
+  await uploadExampleCv(page, 'tech');
+  await request.put('/api/profile', { headers: { Authorization: `Bearer ${me.token}` }, data: { bio: 'Friendly communicator who ships fast web apps.' } });
+
+  const actx = await browser.newContext();
+  try {
+    const ap = await actx.newPage();
+    await ap.goto('/login');
+    await ap.evaluate((s) => localStorage.setItem('huddle:session', JSON.stringify(s)), { token: login.token, user: login.user, expiresAt: login.expiresAt });
+    await ap.goto('/admin');
+    await ap.locator('.aa-nav__item', { hasText: 'Site settings' }).click();
+    await expect(ap.getByTestId('site-direct-state')).toContainText('Off');
+    await expect(ap.getByTestId('site-direct-save')).toBeDisabled();
+    await ap.getByTestId('site-direct-telecalling').check();
+    await ap.getByTestId('site-direct-save').click();
+    await expect(ap.getByTestId('confirm-dialog')).toContainText('Telecalling & BPO');
+    await ap.getByTestId('confirm-ok').click();
+    await expect(ap.getByTestId('site-direct-state')).toContainText('On for 1 category');
+
+    // Member: the telecalling job applies straight away, with no popup and no Tailor.
+    await page.goto('/jobs');
+    const card = page.getByTestId('job-card').filter({ hasText: call.title });
+    await expect(card.getByTestId('tailor-cv')).toHaveCount(0);
+    await expect(card.getByTestId('easy-apply')).toHaveCount(0);
+    await expect(card.getByTestId('apply-job')).toHaveText('⚡ Apply');
+    // no popup, so no ATS score either: not on the card, the drawer or the job page
+    await expect(card.getByTestId('job-match')).toHaveCount(0);
+    await card.locator('.jcard__title').click();
+    await expect(page.getByTestId('job-drawer')).toBeVisible();
+    await expect(page.getByTestId('job-drawer').locator('.rdrawer__score')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await card.getByTestId('view-job').click();
+    await expect(page.locator('.jobd__match')).toHaveCount(0);
+    await expect(page.locator('.jobd__fit')).toHaveCount(0);
+    await page.goBack();
+    await expect(card.getByTestId('job-match')).toHaveCount(0);
+    await card.getByTestId('apply-job').click();
+    await expect(page.getByTestId('apply-toast')).toContainText(`Applied to ${call.title} at CallCo with “tech-cv.txt”`, { timeout: 30_000 });
+    await expect(page.getByTestId('apply-modal')).toHaveCount(0);
+    await expect(card.getByTestId('apply-job')).toBeDisabled();
+    const apps = (await (await request.get(`/api/recruiter/jobs/${call.id}/applicants`, { headers: H })).json()).applicants;
+    expect(apps[0].cvName).toBe('tech-cv.txt');
+
+    // Other categories keep the popup.
+    const card2 = page.getByTestId('job-card').filter({ hasText: tech.title });
+    await expect(card2.getByTestId('job-match')).toBeVisible();
+    await card2.getByTestId('apply-job').click();
+    await expect(page.getByTestId('apply-modal')).toBeVisible();
+  } finally {
+    await request.put('/api/admin/site-settings', { headers: H, data: { directApply: [] } });
+    await actx.close();
+  }
+});

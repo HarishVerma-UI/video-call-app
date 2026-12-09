@@ -8,7 +8,7 @@ import { RecruiterDashboard } from './RecruiterDashboard';
 import { HuddleLogo } from './Brand';
 import { CallsView } from './CallsView';
 import { ChatView } from './ChatView';
-import { BriefcaseIcon, ChatIcon, LogsIcon, SearchIcon, ShieldIcon, SignOutIcon, SparkIcon, UserIcon, VideoIcon } from './Icons';
+import { BriefcaseIcon, ChatIcon, LogsIcon, SearchIcon, ShieldIcon, SignOutIcon, SparkIcon, TalentIcon, UserIcon, VideoIcon } from './Icons';
 import { JobsView } from './JobsView';
 import { LogsView } from './LogsView';
 import { MeetView } from './MeetView';
@@ -309,7 +309,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
             aria-current={route.view === 'admin' || route.view === 'recruiter' ? 'page' : undefined}
             data-testid="rail-admin"
           >
-            {isSuperAdmin(user.role) ? <ShieldIcon /> : <BriefcaseIcon />}
+            {isSuperAdmin(user.role) ? <ShieldIcon /> : <TalentIcon />}
             <span>{isSuperAdmin(user.role) ? t('nav.admin') : t('nav.recruiter')}</span>
           </button>
         )}

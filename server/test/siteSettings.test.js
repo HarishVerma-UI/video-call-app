@@ -18,7 +18,7 @@ after(() => t.app.close());
 test('the Resume section is shown by default and anyone can read the switch', async () => {
   const r = await api(t.base, 'GET', '/api/site-settings');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { resume: true });
+  assert.deepEqual(r.body, { resume: true, directApply: [] });
 });
 
 test('only a super admin changes it; bad values are refused', async () => {

@@ -148,3 +148,36 @@ test('CV prep mentors: none → empty; CV mentors take turns; an admin can pick 
   assert.equal(back.body.mode, 'rotate');
   assert.equal((await api(t.base, 'GET', '/api/mentors/recommended?limit=2', null, me.token)).body.mentors.length, 2);
 });
+
+test('direct apply categories: the profile CV only, no other CV; other categories unchanged', async () => {
+  const me = await registerUser(t.base, 'Telecaller Applicant');
+  await completeProfile(t.base, me.token);
+  const call = (await api(t.base, 'POST', '/api/recruiter/jobs', { title: 'Telecaller', company: 'CallCo', category: 'telecalling', skills: ['Hindi'] }, admin.token)).body.job;
+  assert.equal(call.category, 'telecalling');
+
+  assert.equal((await api(t.base, 'PUT', '/api/admin/site-settings', { directApply: ['telecalling'] }, me.token)).status, 403);
+  assert.equal((await api(t.base, 'PUT', '/api/admin/site-settings', { directApply: ['nope'] }, admin.token)).status, 400);
+  const set = await api(t.base, 'PUT', '/api/admin/site-settings', { directApply: ['telecalling', 'non-tech'] }, admin.token);
+  assert.equal(set.status, 200);
+  assert.deepEqual(set.body.directApply, ['telecalling', 'non-tech']);
+  assert.deepEqual((await api(t.base, 'GET', '/api/site-settings')).body.directApply, ['telecalling', 'non-tech']);
+
+  // no CV on the profile yet → told to add one
+  const none = await api(t.base, 'POST', `/api/jobs/${call.id}/apply`, {}, me.token);
+  assert.equal(none.status, 400);
+  assert.equal(none.body.code, 'no-default-cv');
+  await uploadProfileCv(me.token);
+  // another CV is refused, both to read and to apply with
+  assert.equal((await analyze(me.token, { jobId: call.id })).status, 400);
+  const own = await analyze(me.token); // fine for a job outside those categories
+  assert.equal(own.status, 200);
+  const other = await api(t.base, 'POST', `/api/jobs/${call.id}/apply`, { tempCvId: own.body.tempCvId }, me.token);
+  assert.equal(other.status, 400);
+  assert.equal(other.body.code, 'profile-cv-only');
+  // a plain apply sends the profile CV
+  const ok = await api(t.base, 'POST', `/api/jobs/${call.id}/apply`, {}, me.token);
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal(ok.body.application.cvName, 'Master.pdf');
+
+  await api(t.base, 'PUT', '/api/admin/site-settings', { directApply: [] }, admin.token);
+});

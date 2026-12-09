@@ -2,7 +2,9 @@
 //   · Resume section: show or hide My CVs, the CV builder, AI CV and Tailor my CV.
 //     Hiding it changes nothing else: members still apply to jobs (with a CV they have,
 //     one made from their profile, or their profile), and their CVs are kept.
-import type { SiteSettings } from '@vca/shared';
+//   · Direct apply: job categories (e.g. Telecalling & BPO) where members apply in one
+//     click with their profile CV: no apply popup and no other CV.
+import { JOB_CATEGORIES, type JobCategory, type SiteSettings } from '@vca/shared';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { setSiteSettings } from '../../siteSettings';
@@ -38,6 +40,30 @@ export function SiteSettingsPage() {
     finally { setBusy(false); }
   };
 
+  const [cats, setCats] = useState<JobCategory[] | null>(null);
+  const picked = cats ?? s?.directApply ?? [];
+  const catsChanged = !!s && cats !== null && [...cats].sort().join() !== [...s.directApply].sort().join();
+  const toggleCat = (c: JobCategory) => setCats(picked.includes(c) ? picked.filter((x) => x !== c) : [...picked, c]);
+  const saveCats = async () => {
+    if (!s || cats === null) return;
+    const names = JOB_CATEGORIES.filter((c) => cats.includes(c.value)).map((c) => c.label);
+    const ok = await confirmDialog({
+      title: names.length ? 'Turn on direct apply for these categories?' : 'Turn off direct apply everywhere?',
+      message: names.length
+        ? `${names.join(', ')}: members apply in one click with their profile CV. No apply popup, no other CV. Other categories keep the popup.`
+        : 'Every job opens the apply popup again.',
+      confirmLabel: 'Save',
+    });
+    if (!ok) return;
+    setBusy(true); setMsg(null);
+    try {
+      const next = await api.adminSaveSiteSettings({ directApply: cats });
+      setS(next); setCats(null); setSiteSettings(next);
+      setMsg({ ok: true, text: names.length ? `Direct apply is on for ${names.join(', ')}.` : 'Direct apply is off. Every job opens the apply popup.' });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Couldn’t save.' }); }
+    finally { setBusy(false); }
+  };
+
   if (!s) return msg ? <p className="aa-msg" role="alert">{msg.text}</p> : <div className="aa-skeleton" />;
   return (
     <div className="aa-card aa-settings" data-testid="site-settings">
@@ -52,6 +78,25 @@ export function SiteSettingsPage() {
           className={`aa-vswitch aa-vswitch--lg${s.resume ? ' is-on' : ''}`} onClick={() => void flipResume()} data-testid="site-resume">
           <i aria-hidden="true" /><span>{s.resume ? 'On' : 'Off'}</span>
         </button>
+      </div>
+      <div className="aa-setting aa-setting--stack" data-testid="site-direct">
+        <div className="aa-setting__text">
+          <strong>Direct apply (no apply popup)</strong>
+          <p>For the categories you tick, members apply in one click with the CV on their profile: no popup, no other CV, no tailoring. Good for roles like telecalling where the CV matters less. Other categories keep the popup.</p>
+          <span className={`aa-pill aa-pill--${s.directApply.length ? 'good' : 'muted'}`} data-testid="site-direct-state"><span className="aa-pdot" />{s.directApply.length ? `On for ${s.directApply.length} categor${s.directApply.length === 1 ? 'y' : 'ies'}` : 'Off: every job opens the popup'}</span>
+        </div>
+        <div className="aa-catgrid">
+          {JOB_CATEGORIES.map((c) => (
+            <label key={c.value} className="aa-catopt">
+              <input type="checkbox" checked={picked.includes(c.value)} onChange={() => toggleCat(c.value)} disabled={busy} data-testid={`site-direct-${c.value}`} />
+              {c.label}
+            </label>
+          ))}
+        </div>
+        <div className="aa-setting__actions">
+          <button type="button" className="aa-btn aa-btn--primary aa-btn--sm" disabled={busy || !catsChanged} onClick={() => void saveCats()} data-testid="site-direct-save">Save categories</button>
+          {catsChanged && <button type="button" className="aa-btn aa-btn--sm" disabled={busy} onClick={() => setCats(null)}>Undo changes</button>}
+        </div>
       </div>
       {msg && <p className={`aa-msg${msg.ok ? ' aa-msg--ok' : ''}`} role="status" data-testid="site-settings-msg">{msg.text}</p>}
     </div>

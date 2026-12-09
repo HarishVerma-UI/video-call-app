@@ -5,7 +5,7 @@ import { createApi, type SiteSettings } from '@vca/shared';
 import { useSyncExternalStore } from 'react';
 import { API_BASE } from './config';
 
-const DEFAULTS: SiteSettings = { resume: true };
+const DEFAULTS: SiteSettings = { resume: true, directApply: [] };
 let current: SiteSettings = DEFAULTS;
 let loading: Promise<void> | null = null;
 const subs = new Set<() => void>();

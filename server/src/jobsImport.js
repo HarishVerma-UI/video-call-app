@@ -30,6 +30,7 @@ const CATEGORY_RES = [
   ['hr', /\b(human resources|\bhr\b|recruiter|talent acquisition|people operations|hrbp)\b/i],
   ['finance', /\b(finance|accountant|accounting|financial analyst|auditor|\btax\b|bookkeeper|controller)\b/i],
   ['operations', /\b(operations|supply chain|logistics|procurement|warehouse|inventory)\b/i],
+  ['telecalling', /\b(telecall(er|ing)?|tele[- ]?sales|call cent(er|re)|bpo|inbound calls?|outbound calls?)\b/i],
   ['support', /\b(customer support|customer success|customer service|help desk|service desk|technical support)\b/i],
   ['tech', /\b(developer|engineer|programmer|software|frontend|front-end|backend|back-end|full[- ]?stack|devops|sre|architect|ios|android|mobile|web|cloud|security|react|angular|vue|node|python|java|golang|rust|typescript|php|ruby|\.net|sql|qa|sdet)\b/i],
 ];
