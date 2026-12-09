@@ -1,7 +1,7 @@
 // Admin → Mentors: every mentor with their session price (set here, by admins only),
 // the verified tick, their slots (an admin can open slots on their behalf), rating,
 // sessions and whether they use Google Meet. Every change asks first and emails the mentor.
-import { MENTOR_CATEGORIES, type AdminMentorRow, type AdminMentorSlots } from '@vca/shared';
+import { MENTOR_CATEGORIES, type AdminMentorRow, type AdminMentorSlots, type CvPrepConfig } from '@vca/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { confirmDialog } from '../ConfirmDialog';
@@ -142,6 +142,57 @@ function SlotsDrawer({ m, onClose, onSaved }: { m: AdminMentorRow; onClose: () =
   );
 }
 
+/**
+ * Who is suggested for CV prep when a member's ATS match for a job is under 70%:
+ * CV mentors (CV Builder track, taking bookings) in turn, or one mentor an admin picks.
+ * With no CV mentors, members see no suggestion at all.
+ */
+function CvPrepCard({ mentors, onSaved }: { mentors: AdminMentorRow[]; onSaved: (msg: string) => void }) {
+  const { api } = useAuth();
+  const [cfg, setCfg] = useState<CvPrepConfig | null>(null);
+  const [choice, setChoice] = useState('rotate');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.adminCvPrep().then((c) => { setCfg(c); setChoice(c.mode === 'pick' && c.mentorId ? c.mentorId : 'rotate'); }).catch(() => setCfg({ mode: 'rotate', mentorId: '', pool: [] }));
+  }, [api]);
+  const current = cfg ? (cfg.mode === 'pick' && cfg.mentorId ? cfg.mentorId : 'rotate') : 'rotate';
+  const nameOf = (id: string) => mentors.find((m) => m.userId === id)?.name ?? 'that mentor';
+  const save = async () => {
+    const pick = choice !== 'rotate';
+    if (!(await confirmDialog({
+      title: pick ? `Suggest only ${nameOf(choice)} for CV prep?` : 'Rotate between CV mentors?',
+      message: pick ? 'Members with a low ATS match for a job see this mentor in the apply popup.' : 'Members with a low ATS match see CV mentors in turn, so requests are shared evenly.',
+      confirmLabel: 'Save',
+    }))) return;
+    setBusy(true);
+    try {
+      const c = await api.adminSaveCvPrep(pick ? { mode: 'pick', mentorId: choice } : { mode: 'rotate' });
+      setCfg(c);
+      onSaved(pick ? `CV prep: ${nameOf(choice)} is suggested.` : 'CV prep: CV mentors take turns.');
+    } catch (e) { onSaved(e instanceof Error ? e.message : 'Couldn’t save it.'); }
+    finally { setBusy(false); }
+  };
+  const pool = cfg?.pool ?? [];
+  return (
+    <div className="aa-card aa-settings" data-testid="cv-prep-card">
+      <div className="aa-setting" style={{ borderTop: 0 }}>
+        <div className="aa-setting__text">
+          <strong>CV prep mentors in the apply popup</strong>
+          <p>When a member’s ATS match for a job is under 70%, the apply popup suggests a CV mentor. CV mentors are mentors with the CV Builder track who take bookings.
+            {' '}{pool.length ? `${pool.length} CV mentor${pool.length === 1 ? '' : 's'} right now: ${pool.map((p) => p.name).join(', ')}.` : 'There are no CV mentors yet, so no mentor is suggested.'}</p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <select className="aa-status-select" value={choice} onChange={(e) => setChoice(e.target.value)} aria-label="CV prep mentor" data-testid="cv-prep-select">
+            <option value="rotate">Take turns (round robin){pool.length ? ` · ${pool.length}` : ''}</option>
+            {mentors.filter((m) => m.accepting).map((m) => <option key={m.userId} value={m.userId}>Only {m.name}{m.tracks.includes('cv') ? '' : ' (no CV track)'}</option>)}
+          </select>
+          <button type="button" className="aa-btn aa-btn--primary aa-btn--sm" onClick={() => void save()} disabled={busy || !cfg || choice === current} data-testid="cv-prep-save">Save</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MentorsAdminPage() {
   const { api } = useAuth();
   const [data, setData] = useState<{ mentors: AdminMentorRow[]; currencies: string[] } | null>(null);
@@ -178,6 +229,7 @@ export function MentorsAdminPage() {
       </div>
       {unpriced > 0 && <p className="aa-msg aa-msg--warn">{unpriced} mentor{unpriced === 1 ? ' has' : 's have'} no price yet. Their profile shows “Price on request”.</p>}
       {msg && <p className="aa-msg aa-msg--ok" role="status" data-testid="mentor-price-msg">{msg}</p>}
+      {data && <CvPrepCard mentors={data.mentors} onSaved={(t) => setMsg(t)} />}
       {slotsFor && <SlotsDrawer m={slotsFor} onClose={() => setSlotsFor(null)} onSaved={(t) => { setMsg(t); load(); }} />}
       <div className="aa-card">
         <div className="aa-table-wrap">

@@ -41,6 +41,7 @@ export function publicProfile(p, { full = false, details = false } = {}) {
       expectedSalary: p.expectedSalary ?? '',
       hasCv: !!p.cvKey,
       cvName: p.cvName ?? '',
+      cvUpdatedAt: p.cvKey ? iso(p.cvUpdatedAt ?? p.updatedAt) : null,
     } : {}),
   };
 }
@@ -66,7 +67,7 @@ export async function directoryProfile(profile, media) {
   };
 }
 
-const PROFILE_FIELDS = ['name', 'headline', 'bio', 'location', 'mobile', 'expectedSalary', 'photoKey', 'cvKey', 'cvName', 'skills', 'experience', 'education', 'mentor', 'mentee', 'openToReferrals', 'focusAreas'];
+const PROFILE_FIELDS = ['name', 'headline', 'bio', 'location', 'mobile', 'expectedSalary', 'photoKey', 'cvKey', 'cvName', 'cvUpdatedAt', 'skills', 'experience', 'education', 'mentor', 'mentee', 'openToReferrals', 'focusAreas'];
 function cleanPatch(patch) {
   const out = {};
   for (const k of PROFILE_FIELDS) if (patch[k] !== undefined) out[k] = patch[k];
@@ -771,6 +772,8 @@ export function publicApplication(a) {
     ...(a.guest ? { guest: { email: a.guest.email ?? '', phone: a.guest.phone ?? '' } } : {}),
     // Put forward by a talent partner on the candidate's behalf.
     ...(a.addedBy ? { addedBy: { id: a.addedBy.id, name: a.addedBy.name ?? '' } } : {}),
+    // The ATS match the applicant saw for the CV they sent (0-100), when known.
+    ...(Number.isFinite(a.atsScore) ? { atsScore: a.atsScore } : {}),
     createdAt: iso(a.createdAt),
   };
 }
@@ -842,7 +845,7 @@ export function createMemoryJobStore() {
       for (const [aid, a] of apps) if (a.jobId === id) apps.delete(aid);
       return jobs.delete(id);
     },
-    async apply({ jobId, userId, userName, note, cvKey, cvName, guest, addedBy }) {
+    async apply({ jobId, userId, userName, note, cvKey, cvName, guest, addedBy, atsScore }) {
       const existing = [...apps.values()].find((a) => a.jobId === jobId && a.userId === userId);
       if (existing) {
         if (note) existing.note = note;
@@ -850,7 +853,7 @@ export function createMemoryJobStore() {
         if (guest) { existing.guest = guest; existing.userName = userName ?? existing.userName; }
         return { ...existing };
       }
-      const app = { id: id12(), jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now(), ...(cvKey ? { cvKey, cvName: cvName ?? '' } : {}), ...(guest ? { guest } : {}), ...(addedBy ? { addedBy } : {}) };
+      const app = { id: id12(), jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now(), ...(cvKey ? { cvKey, cvName: cvName ?? '' } : {}), ...(guest ? { guest } : {}), ...(addedBy ? { addedBy } : {}), ...(Number.isFinite(atsScore) ? { atsScore } : {}) };
       apps.set(app.id, app);
       return { ...app };
     },
@@ -913,7 +916,7 @@ export function createMemoryJobStore() {
 function mongoJobStore(jobsCol, appsCol, ObjectId) {
   const oid = (id) => (typeof id === 'string' && ObjectId.isValid(id) ? new ObjectId(id) : null);
   const toJob = (d) => d && { id: d._id.toString(), ...pickJob(d), createdAt: d.createdAt };
-  const toApp = (d) => d && { id: d._id.toString(), jobId: d.jobId, userId: d.userId, userName: d.userName ?? '', note: d.note ?? '', status: d.status ?? 'applied', createdAt: d.createdAt, ...(d.cvKey ? { cvKey: d.cvKey, cvName: d.cvName ?? '' } : {}), ...(d.guest ? { guest: d.guest } : {}), ...(d.addedBy ? { addedBy: d.addedBy } : {}) };
+  const toApp = (d) => d && { id: d._id.toString(), jobId: d.jobId, userId: d.userId, userName: d.userName ?? '', note: d.note ?? '', status: d.status ?? 'applied', createdAt: d.createdAt, ...(d.cvKey ? { cvKey: d.cvKey, cvName: d.cvName ?? '' } : {}), ...(d.guest ? { guest: d.guest } : {}), ...(d.addedBy ? { addedBy: d.addedBy } : {}), ...(Number.isFinite(d.atsScore) ? { atsScore: d.atsScore } : {}) };
   const filterFrom = (f) => {
     const q = {};
     if (f.activeOnly) q.active = { $ne: false };
@@ -961,7 +964,7 @@ function mongoJobStore(jobsCol, appsCol, ObjectId) {
       const res = await jobsCol.deleteOne({ _id });
       return res.deletedCount > 0;
     },
-    async apply({ jobId, userId, userName, note, cvKey, cvName, guest, addedBy }) {
+    async apply({ jobId, userId, userName, note, cvKey, cvName, guest, addedBy, atsScore }) {
       const existing = await appsCol.findOne({ jobId, userId });
       if (existing) {
         const set = {};
@@ -971,7 +974,7 @@ function mongoJobStore(jobsCol, appsCol, ObjectId) {
         if (Object.keys(set).length) await appsCol.updateOne({ _id: existing._id }, { $set: set });
         return toApp(await appsCol.findOne({ _id: existing._id }));
       }
-      const doc = { jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now(), ...(cvKey ? { cvKey, cvName: cvName ?? '' } : {}), ...(guest ? { guest } : {}), ...(addedBy ? { addedBy } : {}) };
+      const doc = { jobId, userId, userName: userName ?? '', note: note ?? '', status: 'applied', createdAt: now(), ...(cvKey ? { cvKey, cvName: cvName ?? '' } : {}), ...(guest ? { guest } : {}), ...(addedBy ? { addedBy } : {}), ...(Number.isFinite(atsScore) ? { atsScore } : {}) };
       const res = await appsCol.insertOne(doc);
       return toApp({ ...doc, _id: res.insertedId });
     },

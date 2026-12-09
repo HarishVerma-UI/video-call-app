@@ -2,7 +2,8 @@
 // search bar that searches the page you're on.
 
 const { test, expect } = require('@playwright/test');
-const { signUpAndSignIn, openStudio, savedProfile, uploadExampleCv } = require('./career-helpers');
+const { signUpAndSignIn, openStudio, savedProfile, uploadExampleCv, makePdf } = require('./career-helpers');
+const { registerUser } = require('./helpers');
 
 test.use({ launchOptions: { slowMo: 0 } });
 test.describe.configure({ timeout: 120_000 });
@@ -62,52 +63,122 @@ test.describe('One CV everywhere', () => {
   });
 });
 
-test.describe('Apply with a CV', () => {
-  test('pick the main CV or make one for the job, add a keyword, apply; the recruiter gets the CV', async ({ page, request }) => {
+test.describe('Apply with one CV', () => {
+  test('a strong ATS match applies in one click with the profile CV (⚡ Easy Apply)', async ({ page, request }) => {
     const H = await admin(request);
     const title = `Angular Lead ${tag()}`;
     const job = (await (await request.post('/api/recruiter/jobs', { headers: H, data: {
-      title, company: 'Initech', description: 'Lead our Angular front end.', requirements: ['Angular, TypeScript, Storybook'], skills: ['Angular', 'TypeScript', 'Storybook'],
+      title, company: 'Initech', description: 'Lead our Angular front end.', skills: ['Angular', 'TypeScript', 'RxJS'],
     } })).json()).job;
-
-    const { token } = await signUpAndSignIn(page, request, 'Applying Member');
+    const { token } = await signUpAndSignIn(page, request, 'Easy Member');
     await uploadExampleCv(page, 'tech');
     await request.put('/api/profile', { headers: { Authorization: `Bearer ${token}` }, data: { bio: 'Front-end lead who ships design systems and fast web apps.' } });
 
     await page.goto('/jobs');
     const card = page.getByTestId('job-card').filter({ hasText: title });
-    await card.getByTestId('apply-job').click();
-
-    // Step 1: the main CV is listed with a score for this job
-    const list = page.getByTestId('apply-cv-list');
-    await expect(list.getByTestId('apply-cv-option').first()).toContainText('Main CV');
-    await expect(page.getByText('Missing from this CV:')).toBeVisible();
-
-    // Create a CV for this job: a copy, edited here; the main CV is not touched
-    await page.getByTestId('apply-create-cv').click();
-    await expect(page.getByTestId('apply-edit')).toContainText(`CV for ${title}, Initech`);
-    await page.getByRole('button', { name: '+ storybook', exact: true }).click();
-    await page.getByTestId('apply-back').click();
-    await expect(list.getByTestId('apply-cv-option').filter({ hasText: 'Made for this job' })).toBeVisible();
-    await expect(page.locator('.apply-cv__row.is-on')).toContainText(`CV for ${title}`);
-
-    await page.locator('#apply-note').fill('Happy to talk.');
-    await page.getByTestId('submit-application').click();
-    // the popup closes and the Jobs page confirms it
-    await expect(page.getByTestId('apply-toast')).toContainText(`with “CV for ${title}, Initech”`, { timeout: 30_000 });
-    await expect(page.getByTestId('apply-modal')).toHaveCount(0);
+    await expect(card.getByTestId('job-match')).toContainText('ATS match');
+    await expect(card.getByTestId('job-match')).toHaveClass(/jmatch--ats-good/);
+    await expect(card.getByTestId('apply-job')).toHaveText('Customize CV / cover note');
+    await card.getByTestId('easy-apply').click();
+    await expect(page.getByTestId('apply-toast')).toContainText(`Applied to ${title} at Initech with “tech-cv.txt”`, { timeout: 30_000 });
+    await expect(card.locator('.jcard__applied')).toBeVisible();
+    await expect(card.getByTestId('easy-apply')).toHaveCount(0);
     await expect(card.getByTestId('apply-job')).toBeDisabled();
 
-    // the recruiter sees the attached CV; the member sees which CV was sent
     const apps = (await (await request.get(`/api/recruiter/jobs/${job.id}/applicants`, { headers: H })).json()).applicants;
-    expect(apps[0].cvName).toBe(`CV for ${title}, Initech`);
-    expect(apps[0].cvUrl).toBeTruthy();
-    const pdf = await request.get(apps[0].cvUrl);
-    expect(pdf.ok()).toBeTruthy();
-    expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
-    await expect.poll(async () => (await workspace(request, token)).apps.some((a) => a.role === title && a.status === 'applied'), { timeout: 10_000 }).toBe(true);
-    const store = await workspace(request, token);
-    expect(mainCv(store).sections.find((s) => s.kind === 'skills').items.some((i) => /storybook/i.test(i.title))).toBe(false);
+    expect(apps).toHaveLength(1);
+    expect(apps[0].cvName).toBe('tech-cv.txt');
+    expect(apps[0].atsScore).toBeGreaterThanOrEqual(70);
+  });
+
+  test('a low match opens the review popup: CV prep mentor, upload a CV for this job, keep or replace the default', async ({ page, request }) => {
+    const H = await admin(request);
+    const t = tag();
+    const mk = async (n) => (await (await request.post('/api/recruiter/jobs', { headers: H, data: {
+      title: `Platform Engineer ${n} ${t}`, company: 'Hooli', description: 'Run our Kubernetes platform.', skills: ['Kubernetes', 'Terraform', 'Go', 'India'],
+    } })).json()).job;
+    const job1 = await mk('One');
+    const job2 = await mk('Two');
+    // A CV mentor, picked by the admin for CV prep.
+    const mentor = await registerUser(request, 'Meera CV Mentor');
+    const MH = { Authorization: `Bearer ${mentor.token}` };
+    await request.put('/api/profile', { headers: MH, data: { headline: 'CV coach for platform roles', mentor: true, skills: ['Kubernetes', 'ATS'] } });
+    const slot = new Date(Date.now() + 30 * 3600_000); slot.setMinutes(0, 0, 0);
+    expect((await request.put('/api/mentor/studio/settings', { headers: MH, data: { tracks: ['cv'], accepting: true, slots: [slot.toISOString()], tz: 'UTC' } })).ok()).toBeTruthy();
+    expect((await request.put('/api/admin/mentors/cv-prep', { headers: H, data: { mode: 'pick', mentorId: mentor.user.id } })).ok()).toBeTruthy();
+    try {
+      const { token } = await signUpAndSignIn(page, request, 'Review Member');
+      await uploadExampleCv(page, 'tech');
+      await request.put('/api/profile', { headers: { Authorization: `Bearer ${token}` }, data: { bio: 'Front-end lead who ships design systems and fast web apps.' } });
+
+      await page.goto('/jobs');
+      const card = page.getByTestId('job-card').filter({ hasText: job1.title });
+      await expect(card.getByTestId('job-match')).toHaveClass(/jmatch--ats-low/);
+      await expect(card.getByTestId('easy-apply')).toHaveCount(0);
+      await expect(card.getByTestId('apply-job')).toHaveText(/Review & Apply \(\d+% match\)/);
+      await card.getByTestId('apply-job').click();
+
+      const modal = page.getByTestId('apply-modal');
+      await expect(modal.getByTestId('apply-cv-name')).toHaveText('tech-cv.txt');
+      await expect(modal.getByTestId('apply-active-cv')).toContainText('Default profile CV');
+      // only real skills are listed as missing (not "India" or the company)
+      await expect(modal.getByTestId('apply-missing')).toHaveCount(3);
+      await expect(modal.getByTestId('apply-skills')).not.toContainText('India');
+      await modal.getByTestId('apply-missing').first().click();
+      await expect(modal.getByTestId('apply-tip')).toContainText('Only add it if you really have it');
+      // low match → the CV mentor the admin picked
+      await expect(modal.getByTestId('apply-mentor')).toHaveCount(1);
+      await expect(modal.getByTestId('apply-mentor')).toContainText('Meera CV Mentor');
+      await expect(modal.getByTestId('apply-book-mentor')).toHaveAttribute('href', `/mentors?mentor=${mentor.user.id}`);
+      await expect(modal.locator('#apply-note')).toHaveCount(0);
+
+      // upload a CV for this job: it is read and re-scored
+      await modal.getByTestId('apply-replace-cv').click();
+      const pdf = makePdf(['Ravi Kumar', 'Platform Engineer', 'Summary', 'Platform engineer running Kubernetes on AWS with Terraform.', 'Skills', 'Kubernetes, Terraform, Go, Docker', 'Experience', 'Platform Engineer at Hooli 2020 - Present', 'Ran Kubernetes for 40 services.']);
+      await modal.getByTestId('apply-cv-file').setInputFiles({ name: 'platform-cv.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await expect(modal.getByTestId('apply-cv-name')).toHaveText('platform-cv.pdf', { timeout: 20_000 });
+      await expect(modal.getByTestId('apply-score')).toHaveClass(/is-good/);
+      await expect(modal.getByTestId('apply-strong')).toBeVisible();
+      await expect(modal.getByTestId('apply-mentors')).toHaveCount(0);
+      await expect(modal.getByTestId('apply-set-default')).not.toBeChecked();
+
+      // revert, then use it again
+      await modal.getByTestId('apply-revert').click();
+      await expect(modal.getByTestId('apply-cv-name')).toHaveText('tech-cv.txt');
+      await modal.getByTestId('apply-replace-cv').click();
+      await modal.getByTestId('apply-cv-file').setInputFiles({ name: 'platform-cv.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await expect(modal.getByTestId('apply-cv-name')).toHaveText('platform-cv.pdf', { timeout: 20_000 });
+
+      await modal.getByTestId('apply-add-note').click();
+      await modal.locator('#apply-note').fill('Happy to talk.');
+      await expect(modal.getByTestId('submit-application')).toHaveText('Apply with platform-cv.pdf');
+      await modal.getByTestId('submit-application').click();
+      await expect(page.getByTestId('apply-toast')).toContainText('with “platform-cv.pdf”', { timeout: 30_000 });
+      await expect(page.getByTestId('apply-modal')).toHaveCount(0);
+      let apps = (await (await request.get(`/api/recruiter/jobs/${job1.id}/applicants`, { headers: H })).json()).applicants;
+      expect(apps[0].cvName).toBe('platform-cv.pdf');
+      expect(apps[0].note).toBe('Happy to talk.');
+      expect(apps[0].atsScore).toBeGreaterThanOrEqual(70);
+      // the profile CV is unchanged
+      expect((await savedProfile(request, token)).cvName).toBe('tech-cv.txt');
+
+      // second job: this time make it the default profile CV
+      const card2 = page.getByTestId('job-card').filter({ hasText: job2.title });
+      await card2.getByTestId('apply-job').click();
+      await modal.getByTestId('apply-replace-cv').click();
+      await modal.getByTestId('apply-cv-file').setInputFiles({ name: 'platform-cv.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await expect(modal.getByTestId('apply-cv-name')).toHaveText('platform-cv.pdf', { timeout: 20_000 });
+      await modal.getByTestId('apply-set-default').check();
+      await modal.getByTestId('submit-application').click();
+      await expect(page.getByTestId('apply-toast')).toContainText(job2.title, { timeout: 30_000 });
+      await expect.poll(async () => (await savedProfile(request, token)).cvName, { timeout: 15_000 }).toBe('platform-cv.pdf');
+      await expect.poll(async () => (await savedProfile(request, token)).headline, { timeout: 15_000 }).toBe('Platform Engineer');
+      apps = (await (await request.get(`/api/recruiter/jobs/${job2.id}/applicants`, { headers: H })).json()).applicants;
+      expect(apps[0].cvName).toBe('platform-cv.pdf');
+    } finally {
+      await request.put('/api/admin/mentors/cv-prep', { headers: H, data: { mode: 'rotate' } });
+      await request.put('/api/mentor/studio/settings', { headers: MH, data: { tracks: ['cv'], accepting: false, slots: [], tz: 'UTC' } });
+    }
   });
 });
 

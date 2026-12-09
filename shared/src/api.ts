@@ -134,6 +134,41 @@ export interface Profile {
   /** Your own CV's storage key (only on your own profile; used to undo a CV upload). */
   cvKey?: string;
   cvUrl?: string | null;
+  /** When the profile CV last changed (your own profile only). */
+  cvUpdatedAt?: string | null;
+}
+
+/** A CV uploaded for one job, read by the server (POST /api/cv/analyze-for-job). */
+export interface CvForJob {
+  /** The stored file: pass it to applyToJob as `tempCvId`. */
+  tempCvId: string;
+  fileName: string;
+  contentType: string;
+  previewUrl: string | null;
+  parsed: ParsedCv;
+}
+/** A mentor suggested for CV prep in the apply popup. */
+export interface CvPrepMentor {
+  userId: string; name: string; headline: string; photoUrl: string | null;
+  skills: string[]; matchedSkills: string[];
+  rating: { avg: number | null; count: number }; sessionsDone: number;
+  price: MentorPrice | null; verified: boolean; nextSlot: string | null;
+}
+/** How CV prep mentors are chosen: one picked by an admin, or CV mentors in turn. */
+export interface CvPrepConfig { mode: 'rotate' | 'pick'; mentorId: string; pool: { userId: string; name: string }[] }
+export interface ApplyInput {
+  /** Cover note (`note` is the older name). */
+  coverNote?: string; note?: string;
+  /** Send the CV on your profile. */
+  useDefaultCv?: boolean;
+  /** A CV uploaded for this job (from analyzeCvForJob). */
+  tempCvId?: string;
+  /** Make that upload your profile CV too. */
+  setAsDefault?: boolean;
+  /** The ATS match you saw for the CV you send (0-100). */
+  atsScore?: number | null;
+  /** A CV rendered and uploaded by the app (kind 'cv'). */
+  cvKey?: string; cvName?: string;
 }
 
 /** Full candidate profile shown to staff in the people directory (read-only). */
@@ -499,6 +534,8 @@ export interface JobApplication {
   job?: Job;
   /** The applicant's profile, included in the admin applicants list. */
   profile?: Profile;
+  /** ATS match the applicant saw for the CV they sent (0-100). */
+  atsScore?: number;
   /** Applied from the public site without an account: how to reach them. */
   guest?: { email: string; phone: string };
   /** A talent partner put this candidate forward. */
@@ -933,8 +970,14 @@ export interface ApiClient {
   /** A single job's full details (with match score + whether you applied). */
   job(id: string): Promise<{ job: Job }>;
   /** Apply to a job with an optional cover note. */
-  /** `cvKey`/`cvName`: a CV picked for this job (uploaded first, kind 'cv'). */
-  applyToJob(id: string, input?: { note?: string; cvKey?: string; cvName?: string }): Promise<{ application: JobApplication }>;
+  /** One application per job (409 `already-applied` after that). See ApplyInput for the CV choices. */
+  applyToJob(id: string, input?: ApplyInput): Promise<{ application: JobApplication; defaultCv?: { cvName: string; cvUpdatedAt: string | null } }>;
+  /** Upload a CV for one job; the server stores and reads it. */
+  analyzeCvForJob(file: File | Blob, fileName: string, jobId: string): Promise<CvForJob>;
+  /** Up to `limit` CV prep mentors (empty when there are none). */
+  recommendedMentors(skills: string[], limit?: number): Promise<{ mentors: CvPrepMentor[] }>;
+  adminCvPrep(): Promise<CvPrepConfig>;
+  adminSaveCvPrep(input: { mode: 'rotate' | 'pick'; mentorId?: string }): Promise<CvPrepConfig>;
   /** Jobs you've applied to, newest first, each with its status. */
   myApplications(): Promise<{ applications: JobApplication[] }>;
 
@@ -1260,6 +1303,24 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     },
     job: (id) => request('GET', `/api/jobs/${encodeURIComponent(id)}`),
     applyToJob: (id, input = {}) => request('POST', `/api/jobs/${encodeURIComponent(id)}/apply`, input),
+    analyzeCvForJob: async (file, fileName, jobId) => {
+      const fd = new FormData();
+      fd.append('jobId', jobId);
+      fd.append('file', file, fileName);
+      const token = getToken();
+      let res: Response;
+      try {
+        res = await fetch(`${baseUrl}/api/cv/analyze-for-job`, { method: 'POST', headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: fd });
+      } catch {
+        throw new ApiError(0, null);
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new ApiError(res.status, data);
+      return data as CvForJob;
+    },
+    recommendedMentors: (skills, limit = 2) => request('GET', `/api/mentors/recommended?skills=${encodeURIComponent(skills.join(','))}&limit=${limit}`),
+    adminCvPrep: () => request('GET', '/api/admin/mentors/cv-prep'),
+    adminSaveCvPrep: (input) => request('PUT', '/api/admin/mentors/cv-prep', input),
     myApplications: () => request('GET', '/api/applications'),
     adminListJobs: ({ page = 1, limit = 25, search = '', status = '', category = '' } = {}) => {
       const q = new URLSearchParams({ page: String(page), limit: String(limit) });

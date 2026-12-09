@@ -49,13 +49,11 @@ test('admin hides the Resume section; members lose Resume and Tailor, but still 
     await expect(card).toBeVisible();
     await expect(card.getByTestId('tailor-cv')).toHaveCount(0);
 
-    // Apply still works with the main CV; no editing or tailoring in the popup.
+    // Apply still works with the profile CV: one CV, no editing or tailoring in the popup.
     await card.getByTestId('apply-job').click();
     const modal = page.getByTestId('apply-modal');
-    await expect(modal.getByTestId('apply-cv-option').first()).toContainText('Main CV');
-    await expect(modal.locator('.apply-cv__steps')).not.toContainText('Tailor it');
-    await expect(modal.getByTestId('apply-edit-cv')).toHaveCount(0);
-    await expect(modal.getByTestId('apply-create-cv')).toHaveCount(0);
+    await expect(modal.getByTestId('apply-active-cv')).toContainText('Default profile CV');
+    await expect(modal.getByTestId('apply-edit')).toHaveCount(0);
     await modal.getByTestId('submit-application').click();
     await expect(page.getByTestId('apply-toast')).toBeVisible({ timeout: 30_000 });
     await expect(card.getByTestId('apply-job')).toBeDisabled();
@@ -79,10 +77,8 @@ test('admin hides the Resume section; members lose Resume and Tailor, but still 
     await card2.getByTestId('apply-job').click();
     const m2 = p2.getByTestId('apply-modal');
     await expect(m2).toBeVisible();
-    // Their CV is listed (or, if the copy isn't there yet, one click makes it from the profile).
-    if (await m2.getByTestId('apply-make-cv').isVisible()) await m2.getByTestId('apply-make-cv').click();
-    await expect(m2.getByTestId('apply-cv-option').first()).toBeVisible({ timeout: 15_000 });
-    await expect(m2.getByTestId('apply-edit-cv')).toHaveCount(0);
+    // The CV they just uploaded is the one CV the popup applies with.
+    await expect(m2.getByTestId('apply-cv-name')).toHaveText('tech-cv.txt', { timeout: 15_000 });
     await m2.getByTestId('submit-application').click();
     await expect(p2.getByTestId('apply-toast')).toBeVisible({ timeout: 30_000 });
     await ctx2.close();

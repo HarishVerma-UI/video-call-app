@@ -13,6 +13,8 @@
 //   PUT    /api/mentor/studio/settings               { tracks, accepting, slots, tz }           [mentor]
 //   GET    /api/mentor/sessions/:id/mentee           the mentee's profile and CV link           [the mentor]
 //   GET    /api/admin/mentor-sessions                every session, filters, summary            [super admin]
+//   GET    /api/mentors/recommended?skills=&limit=2  CV prep mentors for a job application     [signed in]
+//   GET|PUT /api/admin/mentors/cv-prep               { mode: 'rotate'|'pick', mentorId }         [super admin]
 //
 // A background tick (every minute) emails both sides a reminder before a confirmed
 // session, closes sessions once they are over (and emails both a "rate your session"
@@ -35,6 +37,10 @@ const settingsKey = (userId) => `mentor.${userId}`;
 /** The session price, set by an admin per mentor: { amount (0 = free), currency }. */
 const priceKey = (userId) => `mentorprice.${userId}`;
 const verifiedKey = (userId) => `mentorverified.${userId}`;
+/** Who is suggested for CV prep when an applicant's ATS match is low. */
+const CV_PREP_KEY = 'cvprep.config';
+const CV_PREP_TURN_KEY = 'cvprep.turn';
+const CV_PREP_MODES = ['rotate', 'pick'];
 export const PRICE_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AUD'];
 const CUR_SYMBOL = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AUD: 'A$' };
 export function priceLabel(p) {
@@ -688,6 +694,87 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     });
   }
 
+  /* ---------- CV prep mentors (suggested in the apply popup) ---------- */
+  async function cvPrepConfig() {
+    const v = (await settings?.get(CV_PREP_KEY))?.value ?? {};
+    return { mode: CV_PREP_MODES.includes(v.mode) ? v.mode : 'rotate', mentorId: typeof v.mentorId === 'string' ? v.mentorId : '' };
+  }
+  /** CV mentors: mentors taking bookings with the CV Builder track, in a stable order. */
+  async function cvPrepPool() {
+    const { items } = await profiles.search({ role: 'mentor', limit: 1000 });
+    const pool = [];
+    for (const p of items) {
+      const st = await getSettings(p.userId);
+      if (st.accepting && st.tracks.includes('cv')) pool.push(p);
+    }
+    return pool.sort((a, b) => String(a.userId).localeCompare(String(b.userId)));
+  }
+  /**
+   * The mentors to suggest: the one an admin picked (while they take bookings), else
+   * CV mentors in turn (round robin), so requests spread evenly. Empty when there are none.
+   */
+  async function cvPrepPick(limit, excludeId) {
+    const cfg = await cvPrepConfig();
+    if (cfg.mode === 'pick' && cfg.mentorId && cfg.mentorId !== excludeId) {
+      const p = await profiles.get(cfg.mentorId);
+      if (p?.mentor && (await getSettings(cfg.mentorId)).accepting) return [{ ...p, userId: p.userId ?? cfg.mentorId }];
+    }
+    const pool = (await cvPrepPool()).filter((p) => p.userId !== excludeId);
+    if (!pool.length) return [];
+    const turn = Number((await settings.get(CV_PREP_TURN_KEY))?.value?.next) || 0;
+    const n = Math.min(limit, pool.length);
+    const out = Array.from({ length: n }, (_, i) => pool[(turn + i) % pool.length]);
+    await settings.set(CV_PREP_TURN_KEY, { next: (turn + n) % pool.length }, 'system');
+    return out;
+  }
+  // GET /api/mentors/recommended?skills=a,b&limit=2
+  async function recommended(req, res, url) {
+    const me = await requireUser(req);
+    const limit = Math.min(2, Math.max(1, Number(url.searchParams.get('limit')) || 2));
+    const wanted = String(url.searchParams.get('skills') || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean).slice(0, 30);
+    const picks = await cvPrepPick(limit, me.id);
+    const mentors = await Promise.all(picks.map(async (p) => {
+      const st = await getSettings(p.userId);
+      const done = (await sessions.find({ mentorId: p.userId, status: 'completed', limit: 5000 })).items;
+      const stars = done.map((x) => x.ratings?.mentor?.stars).filter(Boolean);
+      const skills = p.skills ?? [];
+      return {
+        userId: p.userId,
+        name: p.name ?? '',
+        headline: p.headline ?? '',
+        photoUrl: p.photoKey && media?.viewUrl ? await media.viewUrl(p.photoKey).catch(() => null) : null,
+        skills: skills.slice(0, 6),
+        matchedSkills: skills.filter((x) => wanted.includes(String(x).toLowerCase())).slice(0, 4),
+        rating: { avg: avg(stars), count: stars.length },
+        sessionsDone: done.length,
+        price: withLabel(await getPrice(p.userId)),
+        verified: await isVerified(p.userId),
+        nextSlot: (await openSlots(p.userId, st))[0] ?? null,
+      };
+    }));
+    sendJson(res, 200, { mentors });
+  }
+  // GET|PUT /api/admin/mentors/cv-prep → how CV prep mentors are chosen.
+  async function adminCvPrep(req, res) {
+    const admin = await requireAdmin(req);
+    if (req.method === 'PUT') {
+      const body = await readJson(req);
+      if (!CV_PREP_MODES.includes(body.mode)) throw new HttpError(400, 'Choose rotate or pick.');
+      const mentorId = body.mode === 'pick' ? String(body.mentorId ?? '') : '';
+      let name = '';
+      if (body.mode === 'pick') {
+        const p = mentorId ? await profiles.get(mentorId) : null;
+        if (!p?.mentor) throw new HttpError(400, 'Choose a mentor.', { fields: { mentorId: 'Choose a mentor.' } });
+        name = p.name ?? mentorId;
+      }
+      await settings.set(CV_PREP_KEY, { mode: body.mode, mentorId }, admin.id);
+      recordAudit({ ...actorOf(admin), action: 'set CV prep mentors', category: 'mentors', target: body.mode === 'pick' ? name : 'rotate between CV mentors' });
+    }
+    const cfg = await cvPrepConfig();
+    const pool = await cvPrepPool();
+    sendJson(res, 200, { ...cfg, pool: pool.map((p) => ({ userId: p.userId, name: p.name ?? '' })) });
+  }
+
   /* ---------- admin: mentors and their prices ---------- */
   async function requireAdmin(req) {
     const user = await requireUser(req);
@@ -880,6 +967,8 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     if (!sessions) return false;
     const m = req.method;
     if (path === '/api/mentors' && m === 'GET') return (await listMentors(req, res, url), true);
+    if (path === '/api/mentors/recommended' && m === 'GET') return (await recommended(req, res, url), true);
+    if (path === '/api/admin/mentors/cv-prep' && (m === 'GET' || m === 'PUT')) return (await adminCvPrep(req, res), true);
     if (path === '/api/mentors/book-session' && m === 'POST') return (await book(req, res), true);
     if (path === '/api/mentors/sessions' && m === 'GET') return (await mySessions(req, res), true);
     const act1 = path.match(/^\/api\/mentors\/sessions\/([a-f0-9]{24})\/(accept|decline|cancel|complete|rate)$/);
