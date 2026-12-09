@@ -1,4 +1,5 @@
 import {
+  ApiError,
   analyzeJobFit,
   canonicalSkill,
   jobCategoryLabel,
@@ -16,6 +17,8 @@ import { STATUS_LABEL } from '../applicationStatus';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Pager } from './Pager';
 import { ApplyWithCv } from './jobs/ApplyWithCv';
+import { ATS_GOOD, SingleCvApply } from './jobs/SingleCvApply';
+import './jobs/single-apply.css';
 import { ShareJob } from './jobs/ShareJob';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -122,12 +125,19 @@ function sortJobs(jobs: Job[], sort: JobSort): Job[] {
 /* ─── job card ─────────────────────────────────────────── */
 const Pin = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>;
 const Lock = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
-function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readiness }: {
+function JobCard({ job, onOpen, onView, onApply, onTailor, onEasyApply, easyBusy = false, scan = 'done', readiness }: {
   job: Job; onOpen: () => void; onView: () => void; onApply: () => void; onTailor?: () => void; scan?: CardScan; readiness?: Readiness;
+  /** One-click apply with the profile CV (shown for a strong ATS match on in-app jobs). */
+  onEasyApply?: () => void; easyBusy?: boolean;
 }) {
   const { t } = useTranslation();
   const { money } = useMoney();
   const sal = salaryText(job, money);
+  // In-app jobs: a strong ATS match with a ready profile applies in one click;
+  // a weaker match opens the popup to review the CV first.
+  const scored = typeof job.matchScore === 'number' && !job.applyUrl && !job.appliedByMe && scan === 'done';
+  const easy = scored && !!onEasyApply && (job.matchScore ?? 0) >= ATS_GOOD && !!readiness?.ready;
+  const review = scored && (job.matchScore ?? 0) < ATS_GOOD;
   return (
     <div className={`jcard${scan !== 'done' ? ` is-${scan}` : ''}`} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }} role="button" tabIndex={0} data-testid="job-card" data-scan={scan}>
       <div className="jcard__head">
@@ -143,7 +153,7 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readin
         {scan === 'queued' ? <span className="jscanbadge jscanbadge--queued">{t('scan.queued')}</span>
           : scan === 'scanning' ? <span className="jscanbadge">{t('scan.scanningFit')}</span>
           : typeof job.matchScore === 'number' && (
-            <span className={`jmatch jmatch--${matchBand(job.matchScore)}`} data-testid="job-match">{job.matchScore}%<small>{t('jobs.match')}</small></span>
+            <span className={`jmatch jmatch--${job.matchScore >= ATS_GOOD ? 'ats-good' : 'ats-low'}`} data-testid="job-match" title="ATS match of your profile CV with this job">{job.matchScore}%<small>ATS match</small></span>
           )}
         <ShareJob job={job} />
       </div>
@@ -181,15 +191,24 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, scan = 'done', readin
         >
           {t('jobs.view')}
         </button>
-        <button
-          className="btn btn--primary btn--small jcard__apply"
-          onClick={(e) => { e.stopPropagation(); onApply(); }}
-          disabled={job.appliedByMe && !job.applyUrl}
-          data-testid="apply-job"
-        >
-          {job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? t('jobs.applied') : t('jobs.apply')}
-        </button>
+        {easy ? (
+          <button className="btn btn--primary btn--small jcard__apply jcard__easy" onClick={(e) => { e.stopPropagation(); onEasyApply?.(); }} disabled={easyBusy} aria-busy={easyBusy} data-testid="easy-apply">
+            {easyBusy ? <><span className="jcard__spin" aria-hidden="true" />Applying…</> : '⚡ Easy Apply'}
+          </button>
+        ) : (
+          <button
+            className="btn btn--primary btn--small jcard__apply"
+            onClick={(e) => { e.stopPropagation(); onApply(); }}
+            disabled={job.appliedByMe && !job.applyUrl}
+            data-testid="apply-job"
+          >
+            {job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? `${t('jobs.applied')} ✓` : review ? `Review & Apply (${job.matchScore}% match)` : t('jobs.apply')}
+          </button>
+        )}
       </div>
+      {easy && !easyBusy && (
+        <button type="button" className="jcard__custom" onClick={(e) => { e.stopPropagation(); onApply(); }} data-testid="apply-job">Customize CV / cover note</button>
+      )}
     </div>
   );
 }
@@ -846,6 +865,22 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     setSelected((s) => (s && s.id === id ? { ...s, appliedByMe: true } : s));
     loadApps();
   };
+  /** ⚡ Easy Apply: send the profile CV in one click, then show "Applied ✓" and a toast. */
+  const [easyBusy, setEasyBusy] = useState<string | null>(null);
+  const easyApply = async (job: Job) => {
+    if (easyBusy) return;
+    setEasyBusy(job.id);
+    try {
+      await api.applyToJob(job.id, { useDefaultCv: true, atsScore: job.matchScore ?? null });
+      markApplied(job.id);
+      setApplied(`Applied to ${job.title} at ${job.company}${profile?.cvName ? ` with “${profile.cvName}”` : ''}. Track it under My applications.`);
+    } catch (ex) {
+      if (ex instanceof ApiError && ex.status === 409) { markApplied(job.id); setApplied(`You already applied to ${job.title}.`); }
+      else setApplied(ex instanceof Error ? `Couldn’t apply: ${ex.message}` : 'Couldn’t apply. Try again.');
+    } finally {
+      setEasyBusy(null);
+    }
+  };
   /** Apply, unless the profile isn't ready yet — then explain what's missing first. */
   const guardedApply = (job: Job) => {
     if (!readiness.ready && !job.appliedByMe) { setDrawerJob(null); setBlocking(job); return; }
@@ -889,7 +924,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
           onApplyJob={guardedApply}
           onOpenCareer={openCvExperts}
         />
-        {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={site.resume ? applyMode : 'apply'} tailoring={site.resume} completion={completion} onClose={() => setApplying(null)}
+        {applying && <ApplyPopup key={applying.id + applyMode} job={applying} tailor={site.resume && applyMode === 'tailor'} completion={completion} onClose={() => setApplying(null)}
           onApplied={(_a, cvName, external) => {
             markApplied(applying.id);
             setApplied(external
@@ -1037,6 +1072,8 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                         onView={() => openJob(j)}
                         onApply={() => guardedApply(j)}
                         onTailor={site.resume ? () => tailor(j) : undefined}
+                        onEasyApply={() => void easyApply(j)}
+                        easyBusy={easyBusy === j.id}
                       />
                     ))}
                   </div>
@@ -1057,7 +1094,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
         </aside>
       </div>
 
-      {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={site.resume ? applyMode : 'apply'} tailoring={site.resume} completion={completion} onClose={() => setApplying(null)}
+      {applying && <ApplyPopup key={applying.id + applyMode} job={applying} tailor={site.resume && applyMode === 'tailor'} completion={completion} onClose={() => setApplying(null)}
           onApplied={(_a, cvName, external) => {
             markApplied(applying.id);
             setApplied(external
@@ -1091,4 +1128,9 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
       {cv.fileInput}
     </section>
   );
+}
+
+/** Tailor my CV keeps its editor; applying uses the single-CV popup. */
+function ApplyPopup({ tailor, ...p }: { tailor: boolean } & Parameters<typeof SingleCvApply>[0]) {
+  return tailor ? <ApplyWithCv {...p} mode="tailor" tailoring /> : <SingleCvApply {...p} />;
 }

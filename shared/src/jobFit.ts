@@ -125,8 +125,29 @@ export interface JobFit {
   levelGap: boolean;
 }
 
+/**
+ * Words recruiters sometimes put in skill tags that are not skills (places, levels,
+ * job words, filler). They never count towards a match or show up as "missing".
+ */
+const NOT_SKILLS = new Set([
+  'india', 'usa', 'uk', 'us', 'europe', 'asia', 'apac', 'emea', 'global', 'remote', 'hybrid', 'onsite', 'on-site', 'office',
+  'bengaluru', 'bangalore', 'pune', 'hyderabad', 'chennai', 'mumbai', 'delhi', 'noida', 'gurgaon', 'gurugram', 'kolkata', 'ahmedabad',
+  'center', 'centre', 'later', 'engineer', 'engineering', 'developer', 'development', 'senior', 'junior', 'lead', 'principal', 'staff',
+  'intern', 'internship', 'manager', 'associate', 'architect', 'specialist', 'consultant', 'analyst', 'team', 'teams', 'role', 'job',
+  'it', 'software', 'technology', 'tech', 'delivery', 'services', 'solutions', 'company', 'experience', 'years', 'year', 'work', 'working',
+  'strong', 'good', 'excellent', 'skills', 'skill', 'knowledge', 'ability', 'full-time', 'part-time', 'contract', 'permanent', 'immediate',
+  'and', 'or', 'the', 'with', 'etc', 'other', 'plus', 'nice to have', 'must have',
+]);
+/** True for a real technical skill or tool (not a place, level or filler word). */
+export function isTechnicalSkill(s: string, extraStop: string[] = []): boolean {
+  const k = canonicalSkill(s);
+  if (!k || /^\d+(\.\d+)?\+?$/.test(k)) return false;
+  if (NOT_SKILLS.has(k)) return false;
+  return !extraStop.some((w) => w && canonicalSkill(w) === k);
+}
+
 export function analyzeJobFit(
-  job: Pick<Job, 'skills' | 'description' | 'requirements' | 'experience' | 'title'>,
+  job: Pick<Job, 'skills' | 'description' | 'requirements' | 'experience' | 'title'> & { company?: string; country?: string },
   profile: Pick<Profile, 'skills' | 'headline' | 'focusAreas'> & { bio?: string; experience?: Experience[] } | null | undefined,
 ): JobFit {
   const jdText = [job.title, job.description, ...(job.requirements ?? [])].join('\n');
@@ -134,9 +155,11 @@ export function analyzeJobFit(
   // Required skills: the job's tags, plus vocabulary skills named in the description.
   const weight = new Map<string, number>();
   const tagged = new Set<string>();
+  // The employer's own name and country are not skills either.
+  const stop = [job.company ?? '', job.country ?? '', ...(job.company ?? '').split(/[\s,–-]+/).filter((w) => w.length > 2)];
   for (const s of job.skills ?? []) {
     const key = canonicalSkill(s);
-    if (!key) continue;
+    if (!key || !isTechnicalSkill(key, stop)) continue;
     tagged.add(key);
     weight.set(key, (weight.get(key) ?? 0) + 2 + countIn(jdText, key));
   }
@@ -184,4 +207,18 @@ export function analyzeJobFit(
     minYears,
     levelGap: years !== null && years < minYears,
   };
+}
+
+/** What a CV read by the server says, scored against a job with the same rule as the job cards. */
+export function analyzeCvFit(
+  job: Parameters<typeof analyzeJobFit>[0],
+  cv: { skills?: string[]; headline?: string; summary?: string; experience?: Experience[] } | null | undefined,
+): JobFit {
+  return analyzeJobFit(job, cv ? { skills: cv.skills ?? [], headline: cv.headline ?? '', focusAreas: [], bio: cv.summary ?? '', experience: cv.experience ?? [] } : null);
+}
+
+/** A one-line CV bullet to show how to add a missing skill (only if you really have it). */
+export function skillBulletTip(skill: string, role?: { title?: string; company?: string } | null): string {
+  const where = role?.company ? ` at ${role.company}` : role?.title ? ` as ${role.title}` : '';
+  return `Used ${skill} to build [what you shipped]${where}, [a result with a number, e.g. cut load time by 30%].`;
 }

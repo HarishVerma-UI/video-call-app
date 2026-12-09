@@ -320,22 +320,92 @@ export function createSocial(deps) {
       });
     }
     const body = await readJson(req);
-    const note = str(body.note, 2000);
-    // Optional: the CV picked for this job (rendered + uploaded by the applicant). It must
-    // be the applicant's own file; without one, recruiters see the profile CV.
+    // `coverNote` is the new name; `note` still works.
+    const note = str(body.coverNote ?? body.note, 2000);
+    // One application per person and job (jobs on other sites can be marked again).
+    if (!job.applyUrl && await jobs.hasApplied(id, me.id)) {
+      const mine = (await jobs.applicationsForUser(me.id)).find((a) => a.jobId === id);
+      throw new HttpError(409, 'You already applied to this job.', { code: 'already-applied', application: publicApplication(mine) });
+    }
+    // Which CV goes with it:
+    //   tempCvId    a CV uploaded for this job (POST /api/cv/analyze-for-job), or
+    //   cvKey       a CV rendered and uploaded by the applicant (older clients), or
+    //   useDefaultCv the CV on their profile (copied onto the application, so a later
+    //                CV change never alters what this employer received).
+    // Without any, recruiters see the profile CV.
     let cvKey;
     let cvName;
-    if (typeof body.cvKey === 'string' && body.cvKey) {
-      cvKey = body.cvKey.slice(0, 300);
+    const picked = typeof body.tempCvId === 'string' && body.tempCvId ? body.tempCvId : typeof body.cvKey === 'string' && body.cvKey ? body.cvKey : '';
+    if (picked) {
+      cvKey = picked.slice(0, 300);
       if (!isOwnedMediaKey('cv', me.id, cvKey) || !(await media.hasFile(cvKey))) {
         throw new HttpError(400, 'The CV for this application is invalid or unavailable. Pick it again.');
       }
-      cvName = safeFilename(body.cvName || 'CV.pdf');
+      cvName = safeFilename(body.cvName || body.fileName || 'CV.pdf');
+    } else if (body.useDefaultCv === true) {
+      if (!profile?.cvKey) throw new HttpError(400, 'Add a CV to your profile first, then apply.', { code: 'no-default-cv' });
+      cvKey = profile.cvKey;
+      cvName = profile.cvName || 'CV';
     }
-    const application = await jobs.apply({ jobId: id, userId: me.id, userName: me.name, note, cvKey, cvName });
+    const score = Number(body.atsScore);
+    const atsScore = body.atsScore !== undefined && body.atsScore !== null && Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : undefined;
+    const application = await jobs.apply({ jobId: id, userId: me.id, userName: me.name, note, cvKey, cvName, atsScore });
+    // "Save as my new default profile CV": the uploaded file becomes the profile CV.
+    let defaultCv;
+    if (body.setAsDefault === true && picked && cvKey !== profile?.cvKey) {
+      const saved = await profiles.upsert(me.id, { cvKey, cvName, cvUpdatedAt: new Date() });
+      defaultCv = { cvName: saved.cvName ?? cvName, cvUpdatedAt: saved.cvUpdatedAt instanceof Date ? saved.cvUpdatedAt.toISOString() : saved.cvUpdatedAt ?? null };
+    }
     log(`job application ${me.id} -> ${id}`);
     recordAudit({ ...actorOf(me), action: 'applied to a job', category: 'jobs', target: `${job.title} · ${job.company}` });
-    sendJson(res, 201, { application: publicApplication(application) });
+    sendJson(res, 201, { application: publicApplication(application), ...(defaultCv ? { defaultCv } : {}) });
+  }
+
+  /**
+   * POST /api/cv/analyze-for-job  (multipart: file, jobId)
+   * Stores a CV uploaded for one job (PDF/DOC/DOCX, 5 MB) as the applicant's own file and
+   * reads it. Returns the file id to apply with, a preview link, and what the CV says
+   * (skills, headline, summary, experience); the app scores it against the job with the
+   * same rule as the job cards, so both always show the same number.
+   */
+  async function analyzeCvForJob(req, res) {
+    const me = await requireUser(req);
+    if (!jobs) throw new HttpError(503, 'Jobs are not available.');
+    const limited = cvParseLimiter.hit(me.id);
+    if (!limited.ok) throw new HttpError(429, 'Too many CV uploads in a row. Wait a minute and try again.', { retryAfterSec: limited.retryAfterSec });
+    const { fields, files } = await readMultipart(req, 6 * 1024 * 1024);
+    const one = (k) => (Array.isArray(fields[k]) ? fields[k][0] : fields[k]) ?? '';
+    const jobId = str(one('jobId'), 64);
+    const job = jobId ? await jobs.byId(jobId).catch(() => null) : null;
+    if (!job || job.active === false) throw new HttpError(404, 'Job not found.');
+    const file = files.find((f) => f.field === 'file' || f.field === 'cv');
+    const ext = (file?.filename.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
+    const contentType = QUICK_APPLY_TYPES[ext];
+    if (!file || !file.data.length) throw new HttpError(400, 'Choose a CV file.', { fields: { file: 'Choose a CV file.' } });
+    if (!contentType) throw new HttpError(400, 'Upload a PDF or Word (.docx) file.', { fields: { file: 'Upload a PDF or Word file.' } });
+    if (file.data.length > 5 * 1024 * 1024) throw new HttpError(400, 'Your CV must be 5 MB or smaller.', { fields: { file: 'Max 5 MB.' } });
+    let key;
+    try {
+      key = await media.putFile({ userId: me.id, kind: 'cv', contentType, data: file.data });
+    } catch (err) {
+      if (err instanceof MediaError) throw new HttpError(err.status, err.message, { fields: { file: err.message } });
+      throw err;
+    }
+    let parsed;
+    try {
+      parsed = await parseCv(file.data, contentType, { aiExtract: cvAiExtract, pdfExtract });
+    } catch (err) {
+      log('cv analyze failed', err);
+      parsed = { name: '', email: '', phone: '', location: '', headline: '', summary: '', skills: [], experience: [], education: [], category: '', lowConfidence: true };
+    }
+    const fileName = safeFilename(file.filename) || `CV.${ext}`;
+    sendJson(res, 200, {
+      tempCvId: key,
+      fileName,
+      contentType,
+      previewUrl: await media.viewUrl(key).catch(() => null),
+      parsed,
+    });
   }
 
   async function myApplications(req, res) {
@@ -412,7 +482,10 @@ export function createSocial(deps) {
         throw new HttpError(400, `The ${kind === 'cv' ? 'CV' : 'photo'} upload is invalid or unavailable. Upload it again.`);
       }
       patch[field] = key;
-      if (field === 'cvKey') patch.cvName = safeFilename(b.cvName);
+      if (field === 'cvKey') {
+        patch.cvName = safeFilename(b.cvName);
+        if (key !== before?.cvKey) patch.cvUpdatedAt = new Date();
+      }
     }
     const saved = await profiles.upsert(user.id, patch);
     recordAudit({
@@ -784,6 +857,7 @@ export function createSocial(deps) {
     if (pathname === '/api/public/jobs' && m === 'GET') return (await listPublicJobs(req, res, url), true);
     if (pathname === '/api/public/quick-apply' && m === 'POST') return (await quickApply(req, res), true);
     if ((mm = pathname.match(/^\/api\/public\/jobs\/([^/]+)$/)) && m === 'GET') return (await getPublicJob(req, res, decodeURIComponent(mm[1])), true);
+    if (pathname === '/api/cv/analyze-for-job' && m === 'POST') return (await analyzeCvForJob(req, res), true);
     if ((mm = pathname.match(/^\/api\/jobs\/([^/]+)\/apply$/)) && m === 'POST') return (await applyJob(req, res, decodeURIComponent(mm[1])), true);
     if ((mm = pathname.match(/^\/api\/jobs\/([^/]+)$/)) && m === 'GET') return (await getJob(req, res, decodeURIComponent(mm[1])), true);
 

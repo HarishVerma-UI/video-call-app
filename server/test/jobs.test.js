@@ -81,7 +81,7 @@ test('filters narrow the list by category', async () => {
   assert.ok(nonTech.body.jobs.every((j) => j.category === 'non-tech'));
 });
 
-test('a member applies, sees it in My Applications, and re-applying is idempotent', async () => {
+test('a member applies, sees it in My Applications, and re-applying is refused', async () => {
   const created = await makeJob({ title: 'Apply Here' });
   const jobId = created.body.job.id;
   const u = await registerUser(t.base, 'Applicant One');
@@ -92,8 +92,10 @@ test('a member applies, sees it in My Applications, and re-applying is idempoten
   assert.equal(applied.body.application.status, 'applied');
   assert.equal(applied.body.application.note, 'Keen to join!');
 
-  // re-applying does not create a duplicate
-  await api(t.base, 'POST', `/api/jobs/${jobId}/apply`, { note: 'Updated note' }, u.token);
+  // re-applying is refused (409) and does not create a duplicate
+  const again = await api(t.base, 'POST', `/api/jobs/${jobId}/apply`, { note: 'Updated note' }, u.token);
+  assert.equal(again.status, 409);
+  assert.equal(again.body.code, 'already-applied');
 
   const mine = await api(t.base, 'GET', '/api/applications', null, u.token);
   assert.equal(mine.status, 200);
