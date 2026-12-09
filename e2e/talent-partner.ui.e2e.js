@@ -255,4 +255,91 @@ test.describe('UI: Talent partner tools', () => {
     expect(upd.salaryMax).toBe(900000);
     expect(upd.title).toBe(second.title);
   });
+  test('Write with AI: a corner chat box fills the job form; it minimises and the post goes out', async ({ page, request }) => {
+    const H = await adminHeaders(request);
+    const t = tag();
+    const partner = await registerUser(request, `Neha Partner ${t}`);
+    expect((await request.patch(`/api/admin/users/${partner.user.id}`, { headers: H, data: { role: 'recruiter' } })).ok()).toBe(true);
+    // The AI itself is mocked: this test is about the chat box and the form.
+    const draft = {
+      title: `Senior Angular Developer ${t}`, company: 'Acme Software', category: 'tech', type: 'full-time', experience: 'senior',
+      country: 'Bengaluru, IN', remote: false, salaryMin: 2500000, salaryMax: 4000000, salaryCurrency: '₹',
+      description: 'Build and own customer-facing Angular apps with a small product team, from design to release.',
+      requirements: ['5+ years with Angular', 'Strong TypeScript'], skills: ['Angular', 'TypeScript', 'RxJS'],
+    };
+    await page.route('**/api/recruiter/job-ai', (route) => (route.request().method() === 'GET'
+      ? route.fulfill({ json: { configured: true } })
+      : route.fulfill({ json: { reply: 'Done! I wrote the description, requirements and keywords. Anything to change?', suggestions: ['Make it shorter'], missing: [], ready: true, draft } })));
+
+    await useSession(page, partner);
+    await page.goto('/recruiter');
+    await partnerNav(page, 'Post a Job');
+    await page.getByTestId('job-mode-ai').click();
+    const chat = page.getByTestId('job-ai');
+    await expect(chat).toBeVisible();
+    await expect(chat).toHaveCSS('position', 'fixed');
+    await chat.getByRole('button', { name: 'Senior Angular Developer in Bengaluru, hybrid' }).click();
+    await expect(chat.getByTestId('job-ai-user')).toHaveText('Senior Angular Developer in Bengaluru, hybrid');
+    await expect(chat.getByTestId('job-ai-assistant').last()).toContainText('I wrote the description');
+    await expect(chat.getByTestId('job-ai-ready')).toContainText('Draft ready');
+
+    const form = page.getByTestId('job-form');
+    await expect(form.getByTestId('job-title')).toHaveValue(draft.title);
+    await expect(form.getByTestId('job-company')).toHaveValue('Acme Software');
+    await expect(form.getByLabel('Description')).toHaveValue(draft.description);
+    await expect(form.getByLabel('Skills (comma separated)')).toHaveValue('Angular, TypeScript, RxJS');
+
+    await chat.getByTestId('job-ai-minimise').click();
+    await expect(chat.getByTestId('job-ai-input')).toHaveCount(0);
+    await chat.getByTestId('job-ai-restore').click();
+    await expect(chat.getByTestId('job-ai-input')).toBeVisible();
+    await chat.getByTestId('job-ai-minimise').click();
+
+    await form.getByTestId('job-save').click();
+    await expect(form).toContainText(`Posted “${draft.title}”`);
+    await form.getByRole('button', { name: 'View my jobs' }).click();
+    await expect(page.locator('.aa-topbar__title')).toHaveText('My Jobs');
+    await expect(page.locator('.aa-table-wrap tbody tr', { hasText: draft.title })).toBeVisible();
+  });
+  test('admin menu groups fold away; Write with AI writes a status email into the editor', async ({ page, request }) => {
+    const login = await (await request.post('/api/auth/login', { data: { email: 'admin@example.test', password: 'admin-test-1234' } })).json();
+    await page.route('**/api/recruiter/job-ai', (route) => route.fulfill({ json: { configured: true } }));
+    await page.route('**/api/recruiter/mail-ai', async (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.status).toBe('Interview');
+      await route.fulfill({ json: { reply: 'Here is a detailed interview invite.', suggestions: ['More formal'], missing: [], ready: true,
+        draft: { subject: 'Interview for {{job_title}} at {{company}}', body: 'Hi {{first_name}},\n\nThank you for applying for {{job_title}} at {{company}}. We would like to invite you to an interview.\n\n{{note}}\n\nBest wishes,\n{{partner_name}}', button: 'View my application' } } });
+    });
+    await useSession(page, login);
+    await page.goto('/admin');
+    const nav = page.locator('.aa-nav');
+
+    // Fold "People & social": its sections hide, the count shows, and it stays folded after a reload.
+    const people = nav.getByTestId('nav-group').filter({ hasText: 'People & social' });
+    await expect(people).toHaveAttribute('aria-expanded', 'true');
+    await people.click();
+    await expect(people).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav.locator('.aa-nav__item', { hasText: 'Connections' })).toBeHidden();
+    await expect(people).toContainText('5');
+    await page.reload();
+    await expect(nav.getByTestId('nav-group').filter({ hasText: 'People & social' })).toHaveAttribute('aria-expanded', 'false');
+    await nav.getByTestId('nav-group').filter({ hasText: 'People & social' }).click();
+    await expect(nav.locator('.aa-nav__item', { hasText: 'Connections' })).toBeVisible();
+
+    // Status emails → Interview → Write with AI fills subject, message and button.
+    await nav.locator('.aa-nav__item', { hasText: 'Status emails' }).click();
+    await page.getByTestId('tpl-interview').click();
+    await page.getByTestId('tpl-ai').click();
+    const chat = page.getByTestId('mail-ai');
+    await expect(chat).toHaveCSS('position', 'fixed');
+    await expect(chat.getByTestId('mail-ai-assistant').first()).toContainText('“Interview” email');
+    await chat.getByRole('button', { name: 'Write it warm and detailed' }).click();
+    await expect(chat.getByTestId('mail-ai-assistant').last()).toContainText('detailed interview invite');
+    await expect(page.getByTestId('tpl-subject')).toHaveValue('Interview for {{job_title}} at {{company}}');
+    await expect(page.getByTestId('tpl-body')).toHaveValue(/We would like to invite you to an interview/);
+    await expect(page.getByTestId('tpl-save')).toBeEnabled();
+    await chat.getByTestId('mail-ai-close').click();
+    await expect(chat).toHaveCount(0);
+    await expect(page.getByTestId('tpl-ai')).toBeVisible();
+  });
 });

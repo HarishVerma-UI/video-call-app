@@ -249,6 +249,8 @@ export interface MentorCard {
   isMe: boolean;
   /** Set by an admin; null when not set yet. */
   price?: MentorPrice | null;
+  /** Blue tick, turned on by an admin. */
+  verified?: boolean;
 }
 /** amount 0 = free. label e.g. "₹1,499 / session" or "Free". */
 export interface MentorPrice { amount: number; currency: string; label: string }
@@ -259,6 +261,9 @@ export interface JobAiDraft {
   description: string; requirements: string[]; skills: string[];
 }
 export interface JobAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: JobAiDraft }
+/** A candidate email being written with the AI (status email templates). */
+export interface MailAiDraft { subject: string; body: string; button: string }
+export interface MailAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: MailAiDraft }
 export interface MentorReview { stars: number; comment: string; by: string; category: string; at: string }
 /** One mentor's full profile page. */
 export interface MentorProfileDetail {
@@ -270,11 +275,12 @@ export interface MentorProfileDetail {
   tracks: MentorCategory[]; accepting: boolean; nextSlots: string[];
   rating: { avg: number | null; count: number; breakdown: number[] };
   sessionsDone: number; mentees: number; acceptRate: number | null; memberSince: string | null;
-  googleMeet: boolean; price: MentorPrice | null; reviews: MentorReview[]; isMe: boolean;
+  googleMeet: boolean; price: MentorPrice | null; verified?: boolean; reviews: MentorReview[]; isMe: boolean;
 }
 export interface AdminMentorRow {
   userId: string; name: string; headline: string; tracks: MentorCategory[]; accepting: boolean;
   openSlots: number; sessionsDone: number; upcoming: number; rating: number | null; googleMeet: boolean; price: MentorPrice | null;
+  verified: boolean; tz: string;
 }
 export interface MentorGoogleStatus { configured: boolean; connected: boolean; email: string | null; connectedAt: string | null }
 export type MentorSessionStatus = 'pending' | 'confirmed' | 'declined' | 'cancelled' | 'completed' | 'expired';
@@ -310,6 +316,8 @@ export interface MentorSession {
   reminderSent?: boolean;
 }
 export interface MentorSettings { tracks: MentorCategory[]; accepting: boolean; slots: string[]; tz: string }
+/** A mentor's availability as an admin sees it (to open slots on their behalf). */
+export interface AdminMentorSlots { name?: string; settings: MentorSettings; openSlots: string[]; booked: string[]; emailed?: boolean; opened?: number; closed?: number }
 export interface MentorStudio {
   settings: MentorSettings;
   openSlots: string[];
@@ -945,6 +953,7 @@ export interface ApiClient {
   recruiterUpdateJob(id: string, patch: Partial<JobInput>): Promise<{ job: Job }>;
   jobAiStatus(): Promise<{ configured: boolean }>;
   jobAi(input: { messages: { role: 'user' | 'assistant'; text: string }[]; draft?: Partial<JobAiDraft> }): Promise<JobAiReply>;
+  mailAi(input: { messages: { role: 'user' | 'assistant'; text: string }[]; draft?: Partial<MailAiDraft>; status?: string }): Promise<MailAiReply>;
   recruiterDeleteJob(id: string): Promise<{ ok: boolean; id: string }>;
   recruiterApplicants(jobId: string): Promise<{ job: Job; applicants: JobApplication[] }>;
   recruiterAllApplicants(params?: { page?: number; limit?: number; search?: string; status?: ApplicationStatus | '' }): Promise<{ applicants: JobApplication[]; total: number; page: number; limit: number }>;
@@ -983,6 +992,9 @@ export interface ApiClient {
   mentorGoogleDisconnect(): Promise<{ ok: true }>;
   adminMentors(): Promise<{ mentors: AdminMentorRow[]; currencies: string[] }>;
   adminSetMentorPrice(userId: string, input: { amount: number; currency: string }): Promise<{ price: MentorPrice; emailed: boolean }>;
+  adminSetMentorVerified(userId: string, verified: boolean): Promise<{ verified: boolean; emailed: boolean }>;
+  adminMentorSlots(userId: string): Promise<AdminMentorSlots>;
+  adminSaveMentorSlots(userId: string, input: { slots?: string[]; accepting?: boolean }): Promise<AdminMentorSlots>;
   adminCreateFromCv(input: AdminCvProfileInput): Promise<{ user: AuthUser; profile: Profile; emailed: boolean }>;
   adminAttachCv(userId: string, file: Blob, contentType: string, fileName: string): Promise<{ profile: Profile }>;
   adminListMentorSessions(opts?: { page?: number; limit?: number; search?: string; status?: string }): Promise<AdminMentorSessions>;
@@ -1268,6 +1280,7 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     recruiterUpdateJob: (id, patch) => request('PATCH', `/api/recruiter/jobs/${encodeURIComponent(id)}`, patch),
     jobAiStatus: () => request('GET', '/api/recruiter/job-ai'),
     jobAi: (input) => request('POST', '/api/recruiter/job-ai', input),
+    mailAi: (input) => request('POST', '/api/recruiter/mail-ai', input),
     recruiterDeleteJob: (id) => request('DELETE', `/api/recruiter/jobs/${encodeURIComponent(id)}`),
     recruiterApplicants: (jobId) => request('GET', `/api/recruiter/jobs/${encodeURIComponent(jobId)}/applicants`),
     recruiterAllApplicants: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {
@@ -1317,6 +1330,9 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     mentorGoogleDisconnect: () => request('DELETE', '/api/mentor/google'),
     adminMentors: () => request('GET', '/api/admin/mentors'),
     adminSetMentorPrice: (userId, input) => request('PUT', `/api/admin/mentors/${encodeURIComponent(userId)}/price`, input),
+    adminSetMentorVerified: (userId, verified) => request('PUT', `/api/admin/mentors/${encodeURIComponent(userId)}/verified`, { verified }),
+    adminMentorSlots: (userId) => request('GET', `/api/admin/mentors/${encodeURIComponent(userId)}/slots`),
+    adminSaveMentorSlots: (userId, input) => request('PUT', `/api/admin/mentors/${encodeURIComponent(userId)}/slots`, input),
     adminCreateFromCv: (input) => request('POST', '/api/admin/users/from-cv', input),
     adminAttachCv: (userId, file, contentType, fileName) => uploadCv(`/api/admin/users/${encodeURIComponent(userId)}/cv`, file, contentType, fileName),
     adminListMentorSessions: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {

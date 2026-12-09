@@ -6,6 +6,10 @@
 //
 //   POST /api/recruiter/job-ai  { messages: [{ role: 'user'|'assistant', text }], draft? }
 //        → { reply, suggestions, draft, missing, ready }                       [talent partner / admin]
+//
+// The same assistant writes candidate emails (the status email templates):
+//   POST /api/recruiter/mail-ai { messages, draft?: { subject, body, button }, status?, tags? }
+//        → { reply, suggestions, draft: { subject, body, button }, ready }    [talent partner / admin]
 import { HttpError, readJson, sendJson } from './http.js';
 import { createRateLimiter } from './auth/rateLimit.js';
 import { isStaff } from './auth/roles.js';
@@ -69,14 +73,46 @@ export function cleanDraft(d = {}) {
   return out;
 }
 
+export const MAIL_AI_SYSTEM = `You help a recruiter on huddlex, a hiring platform, write an email that candidates receive automatically, by chatting.
+The email goes out when an application moves to a status (given below). It is sent from a no-reply address: never ask the candidate to reply to the email.
+Write in detail but clearly: a friendly greeting, what happened, what it means for them, what happens next and what they can do now, and a warm sign-off from the recruiter.
+Use these tags where they fit, exactly as written, and never invent the values they stand for: {{first_name}} (greeting), {{job_title}}, {{company}}, {{status}}, {{partner_name}} (sign-off), {{note}} (the recruiter's note for this one candidate, e.g. an interview time; put it on its own line where specifics belong).
+Never invent facts: no dates, times, salaries, people, links, phone numbers or promises the recruiter did not give. If the recruiter wants something specific (like an interview slot), use {{note}} for it.
+Body: plain text, short paragraphs separated by blank lines, 90-220 words unless the recruiter asks otherwise. No emojis unless asked, no long dashes, no buzzwords.
+Subject: under 80 characters, specific, may use {{job_title}} and {{company}}.
+Button: 2-4 words that open the candidate's applications page (e.g. "View my application"), or empty for no button.
+Ask at most ONE short question when you need the tone or a detail; otherwise write the email right away and then offer improvements.
+"ready" is true once subject and body are written. Offer 2-4 short reply suggestions the recruiter can tap (e.g. "More formal", "Shorter", "Add next steps", "Looks good").`;
+
+export const MAIL_AI_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string', description: 'Your chat message: a question, or what you wrote or changed.' },
+    suggestions: { type: 'array', items: { type: 'string' } },
+    ready: { type: 'boolean' },
+    draft: { type: 'object', properties: { subject: { type: 'string' }, body: { type: 'string' }, button: { type: 'string' } } },
+  },
+  required: ['reply', 'draft'],
+};
+
+/** Keep only what an email template can have. Long dashes become commas (house style). */
+export function cleanMailDraft(d = {}) {
+  return {
+    subject: str(d.subject, 200).replace(/\s+/g, ' '),
+    body: (typeof d.body === 'string' ? d.body.replace(/—/g, ', ').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 5000) : ''),
+    button: str(d.button, 60),
+  };
+}
+
 export function createJobAi({ apiKey = '', model = 'gemini-3.5-flash-lite', fallbackModel = '', requireUser, log = () => {}, generate, retryable = () => false }) {
   const limiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
   const configured = !!(apiKey && generate);
 
-  async function chat(req, res) {
+  /** Checks who may ask, reads the chat, and returns { body, history } (last message is the recruiter's). */
+  async function start(req) {
     const user = await requireUser(req);
     if (!isStaff(user.role)) throw new HttpError(403, 'Talent partners only.', { code: 'forbidden' });
-    if (!configured) throw new HttpError(503, 'The AI job assistant isn’t set up on this server yet.', { code: 'ai-off' });
+    if (!configured) throw new HttpError(503, 'The AI assistant isn’t set up on this server yet.', { code: 'ai-off' });
     const lim = limiter.hit(user.id);
     if (!lim.ok) throw new HttpError(429, 'You’re sending messages quickly, wait a moment and try again.', { retryAfterSec: lim.retryAfterSec });
     const b = await readJson(req, 64 * 1024);
@@ -84,24 +120,33 @@ export function createJobAi({ apiKey = '', model = 'gemini-3.5-flash-lite', fall
       .map((m) => ({ role: m?.role === 'assistant' ? 'Assistant' : 'Recruiter', text: str(m?.text, 2000) }))
       .filter((m) => m.text);
     if (!history.length || history.at(-1).role !== 'Recruiter') throw new HttpError(400, 'Write a message first.');
+    return { b, history };
+  }
+  const transcript = (history) => (history.length > 1 ? `Conversation so far:\n${history.slice(0, -1).map((m) => `${m.role}: ${m.text}`).join('\n')}` : '');
+  /** One model call (with the fallback model on a busy error); returns the parsed JSON. */
+  async function ask(system, schema, input, what) {
+    let raw;
+    try {
+      try { raw = await generate({ apiKey, model, system, input, schema }); } catch (err) {
+        if (!fallbackModel || fallbackModel === model || !retryable(err)) throw err;
+        raw = await generate({ apiKey, model: fallbackModel, system, input, schema });
+      }
+    } catch (err) {
+      log(`${what}: model call failed`, String(err?.message ?? err).slice(0, 200));
+      throw new HttpError(502, 'The AI assistant is unavailable right now. Please try again in a moment.');
+    }
+    try { return JSON.parse(raw); } catch { throw new HttpError(502, 'The AI assistant sent an unreadable answer. Please try again.'); }
+  }
+
+  async function chat(req, res) {
+    const { b, history } = await start(req);
     const draft = cleanDraft(b.draft);
     const input = [
-      history.length > 1 && `Conversation so far:\n${history.slice(0, -1).map((m) => `${m.role}: ${m.text}`).join('\n')}`,
+      transcript(history),
       `Current job draft (JSON):\n${JSON.stringify(draft)}`,
       `Recruiter: ${history.at(-1).text}`,
     ].filter(Boolean).join('\n\n');
-    let raw;
-    try {
-      try { raw = await generate({ apiKey, model, system: JOB_AI_SYSTEM, input, schema: JOB_AI_SCHEMA }); } catch (err) {
-        if (!fallbackModel || fallbackModel === model || !retryable(err)) throw err;
-        raw = await generate({ apiKey, model: fallbackModel, system: JOB_AI_SYSTEM, input, schema: JOB_AI_SCHEMA });
-      }
-    } catch (err) {
-      log('job ai: model call failed', String(err?.message ?? err).slice(0, 200));
-      throw new HttpError(502, 'The AI assistant is unavailable right now. Please try again in a moment.');
-    }
-    let out;
-    try { out = JSON.parse(raw); } catch { throw new HttpError(502, 'The AI assistant sent an unreadable answer. Please try again.'); }
+    const out = await ask(JOB_AI_SYSTEM, JOB_AI_SCHEMA, input, 'job ai');
     // The model's draft wins field by field; anything it left empty keeps what the form had.
     const next = cleanDraft(out.draft ?? {});
     for (const k of Object.keys(next)) {
@@ -118,6 +163,32 @@ export function createJobAi({ apiKey = '', model = 'gemini-3.5-flash-lite', fall
     });
   }
 
+  async function mailChat(req, res) {
+    const { b, history } = await start(req);
+    const draft = cleanMailDraft(b.draft);
+    const status = str(b.status, 40);
+    const input = [
+      status && `The email is sent when an application's status becomes: ${status}.`,
+      transcript(history),
+      `Current email (JSON):\n${JSON.stringify(draft)}`,
+      `Recruiter: ${history.at(-1).text}`,
+    ].filter(Boolean).join('\n\n');
+    const out = await ask(MAIL_AI_SYSTEM, MAIL_AI_SCHEMA, input, 'mail ai');
+    const next = cleanMailDraft(out.draft ?? {});
+    // Anything the model left empty keeps what the editor had (the button may be emptied on purpose only if asked).
+    if (!next.subject) next.subject = draft.subject;
+    if (!next.body) next.body = draft.body;
+    if (!next.button && out.draft?.button !== '') next.button = draft.button;
+    const ready = !!(next.subject && next.body);
+    sendJson(res, 200, {
+      reply: str(out.reply, 1500) || (ready ? 'Here is the email. Check it and save when it looks right.' : 'Tell me what this email should say.'),
+      suggestions: list(out.suggestions, 4, 80),
+      missing: [],
+      ready: ready && out.ready !== false,
+      draft: next,
+    });
+  }
+
   async function status(req, res) {
     const user = await requireUser(req);
     if (!isStaff(user.role)) throw new HttpError(403, 'Talent partners only.');
@@ -127,6 +198,7 @@ export function createJobAi({ apiKey = '', model = 'gemini-3.5-flash-lite', fall
   async function handle(req, res, path) {
     if (path === '/api/recruiter/job-ai' && req.method === 'POST') return (await chat(req, res), true);
     if (path === '/api/recruiter/job-ai' && req.method === 'GET') return (await status(req, res), true);
+    if (path === '/api/recruiter/mail-ai' && req.method === 'POST') return (await mailChat(req, res), true);
     return false;
   }
   return { handle, configured };

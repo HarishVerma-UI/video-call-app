@@ -130,3 +130,46 @@ test('disconnecting Google goes back to the huddlex room', async () => {
   assert.equal((await api(t.base, 'DELETE', '/api/mentor/google', null, mentor.token)).status, 200);
   assert.equal((await api(t.base, 'GET', '/api/mentor/google', null, mentor.token)).body.connected, false);
 });
+
+test('admin verifies a mentor (blue tick) and the mentor is emailed; removing it emails too', async () => {
+  assert.equal((await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/verified`, { verified: true }, mentor.token)).status, 403);
+  assert.equal((await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/verified`, { verified: 'yes' }, admin.token)).status, 400);
+  sent.length = 0;
+  const on = await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/verified`, { verified: true }, admin.token);
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal(on.body.emailed, true);
+  assert.match(mailsTo(mentor.user.email)[0].subject, /verified huddlex mentor/);
+  assert.equal((await api(t.base, 'GET', `/api/mentors/${mentor.user.id}`, null, mentee.token)).body.mentor.verified, true);
+  assert.equal((await api(t.base, 'GET', '/api/mentors', null, mentee.token)).body.mentors.find((m) => m.userId === mentor.user.id).verified, true);
+  // Saving the same value again sends nothing.
+  sent.length = 0;
+  assert.equal((await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/verified`, { verified: true }, admin.token)).body.emailed, false);
+  assert.equal(sent.length, 0);
+  const off = await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/verified`, { verified: false }, admin.token);
+  assert.equal(off.body.emailed, true);
+  assert.match(mailsTo(mentor.user.email)[0].subject, /verification was removed/);
+  assert.equal((await api(t.base, 'GET', '/api/admin/mentors', null, admin.token)).body.mentors.find((m) => m.userId === mentor.user.id).verified, false);
+});
+
+test('admin opens and closes slots on a mentor’s behalf; one email lists the changes; members can book them', async () => {
+  assert.equal((await api(t.base, 'GET', `/api/admin/mentors/${mentor.user.id}/slots`, null, mentee.token)).status, 403);
+  const before = await api(t.base, 'GET', `/api/admin/mentors/${mentor.user.id}/slots`, null, admin.token);
+  assert.equal(before.status, 200, JSON.stringify(before.body));
+  assert.equal(before.body.settings.tz, 'Asia/Kolkata');
+  const keep = before.body.settings.slots.filter((x) => !before.body.booked.includes(x));
+  const added = inHours(70);
+  sent.length = 0;
+  const r = await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/slots`, { slots: [...keep.slice(1), added], accepting: true }, admin.token);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.opened, 1);
+  assert.equal(r.body.closed, 1);
+  assert.equal(r.body.emailed, true);
+  const mail = mailsTo(mentor.user.email);
+  assert.equal(mail.length, 1, 'one email for the whole change');
+  assert.match(mail[0].subject, /opened 1 slot for you/);
+  assert.match(mail[0].text, /Closed:/);
+  assert.match(mail[0].text, /IST|GMT\+5:30/, 'times in the mentor’s own time zone');
+  const prof = await api(t.base, 'GET', `/api/mentors/${mentor.user.id}`, null, mentee.token);
+  assert.ok(prof.body.mentor.nextSlots.includes(added), 'the new slot is bookable');
+  assert.equal((await api(t.base, 'PUT', `/api/admin/mentors/${mentor.user.id}/slots`, { slots: ['not a date'] }, admin.token)).status, 400);
+});

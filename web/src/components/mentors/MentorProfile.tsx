@@ -4,8 +4,9 @@
 // experience and the open slots; choosing a slot opens the booking popup.
 import { MENTOR_CATEGORIES, type MentorProfileDetail } from '@vca/shared';
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
-import { CAT_ICON, errText, fmtWhen, initials } from './shared';
+import { CAT_ICON, errText, fmtWhen, initials, VerifiedTick } from './shared';
 
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -45,10 +46,14 @@ export function MentorProfile({ userId, onClose, onBook }: {
 
   const canBook = !!m && !m.isMe && m.accepting && m.nextSlots.length > 0;
   const first = m?.name.split(' ')[0] ?? '';
-  return (
+  return createPortal(
     <div className="mp-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <article className="mp" role="dialog" aria-modal="true" aria-label={m ? `${m.name}, mentor profile` : 'Mentor profile'} data-testid="mentor-profile">
-        <button type="button" className="mp__x" onClick={onClose} aria-label="Close">✕</button>
+        <div className="mp__bar">
+        <button type="button" className="mp__x" onClick={onClose} aria-label="Close" title="Close (Esc)" data-testid="mentor-profile-close">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+        </div>
         {error ? <p className="mn-error mp__pad" role="alert">{error}</p> : !m ? (
           <div className="mp__pad" aria-busy="true"><div className="mn-skel mn-skel--tall" /></div>
         ) : (
@@ -59,11 +64,12 @@ export function MentorProfile({ userId, onClose, onBook }: {
                 <span className="mp-ring">{m.photoUrl ? <img src={m.photoUrl} alt="" /> : <span>{initials(m.name)}</span>}</span>
                 <div className="mn-min0">
                   <span className="mp-tag"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2 2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z" /></svg> huddlex mentor</span>
-                  <h2 className="mp-name" data-testid="mentor-profile-name">{m.name}</h2>
+                  <h2 className="mp-name"><span data-testid="mentor-profile-name">{m.name}</span>{m.verified && <VerifiedTick size={26} />}</h2>
                   <p className="mp-headline">{m.headline || 'Mentor on huddlex'}</p>
                   <p className="mp-meta">
                     {m.location && <span>📍 {m.location}</span>}
                     {m.memberSince && <span>Mentor since {since(m.memberSince)}</span>}
+                    {m.verified && <span>✔ Verified by huddlex</span>}
                     {m.googleMeet && <span>🎥 Google Meet</span>}
                   </p>
                 </div>
@@ -171,6 +177,7 @@ export function MentorProfile({ userId, onClose, onBook }: {
           </>
         )}
       </article>
-    </div>
+    </div>,
+    document.body,
   );
 }

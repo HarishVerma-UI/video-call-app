@@ -13,6 +13,7 @@ import {
   type JobAiDraft, type JobCategory, type JobExperience, type JobInput, type JobType, type RecruiterDashboard,
   type TalentPermission, type TalentQuery, type TalentResult,
 } from '@vca/shared';
+import { NavGroups } from './NavGroups';
 import { useAuth } from '../../auth/AuthContext';
 import '../../admin.css';
 import { BarChart, Funnel } from './charts';
@@ -732,10 +733,9 @@ function CreateJobPage({ goJobs }: { goJobs: () => void }) {
       </div>
       {mode === 'form' ? <JobForm onCreated={goJobs} api={api} />
         : mode === 'ai' ? (
-          <div className="aa-jobwrap">
-            <JobAiAssistant api={api} draft={formToDraft(current)} onDraft={(d) => setFill((x) => ({ v: (x?.v ?? 0) + 1, values: draftToForm(d) }))} />
+          <JobAiAssistant api={api} draft={formToDraft(current)} onDraft={(d) => setFill((x) => ({ v: (x?.v ?? 0) + 1, values: draftToForm(d) }))}>
             <JobForm onCreated={goJobs} api={api} fill={fill} onChange={setCurrent} />
-          </div>
+          </JobAiAssistant>
         ) : <JobImport api={api} />}
     </>
   );
@@ -1043,18 +1043,7 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
             <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
             <div><div className="aa-brand__name">Huddle Talent Partner</div><div className="aa-brand__sub">Talent Center</div></div>
           </div>
-          <nav className="aa-nav">
-            {grouped.map((g) => (
-              <div key={g.group}>
-                <div className="aa-nav__label">{g.group}</div>
-                {g.items.map((s) => (
-                  <button key={s.id} className={`aa-nav__item${section === s.id ? ' is-on' : ''}`} onClick={() => go(s.id)} aria-current={section === s.id ? 'true' : undefined}>
-                    <Ic d={s.icon} size={18} /><span>{s.label}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
+          <NavGroups storeKey="huddle:partner.nav" groups={grouped} current={section} onGo={go} icon={(d) => <Ic d={d} size={18} />} />
           <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to Huddle</button>
           <div className="aa-side__foot">
             <span className="aa-avatar">{initials(user?.name || 'R')}</span>

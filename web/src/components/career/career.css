@@ -681,7 +681,7 @@
 @media (max-width: 860px) { .cp-pin { display: none; } }
 
 /* ---- AI CV Builder: corner chat box (Huddle AI CV Co-Pilot) ---- */
-.cp-role { display: flex; flex-direction: column; gap: 14px; padding-bottom: 72px; }
+.cp-role { display: flex; flex-direction: column; gap: 14px; padding-bottom: 96px; }
 .cp-role .cp-chat-cv__paper { overflow: hidden; }
 .cp-bot {
   position: fixed; right: 20px; bottom: 20px; z-index: 60; width: 400px; height: min(640px, calc(100vh - 40px));

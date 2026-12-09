@@ -9,9 +9,7 @@ import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Toas
 import { confirmDialog } from '../ConfirmDialog';
 import { joinSession } from './MentorDirectory';
 
-const DAY_TIMES = ['09:00', '10:00', '11:30', '14:00', '16:30', '18:00', '19:30', '21:00'];
-const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const atLocal = (day: string, hhmm: string) => new Date(`${day}T${hhmm}:00`).toISOString();
+import { SlotPicker } from './SlotPicker';
 
 export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: MentorSession) => void; acceptId: string | null; refresh?: number }) {
   const { api, user } = useAuth();
@@ -23,8 +21,6 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
   const [cvFor, setCvFor] = useState<MentorSession | null>(null);
   const [toast, setToast] = useToast();
   const [busyId, setBusyId] = useState('');
-  const [day, setDay] = useState(() => { const d = new Date(); d.setDate(d.getDate() + 1); return dayKey(d); });
-  const [custom, setCustom] = useState('20:00');
 
   const [google, setGoogle] = useState<MentorGoogleStatus | null>(null);
   const loadGoogle = useCallback(() => { api.mentorGoogle().then(setGoogle).catch(() => setGoogle(null)); }, [api]);
@@ -93,11 +89,8 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
   if (error && !data) return <p className="mn-error" role="alert">{error}</p>;
   if (!data) return <div className="mn-card mn-skel mn-skel--tall" aria-busy="true" />;
   const st = data.settings;
-  const slotSet = new Set(st.slots);
-  const daySlots = [...new Set([...DAY_TIMES.map((t) => atLocal(day, t)), ...st.slots.filter((s) => dayKey(new Date(s)) === day)])].sort();
-  const toggleSlot = (iso: string) => {
-    const on = slotSet.has(iso);
-    void save({ slots: on ? st.slots.filter((s) => s !== iso) : [...st.slots, iso] }, `${fmtWhen(iso)} ${on ? 'closed' : 'open for booking'}`);
+  const toggleSlot = (iso: string, open: boolean) => {
+    void save({ slots: open ? [...st.slots, iso] : st.slots.filter((s) => s !== iso) }, `${fmtWhen(iso)} ${open ? 'open for booking' : 'closed'}`);
   };
   const minsToStart = next ? Math.round((new Date(next.startAt).getTime() - now) / 60_000) : 0;
 
@@ -251,26 +244,8 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                 <h2 id="slots-title" className="mn-h3">Availability slots</h2>
                 <p className="mn-muted mn-small">Tap a time to open or close a 30-min slot.</p>
               </div>
-              <input type="date" className="mn-input mn-input--date" value={day} min={dayKey(new Date())} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Day" data-testid="slot-day" />
             </div>
-            <div className="mn-slotgrid">
-              {daySlots.map((iso) => {
-                const isBooked = booked.has(iso);
-                const past = new Date(iso).getTime() < now;
-                const open = slotSet.has(iso);
-                return (
-                  <button key={iso} type="button" disabled={isBooked || past} onClick={() => toggleSlot(iso)} aria-pressed={open}
-                    className={`mn-tslot${open ? ' is-open' : ''}${isBooked ? ' is-booked' : ''}`} data-testid="slot-toggle">
-                    <span>{fmtWhen(iso, { day: false })}</span>
-                    <small>{isBooked ? 'Booked' : past ? 'Past' : open ? 'Open' : 'Off'}</small>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mn-addslot">
-              <input type="time" className="mn-input" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Custom time" step={900} />
-              <button type="button" className="btn btn--secondary btn--small" onClick={() => { const iso = atLocal(day, custom); if (new Date(iso).getTime() <= now) { setToast('Pick a time in the future.'); return; } if (!slotSet.has(iso)) toggleSlot(iso); }} data-testid="slot-add">+ Add slot</button>
-            </div>
+            <SlotPicker slots={st.slots} booked={booked} onToggle={toggleSlot} onError={setToast} />
             <p className="mn-muted mn-small" data-testid="open-slot-count">{data.openSlots.length} open slot{data.openSlots.length === 1 ? '' : 's'} bookable{data.openSlots[0] ? ` · next ${fmtWhen(data.openSlots[0])}` : ''}</p>
           </section>
 
