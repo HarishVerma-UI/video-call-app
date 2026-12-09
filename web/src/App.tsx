@@ -18,6 +18,7 @@ import { CallRoom } from './components/CallRoom';
 import { Shell, useRoute } from './components/Shell';
 import { useLocalMedia } from './hooks/useLocalMedia';
 import { PresenceProvider, usePresence, type PresenceMessage } from './presence';
+import { useSiteSettings } from './siteSettings';
 
 export function App() {
   const { status } = useAuth();
@@ -65,6 +66,9 @@ function SignedInApp() {
   const { user, token, logout, api } = useAuth();
   const presence = usePresence();
   const [route, go] = useRoute();
+  const site = useSiteSettings();
+  // Resume section turned off by an admin: /career links land on Jobs instead.
+  useEffect(() => { if (route.view === 'career' && !site.resume) go({ view: 'jobs' }, true); }, [route.view, site.resume, go]);
   const [call, setCall] = useState<{ roomId: string } | null>(null);
   // Only request camera/mic on the Meet or call screens — never on sign-in or the feed.
   const media = useLocalMedia(route.view === 'meet' || call !== null);
@@ -195,7 +199,7 @@ function SignedInApp() {
     <AdminApp exit={() => go({ view: 'feed' })} />
   ) : route.view === 'recruiter' && isRecruiter(user.role) ? (
     <RecruiterApp exit={() => go({ view: 'feed' })} />
-  ) : route.view === 'career' ? (
+  ) : route.view === 'career' && site.resume ? (
     <CareerApp exit={() => go({ view: 'feed' })} openProfile={() => go({ view: 'profile' })} openMentors={() => go({ view: 'mentors' })} />
   ) : (
     <Shell user={user} media={media} route={route} go={go} notice={notice} onJoin={join} />

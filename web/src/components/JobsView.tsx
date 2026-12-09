@@ -22,6 +22,7 @@ import type { TFunction } from 'i18next';
 import { activeLocale, convert, useMoney, type CurrencyCode } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { useProfile } from '../profile/ProfileContext';
+import { useSiteSettings } from '../siteSettings';
 import { ago } from '../format';
 import { Avatar } from './RoomBadge';
 import { BriefcaseIcon, CloseIcon, SearchIcon } from './Icons';
@@ -720,6 +721,9 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   const [jobMissing, setJobMissing] = useState(false);
   const [applying, setApplying] = useState<Job | null>(null);
   const [applyMode, setApplyMode] = useState<'apply' | 'tailor'>('apply');
+  // An admin can hide the Resume section: then Tailor my CV is hidden too, and applying
+  // simply sends a CV you already have (or one made from your profile, or your profile).
+  const site = useSiteSettings();
   const [applied, setApplied] = useState<string | null>(null);
   useEffect(() => { if (!applied) return; const t = window.setTimeout(() => setApplied(null), 6000); return () => window.clearTimeout(t); }, [applied]);
   /** Tailor my CV: for Huddle jobs, a popup right here (edit, see what's missing, apply); other jobs open My CVs. */
@@ -885,7 +889,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
           onApplyJob={guardedApply}
           onOpenCareer={openCvExperts}
         />
-        {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={applyMode} completion={completion} onClose={() => setApplying(null)}
+        {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={site.resume ? applyMode : 'apply'} tailoring={site.resume} completion={completion} onClose={() => setApplying(null)}
           onApplied={(_a, cvName, external) => {
             markApplied(applying.id);
             setApplied(external
@@ -1032,7 +1036,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                         onOpen={() => setDrawerJob(j)}
                         onView={() => openJob(j)}
                         onApply={() => guardedApply(j)}
-                        onTailor={() => tailor(j)}
+                        onTailor={site.resume ? () => tailor(j) : undefined}
                       />
                     ))}
                   </div>
@@ -1053,7 +1057,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
         </aside>
       </div>
 
-      {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={applyMode} completion={completion} onClose={() => setApplying(null)}
+      {applying && <ApplyWithCv key={applying.id + applyMode} job={applying} mode={site.resume ? applyMode : 'apply'} tailoring={site.resume} completion={completion} onClose={() => setApplying(null)}
           onApplied={(_a, cvName, external) => {
             markApplied(applying.id);
             setApplied(external

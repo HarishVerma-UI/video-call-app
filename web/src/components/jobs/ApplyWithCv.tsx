@@ -42,8 +42,10 @@ function matchFor(d: ResumeDoc, posting: string, company: string): Match {
   return { keywords, matched, missing: m.missing.filter((k) => k !== co), score: keywords.length ? Math.round((matched.length / keywords.length) * 100) : 0 };
 }
 
-export function ApplyWithCv({ job, completion, mode = 'apply', onClose, onApplied }: {
+export function ApplyWithCv({ job, completion, mode = 'apply', tailoring = true, onClose, onApplied }: {
   job: Job; completion: number;
+  /** False when an admin hid the Resume section: no editing or tailoring here, only choose and apply. */
+  tailoring?: boolean;
   /** 'tailor' opens on a copy of your CV for this job (made if there isn't one yet). */
   mode?: 'apply' | 'tailor';
   onClose: () => void;
@@ -209,7 +211,7 @@ export function ApplyWithCv({ job, completion, mode = 'apply', onClose, onApplie
             {!blockApply && (
               <ol className="apply-cv__steps" aria-label="Steps">
                 <li className={step === 'pick' ? 'is-on' : 'is-done'}>Choose a CV</li>
-                <li className={step === 'edit' ? 'is-on' : ''}>Tailor it</li>
+                {tailoring && <li className={step === 'edit' ? 'is-on' : ''}>Tailor it</li>}
                 <li>Apply</li>
               </ol>
             )}
@@ -257,11 +259,16 @@ export function ApplyWithCv({ job, completion, mode = 'apply', onClose, onApplie
                 ))}
               </ul>
             ) : (
-              <p className="apply-cv__empty">You don’t have a CV in My CVs yet. Create one from your profile for this job, it only takes a moment.</p>
+              <p className="apply-cv__empty">{tailoring ? 'You don’t have a CV in My CVs yet. Create one from your profile for this job, it only takes a moment.' : 'Make a CV from your profile in one click, or send your profile.'}</p>
             )}
             <div className="apply-cv__tools">
-              {canCreate && <button type="button" className="btn btn--secondary btn--sm" onClick={() => { createCopy(); setStep('edit'); }} data-testid="apply-create-cv">+ Create a CV for this job</button>}
-              {sel && <button type="button" className="btn btn--secondary btn--sm" onClick={startEdit} data-testid="apply-edit-cv">{isMain(sel.doc) ? 'Tailor a copy for this job' : 'Edit this CV'}</button>}
+              {tailoring ? <>
+                {canCreate && <button type="button" className="btn btn--secondary btn--sm" onClick={() => { createCopy(); setStep('edit'); }} data-testid="apply-create-cv">+ Create a CV for this job</button>}
+                {sel && <button type="button" className="btn btn--secondary btn--sm" onClick={startEdit} data-testid="apply-edit-cv">{isMain(sel.doc) ? 'Tailor a copy for this job' : 'Edit this CV'}</button>}
+              </> : (
+                // Resume section hidden: no editing, but a member without a CV can still make one from their profile.
+                !resumes.length && !!profileCv?.name && <button type="button" className="btn btn--secondary btn--sm" onClick={() => { createCopy(); }} data-testid="apply-make-cv">Make a CV from my profile</button>
+              )}
             </div>
 
             {sel && (
@@ -269,7 +276,7 @@ export function ApplyWithCv({ job, completion, mode = 'apply', onClose, onApplie
                   {sel.match.missing.length ? <>
                     <span>Missing from this CV:</span>
                     {sel.match.missing.slice(0, 8).map((k) => <em key={k}>{k}</em>)}
-                    <small>Tailor a copy to add the ones you really have.</small>
+                    {tailoring && <small>Tailor a copy to add the ones you really have.</small>}
                   </> : sel.match.keywords.length ? <span>This CV covers the job’s keywords.</span> : null}
                 </div>
             )}

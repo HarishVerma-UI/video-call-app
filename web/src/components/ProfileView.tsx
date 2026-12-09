@@ -56,7 +56,7 @@ function PreferencesCard() {
   );
 }
 
-export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEditCv, initialTab }: { onPreviewPublicProfile: () => void; onOpenCareerStudio: () => void; onEditCv?: () => void; initialTab?: 'basics' | 'privacy' }) {
+export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEditCv, initialTab }: { onPreviewPublicProfile: () => void; onOpenCareerStudio?: () => void; onEditCv?: () => void; initialTab?: 'basics' | 'privacy' }) {
   const { user, photoUrl, updateProfile, changePassword, logout } = useAuth();
   const { t, i18n } = useTranslation();
   const [profileTab, setProfileTab] = useState<ProfileTab>(initialTab ?? 'account');
@@ -174,10 +174,10 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEdit
             <p>{email || 'No email'}</p>
             <span>{t('settings.identityHint')}</span>
           </div>
-          <button type="button" className="btn btn--primary profile-settings__career" onClick={onOpenCareerStudio}>
+          {onOpenCareerStudio && <button type="button" className="btn btn--primary profile-settings__career" onClick={onOpenCareerStudio}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z" /></svg>
             {t('settings.polishCv')}
-          </button>
+          </button>}
         </div>
       </section>
 

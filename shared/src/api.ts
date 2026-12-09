@@ -261,6 +261,8 @@ export interface JobAiDraft {
   description: string; requirements: string[]; skills: string[];
 }
 export interface JobAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: JobAiDraft }
+/** Site-wide switches set by an admin. resume: show the Resume section (My CVs, CV builder, AI CV, Tailor my CV). */
+export interface SiteSettings { resume: boolean }
 /** A candidate email being written with the AI (status email templates). */
 export interface MailAiDraft { subject: string; body: string; button: string }
 export interface MailAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: MailAiDraft }
@@ -953,6 +955,9 @@ export interface ApiClient {
   recruiterUpdateJob(id: string, patch: Partial<JobInput>): Promise<{ job: Job }>;
   jobAiStatus(): Promise<{ configured: boolean }>;
   jobAi(input: { messages: { role: 'user' | 'assistant'; text: string }[]; draft?: Partial<JobAiDraft> }): Promise<JobAiReply>;
+  siteSettings(): Promise<SiteSettings>;
+  adminSiteSettings(): Promise<SiteSettings>;
+  adminSaveSiteSettings(input: Partial<SiteSettings>): Promise<SiteSettings>;
   mailAi(input: { messages: { role: 'user' | 'assistant'; text: string }[]; draft?: Partial<MailAiDraft>; status?: string }): Promise<MailAiReply>;
   recruiterDeleteJob(id: string): Promise<{ ok: boolean; id: string }>;
   recruiterApplicants(jobId: string): Promise<{ job: Job; applicants: JobApplication[] }>;
@@ -1281,6 +1286,9 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     jobAiStatus: () => request('GET', '/api/recruiter/job-ai'),
     jobAi: (input) => request('POST', '/api/recruiter/job-ai', input),
     mailAi: (input) => request('POST', '/api/recruiter/mail-ai', input),
+    siteSettings: () => request('GET', '/api/site-settings'),
+    adminSiteSettings: () => request('GET', '/api/admin/site-settings'),
+    adminSaveSiteSettings: (input) => request('PUT', '/api/admin/site-settings', input),
     recruiterDeleteJob: (id) => request('DELETE', `/api/recruiter/jobs/${encodeURIComponent(id)}`),
     recruiterApplicants: (jobId) => request('GET', `/api/recruiter/jobs/${encodeURIComponent(jobId)}/applicants`),
     recruiterAllApplicants: ({ page = 1, limit = 25, search = '', status = '' } = {}) => {

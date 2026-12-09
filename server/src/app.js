@@ -19,6 +19,7 @@ import { HttpError, readJson, sendJson } from './http.js';
 import { createRateLimiter } from './auth/rateLimit.js';
 import { createCvChat, geminiGenerate, retryable } from './cvChat.js';
 import { createJobAi } from './jobAi.js';
+import { createSiteSettings } from './siteSettings.js';
 import { createCvAiExtract } from './cvAi.js';
 import { createPdfExtractor } from './cvWorkerPool.js';
 import { createPublicCv } from './publicCv.js';
@@ -163,6 +164,7 @@ export function createApp(
   const pdfExtractor = createPdfExtractor({ size: config.cv?.parseWorkers, log });
   const socialApi = createSocial({ ...social, users: store, media, requireUser: auth.requireUser, peekSignupTicket: auth.peekSignupTicket, trustProxy: config.trustProxy, notify, isOnline: (id) => signaling?.isOnline(id) ?? false, log, cvAiExtract, pdfExtract: pdfExtractor.extract });
   const cvChat = createCvChat({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, settings: social.settings ?? createMemorySettingsStore(), log, generate: cvChatGenerate });
+  const siteSettings = createSiteSettings({ settings: social.settings, requireUser: auth.requireUser });
   const jobAi = createJobAi({ apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel, requireUser: auth.requireUser, log, generate: jobAiGenerate ?? geminiGenerate, retryable });
   const publicCv = createPublicCv({ store: social.publicCvs ?? createMemoryPublicCvStore(), requireUser: auth.requireUser, trustProxy: config.trustProxy, log });
   const career = createCareer({ users: store, social, media, requireUser: auth.requireUser, log });
@@ -212,6 +214,7 @@ export function createApp(
     if (await auth.handle(req, res, path)) return;
     if (await cvChat.handle(req, res, path)) return; // before admin: owns /api/admin/ai/*
     if (await jobAi.handle(req, res, path)) return; // /api/recruiter/job-ai
+    if (await siteSettings.handle(req, res, path)) return; // /api/site-settings, /api/admin/site-settings
     if (await career.handle(req, res, path)) return; // before admin: owns /api/admin/waitlist
     if (await leads.handle(req, res, path, url)) return; // before admin: owns /api/admin/enquiries
     if (await bulkMail.handle(req, res, path, url)) return; // /api/admin/bulk-mail, /api/mail/*

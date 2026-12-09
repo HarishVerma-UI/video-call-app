@@ -21,6 +21,7 @@ import { CreateFromCvPage } from './CreateFromCv';
 import { BulkMailPage } from './BulkMail';
 import { MentorsAdminPage } from './MentorsAdmin';
 import { confirmDialog } from '../ConfirmDialog';
+import { SiteSettingsPage } from './SiteSettingsPage';
 import { ColCells, ColHead, ColumnsMenu, useColumns, type ColumnDef } from './columns';
 import { StatusTemplatesEditor, confirmStatusChange } from './talentTools';
 
@@ -149,6 +150,7 @@ function Ic({ d, size = 18 }: { d: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 }
 const ICON = {
+  cog: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z',
   dash: 'M4 4h6v8H4zM14 4h6v5h-6zM14 13h6v7h-6zM4 16h6v4H4z',
   users: 'M9 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3.5 20a5.5 5.5 0 0 1 11 0M16 6.5a3 3 0 0 1 0 6M18 20a4.8 4.8 0 0 0-3-4.4',
   conn: 'M6 8l12 8M6 6a2 2 0 1 0 .1 0M18 18a2 2 0 1 0 .1 0M18 6a2 2 0 1 0 .1 0',
@@ -1193,7 +1195,7 @@ function AiPromptPage() {
 }
 
 /* ================= SHELL ================= */
-type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'status-mail' | 'mentors' | 'mentor-sessions' | 'ai-prompt' | 'logs';
+type Section = 'dashboard' | 'users' | 'create-from-cv' | 'connections' | 'posts' | 'comments' | 'jobs' | 'create-job' | 'applications' | 'leads' | 'bulk-mail' | 'status-mail' | 'mentors' | 'mentor-sessions' | 'ai-prompt' | 'site-settings' | 'logs';
 const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: ICON.dash, group: 'Overview' },
   { id: 'users', label: 'Users', icon: ICON.users, group: 'People & social' },
@@ -1209,6 +1211,7 @@ const SECTIONS: { id: Section; label: string; icon: string; group: string }[] = 
   { id: 'mentor-sessions', label: 'Mentor Sessions', icon: ICON.mentor, group: 'Mentoring' },
   { id: 'bulk-mail', label: 'Bulk Email', icon: ICON.mail, group: 'Communication' },
   { id: 'status-mail', label: 'Status emails', icon: ICON.mail, group: 'Communication' },
+  { id: 'site-settings', label: 'Site settings', icon: ICON.cog, group: 'System' },
   { id: 'ai-prompt', label: 'AI CV Prompt', icon: ICON.spark, group: 'System' },
   { id: 'logs', label: 'Activity Logs', icon: ICON.logs, group: 'System' },
 ];
@@ -1228,6 +1231,7 @@ const TITLES: Record<Section, [string, string]> = {
   mentors: ['Mentors & prices', 'Set what each mentor charges per session; mentors are emailed when it changes'],
   'mentor-sessions': ['Mentor Sessions', 'Every 1:1 booking, its status and both ratings'],
   'ai-prompt': ['AI CV Prompt', 'Control how the AI CV Builder talks to members'],
+  'site-settings': ['Site settings', 'Turn sections of the app on or off for everyone'],
   logs: ['Activity Logs', 'Full audit trail of platform events'],
 };
 
@@ -1283,6 +1287,7 @@ export function AdminApp({ exit }: { exit: () => void }) {
       case 'mentors': return <MentorsAdminPage />;
       case 'mentor-sessions': return <MentorSessionsPage />;
       case 'ai-prompt': return <AiPromptPage />;
+      case 'site-settings': return <SiteSettingsPage />;
       case 'logs': return <LogsPage />;
       default: return <DashboardPage go={go} />;
     }
