@@ -111,6 +111,23 @@ test.describe('Mentors', () => {
     await row.getByTestId('mentor-price-save').click();
     await ap.getByTestId('confirm-ok').click();
     await expect(ap.getByTestId('mentor-price-msg')).toContainText(`${mentor.creds.name}: ₹1,499`);
+    // Verify them (blue tick), asks first.
+    await row.getByTestId('mentor-verify').click();
+    await expect(ap.getByTestId('confirm-dialog')).toContainText(`Verify ${mentor.creds.name}?`);
+    await ap.getByTestId('confirm-ok').click();
+    await expect(ap.getByTestId('mentor-price-msg')).toContainText('verified ✔');
+    await expect(row.getByTestId('mentor-verify')).toHaveAttribute('aria-checked', 'true');
+    // Open one more slot on their behalf (saved together, asks first).
+    await row.getByTestId('mentor-slots').click();
+    const drawer = ap.getByTestId('mentor-slots-drawer');
+    await expect(drawer.getByTestId('mentor-slots-summary')).toContainText('1 open slot');
+    await drawer.getByTestId('admin-slot-toggle').nth(1).click();
+    await expect(drawer.getByTestId('mentor-slots-summary')).toContainText('+1 new');
+    await drawer.getByTestId('mentor-slots-save').click();
+    await expect(ap.getByTestId('confirm-dialog')).toContainText('open 1 slot');
+    await ap.getByTestId('confirm-ok').click();
+    await expect(drawer).toHaveCount(0);
+    await expect(ap.getByTestId('mentor-price-msg')).toContainText('2 open slots');
     await actx.close();
 
     // Member: the card shows the price; the profile shows it with the slots; a slot opens booking.
@@ -121,11 +138,17 @@ test.describe('Mentors', () => {
     await mp.getByTestId('mentor-cat-frontend').click();
     const card = mp.getByTestId('mentor-card').filter({ hasText: mentor.creds.name });
     await expect(card.getByTestId('mentor-card-price')).toContainText('₹1,499');
+    await expect(card.getByTestId('mentor-verified')).toBeVisible();
     await card.getByTestId('mentor-open-profile').click();
     const prof = mp.getByTestId('mentor-profile');
     await expect(prof.getByTestId('mentor-profile-name')).toHaveText(mentor.creds.name);
     await expect(prof.getByTestId('mentor-price')).toContainText('₹1,499');
     await expect(prof).toContainText('I help engineers grow into senior roles.');
+    await expect(prof.getByTestId('mentor-verified')).toBeVisible();
+    await expect(prof.getByTestId('profile-slot')).toHaveCount(2);
+    // The close button stays pinned while the profile scrolls.
+    await prof.locator('..').evaluate((el) => el.scrollTo(0, 600));
+    await expect(prof.getByTestId('mentor-profile-close')).toBeInViewport();
     await expect(mp).toHaveURL(/\/mentors\?mentor=/);
     await prof.getByTestId('profile-slot').first().click();
     const modal = mp.getByTestId('booking-modal');

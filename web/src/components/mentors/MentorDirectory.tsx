@@ -8,7 +8,7 @@ import { useProfile } from '../../profile/ProfileContext';
 import { atsScore } from '../career/ats';
 import { cvFromProfile } from '../career/MasterCv';
 import { Pager } from '../Pager';
-import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Stars, Toast, useToast } from './shared';
+import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Stars, Toast, useToast, VerifiedTick } from './shared';
 import { confirmDialog } from '../ConfirmDialog';
 import { MentorProfile } from './MentorProfile';
 
@@ -161,7 +161,7 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
                 <button type="button" className="mn-mentor__who mn-mentor__link" onClick={() => setProfileId(m.userId)} aria-label={`View ${m.name}’s profile`} data-testid="mentor-open-profile">
                   {m.photoUrl ? <img className="mn-avatar" src={m.photoUrl} alt="" /> : <span className="mn-avatar">{initials(m.name)}</span>}
                   <div className="mn-min0">
-                    <h3 className="mn-mentor__name">{m.name}{m.isMe && <small className="mn-muted"> (you)</small>}</h3>
+                    <h3 className="mn-mentor__name">{m.name}{m.verified && <VerifiedTick size={16} />}{m.isMe && <small className="mn-muted"> (you)</small>}</h3>
                     <p className="mn-muted mn-small mn-clamp">{m.headline || 'Mentor on huddlex'}</p>
                   </div>
                 </button>

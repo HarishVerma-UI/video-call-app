@@ -11,6 +11,7 @@ import {
   type AdminStats, type AdminUser, type ApiClient, type MentorSessionStatus, type AuditEvent, type AuditCategory, type CvPromptSettings,
   type Job, type JobCategory, type JobExperience, type JobInput, type JobType, type Lead, type LeadStatus, type UserRole,
 } from '@vca/shared';
+import { NavGroups } from './NavGroups';
 import { useAuth } from '../../auth/AuthContext';
 import '../../admin.css';
 import { AreaChart, BarChart, Donut, Funnel } from './charts';
@@ -194,6 +195,28 @@ function useOnline(): { count: number; users: { userId: string; name: string }[]
 }
 
 /* ================= DASHBOARD ================= */
+/** A 12-point (or fewer) trend line: muted line, the latest point in the accent. Hover a point for its value. */
+function Sparkline({ data, labels, name }: { data: number[]; labels: string[]; name: string }) {
+  if (data.length < 2) return null;
+  const W = 120, H = 34, P = 4;
+  const max = Math.max(...data, 1), min = Math.min(...data, 0);
+  const x = (i: number) => P + (i * (W - P * 2)) / (data.length - 1);
+  const y = (v: number) => H - P - ((v - min) / (max - min || 1)) * (H - P * 2);
+  const d = data.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const last = data.length - 1;
+  return (
+    <svg className="aa-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${name}: ${data.map((v, i) => `${labels[i]} ${v}`).join(', ')}`}>
+      <path d={d} fill="none" stroke="var(--aa-muted)" strokeOpacity=".55" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={x(last)} cy={y(data[last]!)} r="4" fill="var(--aa-accent)" stroke="var(--aa-surface)" strokeWidth="2" />
+      {data.map((v, i) => (
+        <rect key={i} x={x(i) - (W / data.length) / 2} y={0} width={W / data.length} height={H} fill="transparent">
+          <title>{`${labels[i]}: ${fmt(v)}`}</title>
+        </rect>
+      ))}
+    </svg>
+  );
+}
+
 function DashboardPage({ go }: { go: (s: Section) => void }) {
   const { api } = useAuth();
   const { data: stats } = usePage<AdminStats>(() => api.adminStats());
@@ -205,6 +228,7 @@ function DashboardPage({ go }: { go: (s: Section) => void }) {
     ]);
     return { posts: p.total, comments: c.total, connections: cn.total };
   });
+  const { data: mentorRows } = usePage(() => api.adminMentors().then((r) => r.mentors).catch(() => []));
   if (!stats) return <div className="aa-skeleton" />;
 
   const k = stats.kpis;
@@ -236,6 +260,29 @@ function DashboardPage({ go }: { go: (s: Section) => void }) {
       { label: 'Comments', val: counts?.comments ?? '–', icon: ICON.comments, c: '--aa-s5', to: 'comments' },
     ] },
   ];
+  // Headline: this week, with the trend where there is real history behind it.
+  const growth = stats.userGrowth;
+  const monthlyNew = growth.map((m, i) => Math.max(0, m.total - (i ? growth[i - 1]!.total : m.total)));
+  const heroes: { label: string; val: number | string; sub: string; to?: Section; spark?: { data: number[]; labels: string[] }; testId: string }[] = [
+    { label: 'New members', val: stats.recentSignups, sub: 'last 7 days', to: 'users', testId: 'hero-signups',
+      spark: growth.length > 2 ? { data: monthlyNew.slice(1), labels: growth.slice(1).map((m) => m.label) } : undefined },
+    { label: 'Active members', val: stats.recentLogins, sub: 'signed in, last 7 days', to: 'logs', testId: 'hero-logins',
+      spark: { data: stats.dailyActivity.map((d) => d.count), labels: stats.dailyActivity.map((d) => d.day) } },
+    { label: 'New jobs', val: k?.jobsNew7d ?? '–', sub: `${fmt(stats.jobsActive)} live now`, to: 'jobs', testId: 'hero-jobs' },
+    { label: 'Applications', val: k?.applications7d ?? '–', sub: `${fmt(stats.applicationsTotal)} all time`, to: 'applications', testId: 'hero-apps' },
+  ];
+  // What an admin should look at next (only things with a count).
+  const unpriced = (mentorRows ?? []).filter((m) => !m.price).length;
+  const unverified = (mentorRows ?? []).filter((m) => !m.verified).length;
+  type Todo = { n: number; text: string; to: Section; tone: 'warn' | 'info' };
+  const todo = ([
+    { n: stats.applicationsByStatus.applied, text: 'applications waiting for a first look', to: 'applications', tone: 'warn' },
+    { n: k?.leads?.open ?? 0, text: 'open talent requests from companies', to: 'leads', tone: 'warn' },
+    { n: k?.sessions?.upcoming ?? 0, text: 'mentor sessions coming up', to: 'mentor-sessions', tone: 'info' },
+    { n: unpriced, text: `mentor${unpriced === 1 ? '' : 's'} without a price`, to: 'mentors', tone: 'warn' },
+    { n: unverified, text: `mentor${unverified === 1 ? '' : 's'} not verified yet`, to: 'mentors', tone: 'info' },
+  ] as Todo[]).filter((t) => t.n > 0);
+
   const catPalette = ['--aa-s1', '--aa-s2', '--aa-s3', '--aa-s4', '--aa-s5', '--aa-s6', '--aa-s7', '--aa-accent'];
   const catSegments = JOB_CATEGORIES
     .map((c, i) => ({ name: c.label, value: stats.jobsByCategory[c.value] ?? 0, color: `var(${catPalette[i % catPalette.length]})` }))
@@ -243,6 +290,37 @@ function DashboardPage({ go }: { go: (s: Section) => void }) {
 
   return (
     <>
+      <div className="aa-dash-top">
+        <section className="aa-card aa-heroes" aria-label="This week">
+          <div className="aa-card__head"><h3>This week</h3><span className="aa-sub">updated {new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span></div>
+          <div className="aa-heroes__row">
+            {heroes.map((h) => (
+              <button type="button" key={h.label} className="aa-hero" onClick={() => h.to && go(h.to)} data-testid={h.testId}>
+                <span className="aa-hero__label">{h.label}</span>
+                <span className="aa-hero__val aa-tnum">{typeof h.val === 'number' ? fmt(h.val) : h.val}</span>
+                <span className="aa-hero__sub">{h.sub}</span>
+                {h.spark && <span className="aa-hero__spark"><Sparkline data={h.spark.data} labels={h.spark.labels} name={h.label} /><small>{h.label === 'New members' ? 'new per month' : 'sign-ins per day'}</small></span>}
+              </button>
+            ))}
+          </div>
+        </section>
+        <section className="aa-card aa-todo" aria-label="Needs attention" data-testid="admin-todo">
+          <div className="aa-card__head"><h3>Needs attention</h3></div>
+          {todo.length === 0 ? <div className="aa-empty">All clear. Nothing is waiting on you.</div> : (
+            <ul>
+              {todo.map((t) => (
+                <li key={t.text}>
+                  <button type="button" onClick={() => go(t.to)} className={`aa-todo__item aa-todo__item--${t.tone}`}>
+                    <b className="aa-tnum">{fmt(t.n)}</b><span>{t.text}</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
       {groups.map((g) => (
         <section className="aa-kgroup" key={g.title} aria-label={g.title}>
           <h2 className="aa-kgroup__title">{g.title}</h2>
@@ -1228,18 +1306,7 @@ export function AdminApp({ exit }: { exit: () => void }) {
             <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
             <div><div className="aa-brand__name">Huddle Admin</div><div className="aa-brand__sub">Control Center</div></div>
           </div>
-          <nav className="aa-nav">
-            {grouped.map((g) => (
-              <div key={g.group}>
-                <div className="aa-nav__label">{g.group}</div>
-                {g.items.map((s) => (
-                  <button key={s.id} className={`aa-nav__item${section === s.id ? ' is-on' : ''}`} onClick={() => go(s.id)} aria-current={section === s.id ? 'true' : undefined}>
-                    <Ic d={s.icon} size={18} /><span>{s.label}</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-          </nav>
+          <NavGroups storeKey="huddle:admin.nav" groups={grouped} current={section} onGo={go} icon={(d) => <Ic d={d} size={18} />} />
           <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to Huddle</button>
           <div className="aa-side__foot">
             <span className="aa-avatar">{initials(user?.name || 'A')}</span>

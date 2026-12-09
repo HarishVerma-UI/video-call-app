@@ -34,6 +34,7 @@ const MAX_DAYS_AHEAD = 60;
 const settingsKey = (userId) => `mentor.${userId}`;
 /** The session price, set by an admin per mentor: { amount (0 = free), currency }. */
 const priceKey = (userId) => `mentorprice.${userId}`;
+const verifiedKey = (userId) => `mentorverified.${userId}`;
 export const PRICE_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AUD'];
 const CUR_SYMBOL = { INR: '₹', USD: '$', EUR: '€', GBP: '£', AUD: 'A$' };
 export function priceLabel(p) {
@@ -190,6 +191,32 @@ export const mentorEmails = {
       html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">The huddlex team set your 1:1 session price to <strong>${esc(label)}</strong>. It shows on your mentor profile and when people book you.</p><p style="margin:0">${ghost(studioUrl, 'Open Mentor Studio')}</p>`),
     };
   },
+  verified(name, on, profileUrl) {
+    return on ? {
+      subject: 'You’re a verified huddlex mentor ✔',
+      text: `Hi ${name},\n\nThe huddlex team verified your mentor profile. A blue tick now shows next to your name in the mentor directory and on your profile, so people know they can trust you.\n\nYour profile: ${profileUrl}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">The huddlex team <strong>verified</strong> your mentor profile. A blue tick now shows next to your name in the mentor directory and on your profile, so people know they can trust you.</p><p style="margin:0">${ghost(profileUrl, 'See your profile')}</p>`),
+    } : {
+      subject: 'Your huddlex mentor verification was removed',
+      text: `Hi ${name},\n\nThe huddlex team removed the verified tick from your mentor profile. You can still mentor and take bookings. Questions? Contact the huddlex team from the app.\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">The huddlex team removed the verified tick from your mentor profile. You can still mentor and take bookings.</p><p style="margin:0;font-size:13px;color:#7d89a6">Questions? Contact the huddlex team from the app.</p>`),
+    };
+  },
+  slotsSet(name, { opened, closed, accepting, tz }, studioUrl) {
+    const list = (xs) => xs.slice(0, 12).map((x) => formatWhen(x, tz));
+    const more = (xs) => (xs.length > 12 ? ` and ${xs.length - 12} more` : '');
+    const lines = [
+      opened.length ? `Opened for booking: ${list(opened).join('; ')}${more(opened)}` : '',
+      closed.length ? `Closed: ${list(closed).join('; ')}${more(closed)}` : '',
+      accepting === true ? 'Bookings are now on.' : accepting === false ? 'Bookings are now paused.' : '',
+    ].filter(Boolean);
+    const ul = (title, xs) => (xs.length ? `<p style="margin:0 0 6px"><strong>${esc(title)}</strong></p><ul style="margin:0 0 14px;padding-left:18px">${list(xs).map((x) => `<li>${esc(x)}</li>`).join('')}${xs.length > 12 ? `<li>${xs.length - 12} more</li>` : ''}</ul>` : '');
+    return {
+      subject: opened.length ? `The huddlex team opened ${opened.length} slot${opened.length === 1 ? '' : 's'} for you` : 'The huddlex team updated your mentor availability',
+      text: `Hi ${name},\n\nThe huddlex team updated your 1:1 availability:\n${lines.map((l) => `- ${l}`).join('\n')}\n\nCheck or change it in Mentor Studio: ${studioUrl}\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 14px">The huddlex team updated your 1:1 availability.</p>${ul('Opened for booking', opened)}${ul('Closed', closed)}${accepting === true ? '<p style="margin:0 0 14px">Bookings are now <strong>on</strong>.</p>' : accepting === false ? '<p style="margin:0 0 14px">Bookings are now <strong>paused</strong>.</p>' : ''}<p style="margin:0">${ghost(studioUrl, 'Open Mentor Studio')}</p>`),
+    };
+  },
 };
 
 /* ---------------- shaping ---------------- */
@@ -279,6 +306,24 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     return v && Number.isFinite(Number(v.amount)) ? { amount: Number(v.amount), currency: PRICE_CURRENCIES.includes(v.currency) ? v.currency : 'INR' } : null;
   }
   const withLabel = (p) => (p ? { ...p, label: priceLabel(p) } : null);
+  async function isVerified(userId) {
+    return !!(await settings?.get(verifiedKey(userId)))?.value?.verified;
+  }
+  /** Check a slot list from a request: valid, future, within the window, at most MAX_SLOTS. */
+  function cleanSlots(raw) {
+    if (!Array.isArray(raw)) throw new HttpError(400, 'Slots must be a list of times.');
+    const nowMs = Date.now();
+    const max = nowMs + MAX_DAYS_AHEAD * 86400_000;
+    const seen = new Set();
+    for (const x of raw) {
+      const d = new Date(String(x));
+      if (Number.isNaN(d.getTime())) throw new HttpError(400, 'One of the slot times isn’t a valid date.');
+      if (d.getTime() < nowMs - 60_000 || d.getTime() > max) continue; // drop past / too far ahead
+      seen.add(d.toISOString());
+    }
+    if (seen.size > MAX_SLOTS) throw new HttpError(400, `Keep at most ${MAX_SLOTS} open slots.`);
+    return [...seen].sort();
+  }
   /** Taken = a pending or confirmed session at that time. */
   async function openSlots(mentorId, st, nowMs = Date.now()) {
     const { items } = await sessions.find({ mentorId, status: ['pending', 'confirmed'], startAfter: new Date(nowMs - 60_000) });
@@ -366,6 +411,7 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       nextSlots: slots.slice(0, 8),
       isMe: p.userId === me.id,
       price: withLabel(await getPrice(p.userId)),
+      verified: await isVerified(p.userId),
     })));
     sendJson(res, 200, { mentors, categories: MENTOR_CATEGORIES, page, limit, total: rows.length });
   }
@@ -563,20 +609,7 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     }
     if (body.accepting !== undefined) next.accepting = !!body.accepting;
     if (body.tz !== undefined) next.tz = validTz(body.tz);
-    if (body.slots !== undefined) {
-      if (!Array.isArray(body.slots)) throw new HttpError(400, 'Slots must be a list of times.');
-      const nowMs = Date.now();
-      const max = nowMs + MAX_DAYS_AHEAD * 86400_000;
-      const seen = new Set();
-      for (const x of body.slots) {
-        const d = new Date(String(x));
-        if (Number.isNaN(d.getTime())) throw new HttpError(400, 'One of the slot times isn’t a valid date.');
-        if (d.getTime() < nowMs - 60_000 || d.getTime() > max) continue; // drop past / too far ahead
-        seen.add(d.toISOString());
-      }
-      if (seen.size > MAX_SLOTS) throw new HttpError(400, `Keep at most ${MAX_SLOTS} open slots.`);
-      next.slots = [...seen].sort();
-    }
+    if (body.slots !== undefined) next.slots = cleanSlots(body.slots);
     await settings.set(settingsKey(user.id), next, user.id);
     sendJson(res, 200, { settings: next, openSlots: await openSlots(user.id, next) });
   }
@@ -641,6 +674,7 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
         memberSince: u?.createdAt ? new Date(u.createdAt).toISOString() : null,
         googleMeet: await calendar.isConnected(userId).catch(() => false),
         price: withLabel(await getPrice(userId)),
+        verified: await isVerified(userId),
         reviews: rated.filter((x) => x.ratings.mentor.comment).slice(0, 12).map((x) => ({
           stars: x.ratings.mentor.stars,
           comment: x.ratings.mentor.comment,
@@ -678,6 +712,8 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
         rating: avg(done.map((x) => x.ratings?.mentor?.stars).filter(Boolean)),
         googleMeet: await calendar.isConnected(p.userId).catch(() => false),
         price: withLabel(await getPrice(p.userId)),
+        verified: await isVerified(p.userId),
+        tz: st.tz,
       };
     }));
     mentors.sort((a, b) => a.name.localeCompare(b.name));
@@ -704,6 +740,61 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       recordAudit({ ...actorOf(admin), action: 'set a mentor price', category: 'mentors', target: `${p.name ?? userId} · ${priceLabel(price)}` });
     }
     sendJson(res, 200, { price: withLabel(price), emailed });
+  }
+
+  // PUT /api/admin/mentors/:userId/verified { verified } → blue tick on/off; emails the mentor.
+  async function adminSetVerified(req, res, userId) {
+    const admin = await requireAdmin(req);
+    const p = await profiles.get(userId);
+    if (!p?.mentor) throw new HttpError(404, 'That person isn’t a mentor.');
+    const body = await readJson(req);
+    if (typeof body.verified !== 'boolean') throw new HttpError(400, 'Say whether the mentor is verified (true or false).');
+    const before = await isVerified(userId);
+    if (body.verified) await settings.set(verifiedKey(userId), { verified: true, at: new Date().toISOString(), by: admin.id }, admin.id);
+    else await settings.remove(verifiedKey(userId));
+    let emailed = false;
+    if (before !== body.verified) {
+      const name = (await users.findById(userId).catch(() => null))?.name || p.name || 'there';
+      const profileUrl = `${appUrl || baseFrom(req)}/mentors?mentor=${encodeURIComponent(userId)}`;
+      emailed = await sendMail(userId, mentorEmails.verified(name, body.verified, profileUrl));
+      await inApp(userId, { actorId: admin.id, actorName: 'huddlex team', text: body.verified ? 'verified your mentor profile ✔' : 'removed the verified tick from your mentor profile' });
+      recordAudit({ ...actorOf(admin), action: body.verified ? 'verified a mentor' : 'removed mentor verification', category: 'mentors', target: p.name ?? userId });
+    }
+    sendJson(res, 200, { verified: body.verified, emailed });
+  }
+
+  // GET /api/admin/mentors/:userId/slots → the mentor's slots, booked times and time zone.
+  // PUT { slots?, accepting? } → saves for the mentor (admin opens slots on their behalf); emails them once.
+  async function adminSlots(req, res, userId) {
+    const admin = await requireAdmin(req);
+    const p = await profiles.get(userId);
+    if (!p?.mentor) throw new HttpError(404, 'That person isn’t a mentor.');
+    const cur = await getSettings(userId);
+    const bookedNow = async () => (await sessions.find({ mentorId: userId, status: ['pending', 'confirmed'], startAfter: new Date(Date.now() - 60_000) })).items.map((x) => new Date(x.startAt).toISOString());
+    if (req.method === 'GET') {
+      sendJson(res, 200, { name: p.name ?? '', settings: cur, openSlots: await openSlots(userId, cur), booked: await bookedNow() });
+      return;
+    }
+    const body = await readJson(req);
+    const next = { ...cur };
+    if (body.slots !== undefined) next.slots = cleanSlots(body.slots);
+    if (body.accepting !== undefined) next.accepting = !!body.accepting;
+    const before = new Set(cur.slots.filter((x) => new Date(x).getTime() > Date.now()));
+    const after = new Set(next.slots);
+    const opened = [...after].filter((x) => !before.has(x)).sort();
+    const closed = [...before].filter((x) => !after.has(x)).sort();
+    const acceptingChanged = next.accepting !== cur.accepting;
+    await settings.set(settingsKey(userId), next, admin.id);
+    let emailed = false;
+    if (opened.length || closed.length || acceptingChanged) {
+      const name = (await users.findById(userId).catch(() => null))?.name || p.name || 'there';
+      const change = { opened, closed, accepting: acceptingChanged ? next.accepting : undefined, tz: next.tz };
+      emailed = await sendMail(userId, mentorEmails.slotsSet(name, change, linksFor({ baseUrl: appUrl || baseFrom(req), id: '' }).studioUrl));
+      const bits = [opened.length && `opened ${opened.length} slot${opened.length === 1 ? '' : 's'}`, closed.length && `closed ${closed.length}`, acceptingChanged && (next.accepting ? 'turned bookings on' : 'paused bookings')].filter(Boolean);
+      await inApp(userId, { actorId: admin.id, actorName: 'huddlex team', text: `${bits.join(', ')} for you` });
+      recordAudit({ ...actorOf(admin), action: 'changed a mentor’s slots', category: 'mentors', target: `${p.name ?? userId} · ${bits.join(', ')}` });
+    }
+    sendJson(res, 200, { settings: next, openSlots: await openSlots(userId, next), booked: await bookedNow(), emailed, opened: opened.length, closed: closed.length });
   }
 
   /* ---------- admin ---------- */
@@ -801,6 +892,10 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     if (path === '/api/admin/mentors' && m === 'GET') return (await adminMentors(req, res), true);
     const price = path.match(/^\/api\/admin\/mentors\/([a-f0-9]{24})\/price$/);
     if (price && m === 'PUT') return (await adminSetPrice(req, res, price[1]), true);
+    const verified = path.match(/^\/api\/admin\/mentors\/([a-f0-9]{24})\/verified$/);
+    if (verified && m === 'PUT') return (await adminSetVerified(req, res, verified[1]), true);
+    const slots = path.match(/^\/api\/admin\/mentors\/([a-f0-9]{24})\/slots$/);
+    if (slots && (m === 'GET' || m === 'PUT')) return (await adminSlots(req, res, slots[1]), true);
     const prof = path.match(/^\/api\/mentors\/([a-f0-9]{24})$/);
     if (prof && m === 'GET') return (await mentorProfile(req, res, prof[1]), true);
     if (await calendar.handle(req, res, path, url)) return true;

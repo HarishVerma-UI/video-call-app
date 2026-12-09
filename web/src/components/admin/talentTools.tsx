@@ -4,6 +4,7 @@
 //   StatusTemplatesEditor edit the status emails (admin: everyone's default; partner: their own)
 //   ApplyJobsModal        put one or more candidates forward for internal jobs
 //   QueryBuilder          rules (field / operator / value), ALL or ANY, saved queries
+import { MailAiAssistant } from './JobAiAssistant';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   APPLICATION_STATUSES,
@@ -95,6 +96,7 @@ export function StatusTemplatesEditor({ api, scope, partnerName = '' }: { api: A
   const [cur, setCur] = useState<ApplicationStatus>('viewed');
   const [draft, setDraft] = useState<StatusTemplate | null>(null);
   const [busy, setBusy] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -139,7 +141,7 @@ export function StatusTemplatesEditor({ api, scope, partnerName = '' }: { api: A
     setMsg(`Test email sent to ${r.to}.`);
   });
 
-  return (
+  const editor = (
     <div className="aa-tpl" data-testid="status-templates">
       {!data.mailConfigured && <p className="aa-msg">Email isn’t set up on this server yet, so nothing is sent. You can still edit the templates.</p>}
       <p className="aa-form__hint">
@@ -159,10 +161,13 @@ export function StatusTemplatesEditor({ api, scope, partnerName = '' }: { api: A
           ))}
         </nav>
         <div className="aa-card aa-form">
-          <label className="aa-checkline">
-            <input type="checkbox" className="aa-check" checked={draft.enabled} onChange={(e) => set({ enabled: e.target.checked })} data-testid="tpl-enabled" />
-            Send this email when an application is marked <b>{STATUS_LABEL[cur]}</b>
-          </label>
+          <div className="aa-tpl__top">
+            <label className="aa-checkline">
+              <input type="checkbox" className="aa-check" checked={draft.enabled} onChange={(e) => set({ enabled: e.target.checked })} data-testid="tpl-enabled" />
+              Send this email when an application is marked <b>{STATUS_LABEL[cur]}</b>
+            </label>
+            {!aiOpen && <button type="button" className="aa-btn aa-btn--sm aa-btn--ai" onClick={() => setAiOpen(true)} data-testid="tpl-ai">✦ Write with AI</button>}
+          </div>
           <label className="aa-field aa-field--wide"><span>Subject</span>
             <input value={draft.subject} onChange={(e) => set({ subject: e.target.value })} maxLength={200} data-testid="tpl-subject" />
           </label>
@@ -190,6 +195,13 @@ export function StatusTemplatesEditor({ api, scope, partnerName = '' }: { api: A
         </div>
       </div>
     </div>
+  );
+  if (!aiOpen) return editor;
+  return (
+    <MailAiAssistant key={cur} api={api} status={STATUS_LABEL[cur]} draft={{ subject: draft.subject, body: draft.body, button: draft.button }}
+      onDraft={(d) => set({ subject: d.subject, body: d.body, button: d.button })} onClose={() => setAiOpen(false)}>
+      {editor}
+    </MailAiAssistant>
   );
 }
 
@@ -404,13 +416,13 @@ export function QueryBuilder({ api, value, onChange, onRun, running }: {
               ) : (
                 <input aria-label="Value" value={String(r.value)} placeholder={f.placeholder} onChange={(e) => setRule(i, { value: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onRun(); }} data-testid="qb-value" />
               )}
-              <button type="button" className="aa-iconbtn" aria-label="Remove rule" onClick={() => onChange({ ...value, rules: value.rules.filter((_, j) => j !== i) })}>×</button>
+              <button type="button" className="aa-iconbtn aa-qb__del" aria-label="Remove rule" title="Remove rule" onClick={() => onChange({ ...value, rules: value.rules.filter((_, j) => j !== i) })}><QbIc d={QB_ICON.x} /></button>
             </li>
           );
         })}
       </ol>
       <div className="aa-qb__actions">
-        <button type="button" className="aa-btn aa-btn--sm" disabled={value.rules.length >= 12} onClick={() => onChange({ ...value, rules: [...value.rules, newRule()] })} data-testid="qb-add">+ Add rule</button>
+        <button type="button" className="aa-btn aa-btn--sm" disabled={value.rules.length >= 12} onClick={() => onChange({ ...value, rules: [...value.rules, newRule()] })} data-testid="qb-add"><QbIc d={QB_ICON.plus} />Add rule</button>
         <label className="aa-filter" aria-label="Sort by">
           <select value={value.sort ?? 'readiness'} onChange={(e) => onChange({ ...value, sort: e.target.value as TalentQuery['sort'] })}>
             <option value="readiness">Most ready first</option>
@@ -420,7 +432,7 @@ export function QueryBuilder({ api, value, onChange, onRun, running }: {
         </label>
         <span className="aa-spacer" />
         {naming === null
-          ? <button type="button" className="aa-btn aa-btn--sm" disabled={!value.rules.length} onClick={() => { setNaming(''); setMsg(''); }} data-testid="qb-save">Save query</button>
+          ? <button type="button" className="aa-btn aa-btn--sm" disabled={!value.rules.length} onClick={() => { setNaming(''); setMsg(''); }} data-testid="qb-save"><QbIc d={QB_ICON.save} />Save query</button>
           : (
             <span className="aa-qb__name">
               <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="Name, e.g. Senior React in Pune" maxLength={80} onKeyDown={(e) => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') setNaming(null); }} data-testid="qb-name" />
@@ -428,17 +440,29 @@ export function QueryBuilder({ api, value, onChange, onRun, running }: {
               <button type="button" className="aa-btn aa-btn--sm" onClick={() => setNaming(null)}>Cancel</button>
             </span>
           )}
-        <button type="button" className="aa-btn aa-btn--sm aa-btn--primary" onClick={onRun} disabled={running} data-testid="qb-run">{running ? 'Searching…' : 'Search'}</button>
+        <button type="button" className="aa-btn aa-btn--sm aa-btn--primary" onClick={onRun} disabled={running} data-testid="qb-run"><QbIc d={QB_ICON.search} />{running ? 'Searching…' : 'Search'}</button>
       </div>
       {msg && <p className="aa-note" role="status">{msg}</p>}
       {saved.length > 0 && (
         <details className="aa-qb__saved">
           <summary>Manage saved queries</summary>
-          <ul>{saved.map((q) => <li key={q.id}><b>{q.name}</b> <span className="aa-note">{describeQuery(q)}</span> <button type="button" className="aa-iconbtn aa-iconbtn--danger" aria-label={`Delete ${q.name}`} onClick={() => void del(q)}>×</button></li>)}</ul>
+          <ul>{saved.map((q) => <li key={q.id}><b>{q.name}</b> <span className="aa-note">{describeQuery(q)}</span> <button type="button" className="aa-iconbtn aa-iconbtn--danger" aria-label={`Delete ${q.name}`} title="Delete" onClick={() => void del(q)}><QbIc d={QB_ICON.trash} /></button></li>)}</ul>
         </details>
       )}
     </div>
   );
+}
+
+/** Line icons for the query builder (same size and stroke everywhere, so they line up). */
+const QB_ICON = {
+  plus: 'M12 5v14M5 12h14',
+  x: 'M18 6 6 18M6 6l12 12',
+  save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z|M17 21v-8H7v8|M7 3v5h8',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z|M21 21l-4.35-4.35',
+  trash: 'M3 6h18|M8 6V4h8v2|M19 6l-1 14H6L5 6',
+};
+function QbIc({ d }: { d: string }) {
+  return <svg className="aa-qb__ic" width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d.split('|').map((p) => <path key={p} d={p} />)}</svg>;
 }
 
 /** A short "Ask an admin to turn on …" note for a locked feature. */
