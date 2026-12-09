@@ -749,6 +749,9 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   // An admin can hide the Resume section: then Tailor my CV is hidden too, and applying
   // simply sends a CV you already have (or one made from your profile, or your profile).
   const site = useSiteSettings();
+  /** An admin turned the apply popup off for this job's category (in-app jobs only): no popup and no ATS score. */
+  const isDirect = useCallback((job: Job) => !job.applyUrl && site.directApply.includes(job.category), [site.directApply]);
+  const noScore = useCallback((job: Job): Job => (isDirect(job) ? { ...job, matchScore: undefined, matchedSkills: undefined } : job), [isDirect]);
   const [applied, setApplied] = useState<string | null>(null);
   useEffect(() => { if (!applied) return; const t = window.setTimeout(() => setApplied(null), 6000); return () => window.clearTimeout(t); }, [applied]);
   /** Tailor my CV: for Huddle jobs, a popup right here (edit, see what's missing, apply); other jobs open My CVs. */
@@ -764,7 +767,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   const { profile, uploadCv } = useProfile();
   const completion = useMemo(() => profileCompletion(profile), [profile]);
   const readiness = useMemo(() => readinessOf(profile), [profile]);
-  const fitOf = useCallback((job: Job): JobFit | null => (profile ? analyzeJobFit(job, profile) : null), [profile]);
+  const fitOf = useCallback((job: Job): JobFit | null => (profile && !isDirect(job) ? analyzeJobFit(job, profile) : null), [profile, isDirect]);
 
   // Readiness scan (Re-scan always runs it on demand). Automatic runs:
   //   • first time Jobs opens in this browser session → straight away
@@ -787,8 +790,8 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   /** Jobs with match score + matched skills from the live fit (server values until the profile loads). */
   const scoredJobs = useMemo(() => jobs?.map((j) => {
     const fit = fitOf(j);
-    return fit ? { ...j, matchScore: fit.score ?? undefined, matchedSkills: fit.matched } : j;
-  }) ?? null, [jobs, fitOf]);
+    return fit ? { ...j, matchScore: fit.score ?? undefined, matchedSkills: fit.matched } : noScore(j);
+  }) ?? null, [jobs, fitOf, noScore]);
 
   const loadApps = useCallback(() => {
     api.myApplications().then(({ applications }) => setApps(applications)).catch(() => setApps([]));
@@ -871,8 +874,6 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     setSelected((s) => (s && s.id === id ? { ...s, appliedByMe: true } : s));
     loadApps();
   };
-  /** An admin turned the apply popup off for this job's category (in-app jobs only). */
-  const isDirect = (job: Job) => !job.applyUrl && site.directApply.includes(job.category);
   /** ⚡ Easy Apply: send the profile CV in one click, then show "Applied ✓" and a toast. */
   const [easyBusy, setEasyBusy] = useState<string | null>(null);
   const easyApply = async (job: Job) => {
@@ -922,7 +923,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     return (
       <>
         <JobDetailPage
-          job={selectedFit ? { ...selected, matchScore: selectedFit.score ?? undefined, matchedSkills: selectedFit.matched } : selected}
+          job={selectedFit ? { ...selected, matchScore: selectedFit.score ?? undefined, matchedSkills: selectedFit.matched } : noScore(selected)}
           fit={selectedFit}
           allJobs={scoredJobs}
           saved={savedIds.includes(selected.id)}
@@ -1117,6 +1118,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
         <JobDrawer
           job={scoredJobs?.find((j) => j.id === drawerJob.id) ?? drawerJob}
           fit={fitOf(drawerJob)}
+          hideScore={isDirect(drawerJob)}
           r={readiness}
           salary={salaryText(drawerJob, money)}
           onClose={() => setDrawerJob(null)}

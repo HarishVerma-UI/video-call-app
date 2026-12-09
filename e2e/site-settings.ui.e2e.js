@@ -127,6 +127,17 @@ test('admin turns on direct apply for a category: those jobs apply in one click 
     await expect(card.getByTestId('tailor-cv')).toHaveCount(0);
     await expect(card.getByTestId('easy-apply')).toHaveCount(0);
     await expect(card.getByTestId('apply-job')).toHaveText('⚡ Apply');
+    // no popup, so no ATS score either: not on the card, the drawer or the job page
+    await expect(card.getByTestId('job-match')).toHaveCount(0);
+    await card.locator('.jcard__title').click();
+    await expect(page.getByTestId('job-drawer')).toBeVisible();
+    await expect(page.getByTestId('job-drawer').locator('.rdrawer__score')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await card.getByTestId('view-job').click();
+    await expect(page.locator('.jobd__match')).toHaveCount(0);
+    await expect(page.locator('.jobd__fit')).toHaveCount(0);
+    await page.goBack();
+    await expect(card.getByTestId('job-match')).toHaveCount(0);
     await card.getByTestId('apply-job').click();
     await expect(page.getByTestId('apply-toast')).toContainText(`Applied to ${call.title} at CallCo with “tech-cv.txt”`, { timeout: 30_000 });
     await expect(page.getByTestId('apply-modal')).toHaveCount(0);
@@ -136,6 +147,7 @@ test('admin turns on direct apply for a category: those jobs apply in one click 
 
     // Other categories keep the popup.
     const card2 = page.getByTestId('job-card').filter({ hasText: tech.title });
+    await expect(card2.getByTestId('job-match')).toBeVisible();
     await card2.getByTestId('apply-job').click();
     await expect(page.getByTestId('apply-modal')).toBeVisible();
   } finally {

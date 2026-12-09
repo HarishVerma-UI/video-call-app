@@ -266,8 +266,10 @@ export function ReadinessBlocker({ job, r, onClose, uploadCv, uploading, uploadE
 }
 
 /* ─── job drawer: skill-by-skill match + readiness ─────── */
-export function JobDrawer({ job, fit, r, onClose, onApply, onOpenFull, salary }: {
+export function JobDrawer({ job, fit, r, onClose, onApply, onOpenFull, salary, hideScore = false }: {
   job: Job; fit: JobFit | null; r: Readiness; onClose: () => void; onApply: () => void; onOpenFull: () => void; salary: string | null;
+  /** Direct-apply jobs (set by an admin) show no ATS score. */
+  hideScore?: boolean;
 }) {
   const { t } = useTranslation();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -290,7 +292,7 @@ export function JobDrawer({ job, fit, r, onClose, onApply, onOpenFull, salary }:
           <button ref={closeRef} type="button" className="icon-btn rdrawer__close" onClick={onClose} aria-label={t('scan.close')}><CloseIcon width={20} height={20} /></button>
         </header>
 
-        <section className="rdrawer__sec">
+        {!hideScore && <section className="rdrawer__sec">
           <div className="rdrawer__score">
             <div className="rring" style={{ ['--pct' as string]: `${score ?? 0}%` }} aria-hidden="true"><span>{score ?? '-'}{score != null && '%'}</span></div>
             <div>
@@ -305,7 +307,7 @@ export function JobDrawer({ job, fit, r, onClose, onApply, onOpenFull, salary }:
               {fit.missing.map((s) => <li key={s}>{s}</li>)}
             </ul>
           )}
-        </section>
+        </section>}
 
         <section className="rdrawer__sec">
           <div className="rdrawer__row"><strong>{t('scan.readiness')}</strong><ReadinessBadge r={r} /></div>
