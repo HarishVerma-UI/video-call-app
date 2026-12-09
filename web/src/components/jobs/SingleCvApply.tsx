@@ -68,6 +68,10 @@ export function SingleCvApply({ job, completion, onClose, onApplied }: {
   const missing = (fit?.missing ?? []).filter((s) => isTechnicalSkill(s, stop));
   const activeName = uploaded ? uploaded.fileName : profile?.cvName || 'Profile CV';
   const hasCv = !!uploaded || hasDefault;
+  // The preview column only shows when the active CV is a PDF we can open; otherwise it is hidden.
+  const [previewFailed, setPreviewFailed] = useState<string | null>(null);
+  const previewId = uploaded ? uploaded.tempCvId : profile?.cvUrl ?? '';
+  const canPreview = hasCv && (uploaded ? !!uploaded.localUrl : extOf(activeName) === 'pdf' && !!profile?.cvUrl) && previewFailed !== previewId;
   const lastRole = (uploaded?.parsed.experience ?? profile?.experience ?? [])[0] ?? null;
 
   // Free the local preview of an upload when it is replaced or the popup closes.
@@ -165,7 +169,7 @@ export function SingleCvApply({ job, completion, onClose, onApplied }: {
 
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={`Apply to ${job.title}`} onClick={busy ? undefined : onClose}>
-      <div className="modal__card card sapply" onClick={(e: MouseEvent) => e.stopPropagation()} data-testid="apply-modal">
+      <div className={`modal__card card sapply${canPreview ? '' : ' sapply--solo'}`} onClick={(e: MouseEvent) => e.stopPropagation()} data-testid="apply-modal">
         <header className="sapply__head">
           <div className="sapply__title">
             <h2>Apply: {job.title}</h2>
@@ -174,7 +178,7 @@ export function SingleCvApply({ job, completion, onClose, onApplied }: {
           <button type="button" className="apply-cv__close" onClick={onClose} disabled={!!busy} aria-label="Close" title="Close" data-testid="apply-close"><CloseIcon width={22} height={22} /></button>
         </header>
 
-        <div className="sapply__body">
+        <div className={`sapply__body${canPreview ? '' : ' sapply__body--solo'}`}>
           <div className="sapply__left">
             <div className="sapply__label">
               <span>Your CV for this application</span>
@@ -286,7 +290,7 @@ export function SingleCvApply({ job, completion, onClose, onApplied }: {
             )}
           </div>
 
-          <CvPreview uploaded={uploaded} url={profile?.cvUrl ?? null} name={activeName} busy={!!scan} hasCv={hasCv} />
+          {canPreview && <CvPreview uploaded={uploaded} url={profile?.cvUrl ?? null} name={activeName} busy={!!scan} onFail={() => setPreviewFailed(previewId)} />}
         </div>
 
         {gated && <p className="apply-cv__gate" data-testid="apply-gate">Your profile is <strong>{completion}%</strong> complete. Reach <strong>{ATS_GOOD}%</strong> to apply: add a headline, bio, a few skills, and your experience.</p>}
@@ -323,34 +327,35 @@ export function ScoreRing({ score }: { score: number | null }) {
   );
 }
 
-/** The active CV: PDFs are shown here (fetched into a local link, so site framing rules don't block it). */
-function CvPreview({ uploaded, url, name, busy, hasCv }: { uploaded: Uploaded | null; url: string | null; name: string; busy: boolean; hasCv: boolean }) {
-  const isPdf = uploaded ? !!uploaded.localUrl : extOf(name) === 'pdf';
+/** The active CV (a PDF), fetched into a local link so site framing rules don't block it. Shown only when it opens. */
+function CvPreview({ uploaded, url, name, busy, onFail }: { uploaded: Uploaded | null; url: string | null; name: string; busy: boolean; onFail: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (uploaded) { setSrc(uploaded.localUrl); return; }
-    if (!url || !isPdf) { setSrc(null); return; }
+    if (!url) { setSrc(null); return; }
     let live = true;
     let made: string | null = null;
+    setSrc(null);
     fetch(url)
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('preview'))))
-      .then((b) => { if (!live) return; made = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); setSrc(made); })
-      .catch(() => { if (live) setSrc(url); });
+      .then((b) => {
+        if (!live) return;
+        if (!b.size) { onFail(); return; }
+        made = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+        setSrc(made);
+      })
+      .catch(() => { if (live) onFail(); });
     return () => { live = false; if (made) URL.revokeObjectURL(made); };
-  }, [uploaded, url, isPdf]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file
+  }, [uploaded, url]);
 
   return (
     <aside className="sapply__preview" aria-label="CV preview" data-testid="apply-preview">
-      <small>Preview · {hasCv ? name : 'no CV yet'}</small>
+      <small>Preview · {name}</small>
       <div className={`sapply__paper${busy ? ' is-busy' : ''}`}>
-        {busy || (isPdf && hasCv && !src) ? <div className="sapply__shimmer" aria-hidden="true"><i /><i /><i /><i /><i /></div>
-          : !hasCv ? <p className="sapply__noprev">Upload a CV to see it here.</p>
-          : isPdf && src ? <iframe src={`${src}#toolbar=0&view=FitH`} title={`Preview of ${name}`} />
-          : (
-            <p className="sapply__noprev">{/\.docx?$/i.test(name) ? 'Word files' : 'This file type'} can’t be shown here.{' '}
-              {(uploaded || url) && <a href={uploaded ? URL.createObjectURL(uploaded.file) : url ?? '#'} download={name} target="_blank" rel="noopener">Open the file</a>}
-            </p>
-          )}
+        {busy || !src
+          ? <div className="sapply__shimmer" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+          : <iframe src={`${src}#toolbar=0&view=FitH`} title={`Preview of ${name}`} />}
       </div>
     </aside>
   );

@@ -121,6 +121,8 @@ test.describe('Apply with one CV', () => {
       const modal = page.getByTestId('apply-modal');
       await expect(modal.getByTestId('apply-cv-name')).toHaveText('tech-cv.txt');
       await expect(modal.getByTestId('apply-active-cv')).toContainText('Default profile CV');
+      // a .txt CV can't be shown, so there is no preview column
+      await expect(modal.getByTestId('apply-preview')).toHaveCount(0);
       // only real skills are listed as missing (not "India" or the company)
       await expect(modal.getByTestId('apply-missing')).toHaveCount(3);
       await expect(modal.getByTestId('apply-skills')).not.toContainText('India');
@@ -139,12 +141,14 @@ test.describe('Apply with one CV', () => {
       await expect(modal.getByTestId('apply-cv-name')).toHaveText('platform-cv.pdf', { timeout: 20_000 });
       await expect(modal.getByTestId('apply-score')).toHaveClass(/is-good/);
       await expect(modal.getByTestId('apply-strong')).toBeVisible();
+      await expect(modal.getByTestId('apply-preview')).toBeVisible();
       await expect(modal.getByTestId('apply-mentors')).toHaveCount(0);
       await expect(modal.getByTestId('apply-set-default')).not.toBeChecked();
 
       // revert, then use it again
       await modal.getByTestId('apply-revert').click();
       await expect(modal.getByTestId('apply-cv-name')).toHaveText('tech-cv.txt');
+      await expect(modal.getByTestId('apply-preview')).toHaveCount(0);
       await modal.getByTestId('apply-replace-cv').click();
       await modal.getByTestId('apply-cv-file').setInputFiles({ name: 'platform-cv.pdf', mimeType: 'application/pdf', buffer: pdf });
       await expect(modal.getByTestId('apply-cv-name')).toHaveText('platform-cv.pdf', { timeout: 20_000 });
