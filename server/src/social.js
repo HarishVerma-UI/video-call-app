@@ -9,6 +9,7 @@ import { isSuperAdmin } from './auth/roles.js';
 import { recordAudit, actorOf } from './audit.js';
 import { parseCv } from './cv.js';
 import { MediaError, isOwnedMediaKey, validateUploadBuffer } from './media.js';
+import { readSiteFeatures } from './siteSettings.js';
 import { publicAd, publicApplication, publicJob, publicNotification, publicPost, publicProfile } from './db/socialStore.js';
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -89,7 +90,7 @@ function entries(v, keys, maxItems = 20) {
  * @param {{ profiles, connections, posts, dms, media, requireUser, log? }} deps
  */
 export function createSocial(deps) {
-  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, cvAiExtract = null, pdfExtract = null, peekSignupTicket = null, trustProxy = false } = deps;
+  const { profiles, connections, posts, dms, media, requireUser, users, ads, notifications, jobs, settings = null, cvAiExtract = null, pdfExtract = null, peekSignupTicket = null, trustProxy = false } = deps;
   // CV parsing is CPU-heavy (pdf.js) and can call paid AI — throttle it per user.
   const cvParseLimiter = createRateLimiter({ limit: 10, windowMs: 60_000 });
   // Quick Apply from the public site (no account): a few per visitor and per email.
@@ -336,13 +337,17 @@ export function createSocial(deps) {
     let cvKey;
     let cvName;
     const picked = typeof body.tempCvId === 'string' && body.tempCvId ? body.tempCvId : typeof body.cvKey === 'string' && body.cvKey ? body.cvKey : '';
+    // Categories an admin set to direct apply: the profile CV only, nothing else.
+    const direct = !job.applyUrl && (await readSiteFeatures(settings)).directApply.includes(job.category);
+    if (direct && picked) throw new HttpError(400, 'This job takes your profile CV. Apply without choosing another CV.', { code: 'profile-cv-only' });
+    if (direct && !profile?.cvKey) throw new HttpError(400, 'Add a CV to your profile first, then apply.', { code: 'no-default-cv' });
     if (picked) {
       cvKey = picked.slice(0, 300);
       if (!isOwnedMediaKey('cv', me.id, cvKey) || !(await media.hasFile(cvKey))) {
         throw new HttpError(400, 'The CV for this application is invalid or unavailable. Pick it again.');
       }
       cvName = safeFilename(body.cvName || body.fileName || 'CV.pdf');
-    } else if (body.useDefaultCv === true) {
+    } else if (body.useDefaultCv === true || direct) {
       if (!profile?.cvKey) throw new HttpError(400, 'Add a CV to your profile first, then apply.', { code: 'no-default-cv' });
       cvKey = profile.cvKey;
       cvName = profile.cvName || 'CV';
@@ -378,6 +383,9 @@ export function createSocial(deps) {
     const jobId = str(one('jobId'), 64);
     const job = jobId ? await jobs.byId(jobId).catch(() => null) : null;
     if (!job || job.active === false) throw new HttpError(404, 'Job not found.');
+    if (!job.applyUrl && (await readSiteFeatures(settings)).directApply.includes(job.category)) {
+      throw new HttpError(400, 'This job takes your profile CV. Apply without choosing another CV.', { code: 'profile-cv-only' });
+    }
     const file = files.find((f) => f.field === 'file' || f.field === 'cv');
     const ext = (file?.filename.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
     const contentType = QUICK_APPLY_TYPES[ext];

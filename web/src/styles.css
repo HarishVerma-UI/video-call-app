@@ -1327,6 +1327,13 @@ svg {
   font-weight: 600;
   transition: background 0.15s, color 0.15s;
 }
+.rail__item > span {
+  max-width: 100%;
+  padding: 0 4px;
+  text-align: center;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
 .rail__item svg {
   width: 22px;
   height: 22px;

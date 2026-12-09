@@ -125,10 +125,12 @@ function sortJobs(jobs: Job[], sort: JobSort): Job[] {
 /* ─── job card ─────────────────────────────────────────── */
 const Pin = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>;
 const Lock = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
-function JobCard({ job, onOpen, onView, onApply, onTailor, onEasyApply, easyBusy = false, scan = 'done', readiness }: {
+function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply, easyBusy = false, direct = false, scan = 'done', readiness }: {
   job: Job; onOpen: () => void; onView: () => void; onApply: () => void; onTailor?: () => void; scan?: CardScan; readiness?: Readiness;
   /** One-click apply with the profile CV (shown for a strong ATS match on in-app jobs). */
   onEasyApply?: () => void; easyBusy?: boolean;
+  /** An admin set this job's category to direct apply: Apply sends the profile CV, no popup. */
+  direct?: boolean;
 }) {
   const { t } = useTranslation();
   const { money } = useMoney();
@@ -136,8 +138,10 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, onEasyApply, easyBusy
   // In-app jobs: a strong ATS match with a ready profile applies in one click;
   // a weaker match opens the popup to review the CV first.
   const scored = typeof job.matchScore === 'number' && !job.applyUrl && !job.appliedByMe && scan === 'done';
-  const easy = scored && !!onEasyApply && (job.matchScore ?? 0) >= ATS_GOOD && !!readiness?.ready;
-  const review = scored && (job.matchScore ?? 0) < ATS_GOOD;
+  const easy = scored && !direct && !!onEasyApply && (job.matchScore ?? 0) >= ATS_GOOD && !!readiness?.ready;
+  const review = scored && !direct && (job.matchScore ?? 0) < ATS_GOOD;
+  // Direct apply: no other CV, so no Tailor my CV either.
+  const onTailor = direct ? undefined : tailorFn;
   return (
     <div className={`jcard${scan !== 'done' ? ` is-${scan}` : ''}`} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }} role="button" tabIndex={0} data-testid="job-card" data-scan={scan}>
       <div className="jcard__head">
@@ -199,10 +203,12 @@ function JobCard({ job, onOpen, onView, onApply, onTailor, onEasyApply, easyBusy
           <button
             className="btn btn--primary btn--small jcard__apply"
             onClick={(e) => { e.stopPropagation(); onApply(); }}
-            disabled={job.appliedByMe && !job.applyUrl}
+            disabled={(job.appliedByMe && !job.applyUrl) || easyBusy}
+            aria-busy={easyBusy || undefined}
+            title={direct && !job.appliedByMe ? 'Applies with the CV on your profile' : undefined}
             data-testid="apply-job"
           >
-            {job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? `${t('jobs.applied')} ✓` : review ? `Review & Apply (${job.matchScore}% match)` : t('jobs.apply')}
+            {easyBusy ? <><span className="jcard__spin" aria-hidden="true" />Applying…</> : job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? `${t('jobs.applied')} ✓` : review ? `Review & Apply (${job.matchScore}% match)` : direct ? '⚡ Apply' : t('jobs.apply')}
           </button>
         )}
       </div>
@@ -865,6 +871,8 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     setSelected((s) => (s && s.id === id ? { ...s, appliedByMe: true } : s));
     loadApps();
   };
+  /** An admin turned the apply popup off for this job's category (in-app jobs only). */
+  const isDirect = (job: Job) => !job.applyUrl && site.directApply.includes(job.category);
   /** ⚡ Easy Apply: send the profile CV in one click, then show "Applied ✓" and a toast. */
   const [easyBusy, setEasyBusy] = useState<string | null>(null);
   const easyApply = async (job: Job) => {
@@ -885,6 +893,8 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   const guardedApply = (job: Job) => {
     if (!readiness.ready && !job.appliedByMe) { setDrawerJob(null); setBlocking(job); return; }
     setDrawerJob(null);
+    // Direct-apply categories (set by an admin): send the profile CV now, no popup.
+    if (isDirect(job) && !job.appliedByMe) { void easyApply(job); return; }
     startApply(job);
   };
   const startApply = (job: Job) => {
@@ -1074,6 +1084,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                         onTailor={site.resume ? () => tailor(j) : undefined}
                         onEasyApply={() => void easyApply(j)}
                         easyBusy={easyBusy === j.id}
+                        direct={isDirect(j)}
                       />
                     ))}
                   </div>

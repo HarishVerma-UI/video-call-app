@@ -623,5 +623,10 @@ button.aa-ktile:focus-visible { outline: 2px solid var(--aa-accent); outline-off
 .aa-vswitch--lg i { width: 44px; height: 26px; }
 .aa-vswitch--lg i::after { width: 22px; height: 22px; }
 .aa-vswitch--lg.is-on i::after { transform: translateX(18px); }
+.aa-setting--stack { flex-direction: column; gap: 12px; }
+.aa-catgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; width: 100%; }
+.aa-catopt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13.5px; color: var(--aa-text); cursor: pointer; }
+.aa-catopt:hover { background: var(--aa-surface-2, rgba(0,0,0,.04)); }
+.aa-setting__actions { display: flex; gap: 8px; }
 .aa-settings .aa-msg { margin: 0 18px 12px; }
 @media (max-width: 640px) { .aa-setting { flex-direction: column; gap: 12px; } }

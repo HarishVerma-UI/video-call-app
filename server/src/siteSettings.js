@@ -1,24 +1,33 @@
 // Site-wide switches an admin controls, read by the app at start-up.
-//   GET /api/site-settings              { resume }        public (signed in or not)
-//   GET /api/admin/site-settings        { resume }        super admin
-//   PUT /api/admin/site-settings        { resume? }       super admin, audit-logged
+//   GET /api/site-settings              { resume, directApply }     public (signed in or not)
+//   GET /api/admin/site-settings        { resume, directApply }     super admin
+//   PUT /api/admin/site-settings        { resume?, directApply? }   super admin, audit-logged
 //
 // resume: show the Resume section (My CVs, the CV builder, AI CV, Tailor my CV). When it
 // is off, those screens are hidden, but nothing else changes: members still apply to jobs
 // with their profile CV (an uploaded CV or one made from their profile), and every CV
 // API keeps working, so turning it back on loses nothing.
+//
+// directApply: job categories (e.g. 'telecalling', 'non-tech') where members apply in one
+// click with their profile CV: no apply popup, no other CV, no tailoring. The server holds
+// to it too (POST /api/jobs/:id/apply refuses any other CV for those jobs).
 import { HttpError, readJson, sendJson } from './http.js';
+import { JOB_CATS } from './jobsValidate.js';
 import { isSuperAdmin } from './auth/roles.js';
 import { actorOf, recordAudit } from './audit.js';
 
 const KEY = 'site.features';
-export const SITE_DEFAULTS = Object.freeze({ resume: true });
+export const SITE_DEFAULTS = Object.freeze({ resume: true, directApply: [] });
+const cleanCats = (xs) => [...new Set((Array.isArray(xs) ? xs : []).filter((c) => JOB_CATS.includes(c)))];
+
+/** The site switches, with defaults for anything never set. */
+export async function readSiteFeatures(settings) {
+  const v = (await settings?.get(KEY).catch(() => null))?.value ?? {};
+  return { resume: v.resume !== false, directApply: cleanCats(v.directApply) };
+}
 
 export function createSiteSettings({ settings, requireUser }) {
-  async function read() {
-    const v = (await settings?.get(KEY).catch(() => null))?.value ?? {};
-    return { resume: v.resume !== false };
-  }
+  const read = () => readSiteFeatures(settings);
   async function requireAdmin(req) {
     const user = await requireUser(req);
     if (!isSuperAdmin(user.role)) throw new HttpError(403, 'Super-admin access required.');
@@ -42,9 +51,18 @@ export function createSiteSettings({ settings, requireUser }) {
       if (typeof body.resume !== 'boolean') throw new HttpError(400, 'Say whether the Resume section is shown (true or false).');
       next.resume = body.resume;
     }
+    if (body.directApply !== undefined) {
+      if (!Array.isArray(body.directApply) || body.directApply.some((c) => !JOB_CATS.includes(c))) {
+        throw new HttpError(400, 'Choose job categories from the list.');
+      }
+      next.directApply = cleanCats(body.directApply);
+    }
     await settings.set(KEY, next, admin.id);
     if (next.resume !== cur.resume) {
       recordAudit({ ...actorOf(admin), action: next.resume ? 'showed the Resume section' : 'hid the Resume section', category: 'settings', target: 'Site settings' });
+    }
+    if (JSON.stringify(next.directApply) !== JSON.stringify(cur.directApply)) {
+      recordAudit({ ...actorOf(admin), action: 'changed direct-apply job categories', category: 'settings', target: next.directApply.join(', ') || 'none' });
     }
     sendJson(res, 200, next);
     return true;

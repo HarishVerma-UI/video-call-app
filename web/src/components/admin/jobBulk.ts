@@ -13,7 +13,7 @@ type Field = (typeof JOB_FIELDS)[number];
 
 export const ALLOWED = {
   /** Same list as the server's JOB_CATS. */
-  category: ['tech', 'data', 'design', 'product', 'sales', 'marketing', 'hr', 'finance', 'operations', 'support', 'non-tech'],
+  category: ['tech', 'data', 'design', 'product', 'sales', 'marketing', 'hr', 'finance', 'operations', 'support', 'telecalling', 'non-tech'],
   type: ['full-time', 'part-time', 'contract', 'internship'],
   experience: ['entry', 'mid', 'senior', 'lead'],
 } as const;

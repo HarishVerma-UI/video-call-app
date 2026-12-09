@@ -8,7 +8,7 @@ const list40 = (v, max) => (Array.isArray(v) ? v.slice(0, 40).map((x) => str(x, 
 
 // Keep in sync with JOB_CATEGORIES in shared/src/api.ts. 'non-tech' is the
 // legacy catch-all ("Other"); the rest are specific professional domains.
-export const JOB_CATS = ['tech', 'data', 'design', 'product', 'sales', 'marketing', 'hr', 'finance', 'operations', 'support', 'non-tech'];
+export const JOB_CATS = ['tech', 'data', 'design', 'product', 'sales', 'marketing', 'hr', 'finance', 'operations', 'support', 'telecalling', 'non-tech'];
 export const JOB_TYPES = ['full-time', 'part-time', 'contract', 'internship'];
 export const JOB_EXPS = ['entry', 'mid', 'senior', 'lead'];
 // The hiring pipeline, in order; 'rejected' = not selected (any stage).

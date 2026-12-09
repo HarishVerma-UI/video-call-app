@@ -297,7 +297,11 @@ export interface JobAiDraft {
 }
 export interface JobAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: JobAiDraft }
 /** Site-wide switches set by an admin. resume: show the Resume section (My CVs, CV builder, AI CV, Tailor my CV). */
-export interface SiteSettings { resume: boolean }
+export interface SiteSettings {
+  resume: boolean;
+  /** Job categories where members apply in one click with their profile CV (no apply popup). */
+  directApply: JobCategory[];
+}
 /** A candidate email being written with the AI (status email templates). */
 export interface MailAiDraft { subject: string; body: string; button: string }
 export interface MailAiReply { reply: string; suggestions: string[]; missing: string[]; ready: boolean; draft: MailAiDraft }
@@ -438,7 +442,7 @@ export interface Conversation {
 export type JobCategory =
   | 'tech' | 'data' | 'design' | 'product'
   | 'sales' | 'marketing' | 'hr' | 'finance'
-  | 'operations' | 'support' | 'non-tech';
+  | 'operations' | 'support' | 'telecalling' | 'non-tech';
 
 /** The taxonomy in display order, with human labels. Drives every category menu. */
 export const JOB_CATEGORIES: { value: JobCategory; label: string }[] = [
@@ -452,6 +456,7 @@ export const JOB_CATEGORIES: { value: JobCategory; label: string }[] = [
   { value: 'finance', label: 'Finance & Accounting' },
   { value: 'operations', label: 'Operations' },
   { value: 'support', label: 'Customer Support' },
+  { value: 'telecalling', label: 'Telecalling & BPO' },
   { value: 'non-tech', label: 'Other' },
 ];
 
