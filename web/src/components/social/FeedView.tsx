@@ -15,6 +15,8 @@ type FeedNav = {
   openMeet: () => void;
   openJobs: () => void;
   openCareer: () => void;
+  /** False when an admin hid the Resume section (the CV step then opens the profile). */
+  resumeOn?: boolean;
   openExpert: () => void;
   openProfile: () => void;
   openNetwork: () => void;
@@ -258,10 +260,10 @@ function FeedLeft({ nav, savedCount, onSaved }: { nav: FeedNav; savedCount: numb
           <span>Open roles &amp; referrals</span>
           <span className="feed-left__badge">New</span>
         </a>
-        <button className="feed-left__link" type="button" onClick={nav.openCareer}>
+        {nav.resumeOn !== false && <button className="feed-left__link" type="button" onClick={nav.openCareer}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M9 13h6M9 17h4" /></svg>
           <span>My CV &amp; job match</span>
-        </button>
+        </button>}
       </nav>
     </aside>
   );
@@ -370,7 +372,7 @@ function FeedSidebar({ suggestions, ads, api, nav, onConn }: { suggestions: Prof
 
 /* ── Feed page ── */
 
-export function FeedView({ openUser, openMeet, openJobs, openCareer, openExpert, openProfile, openNetwork, composeRoleSignal, savedPostIds, onToggleSavedPost, query, onQueryChange }: { openUser: (id: string) => void; openMeet: () => void; openJobs: () => void; openCareer: () => void; openExpert: () => void; openProfile: () => void; openNetwork: () => void; composeRoleSignal: number; savedPostIds: Set<string>; onToggleSavedPost: (id: string) => void; query: string; onQueryChange: (v: string) => void }) {
+export function FeedView({ openUser, openMeet, openJobs, openCareer, resumeOn, openExpert, openProfile, openNetwork, composeRoleSignal, savedPostIds, onToggleSavedPost, query, onQueryChange }: { openUser: (id: string) => void; openMeet: () => void; openJobs: () => void; openCareer: () => void; resumeOn?: boolean; openExpert: () => void; openProfile: () => void; openNetwork: () => void; composeRoleSignal: number; savedPostIds: Set<string>; onToggleSavedPost: (id: string) => void; query: string; onQueryChange: (v: string) => void }) {
   const { api, user } = useAuth();
   const searchQuery = query;
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -396,7 +398,7 @@ export function FeedView({ openUser, openMeet, openJobs, openCareer, openExpert,
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingMore = useRef(false);
 
-  const nav: FeedNav = { openUser, openMeet, openJobs, openCareer, openExpert, openProfile, openNetwork };
+  const nav: FeedNav = { openUser, openMeet, openJobs, openCareer, resumeOn, openExpert, openProfile, openNetwork };
 
   useEffect(() => {
     if (composeRoleSignal === 0) return;

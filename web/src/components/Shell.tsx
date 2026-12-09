@@ -22,6 +22,7 @@ import { NetworkView } from './social/NetworkView';
 import { PersonView } from './social/PersonView';
 import { MentorsView } from './mentors/MentorsView';
 import { useProfile } from '../profile/ProfileContext';
+import { useSiteSettings } from '../siteSettings';
 
 const SEARCH_PAGES = ['feed', 'jobs', 'network', 'mentors', 'messages'] as const;
 type SearchPage = typeof SEARCH_PAGES[number];
@@ -135,6 +136,7 @@ interface Props {
 export function Shell({ user, media, route, go, notice, onJoin }: Props) {
   const { api, photoUrl, logout } = useAuth();
   const { profile } = useProfile();
+  const site = useSiteSettings();
   const { t } = useTranslation();
   // The top search bar searches the page you are on; each page keeps its own text.
   const [searches, setSearches] = useState<Partial<Record<SearchPage, string>>>({});
@@ -288,7 +290,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
       </header>
 
       <nav className="rail" aria-label={t('nav.sections')}>
-        {RAIL.map((item) => (
+        {RAIL.filter((item) => item.view !== 'career' || site.resume).map((item) => (
           <button
             key={item.view}
             className={`rail__item${route.view === item.view ? ' is-on' : ''}`}
@@ -347,7 +349,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
         )}
         {route.view === 'chat' && <ChatView user={user} room={route.room} openRoom={(room) => go({ view: 'chat', room })} onJoin={onJoin} />}
         {route.view === 'calls' && <CallsView onJoin={onJoin} openChat={(room) => go({ view: 'chat', room })} />}
-        {route.view === 'profile' && <ProfileView key={route.section ?? 'account'} initialTab={route.section} onPreviewPublicProfile={() => go({ view: 'person', id: user.id })} onOpenCareerStudio={() => go({ view: 'career' })} onEditCv={() => go({ view: 'career', section: 'builder', query: 'from=master' })} />}
+        {route.view === 'profile' && <ProfileView key={route.section ?? 'account'} initialTab={route.section} onPreviewPublicProfile={() => go({ view: 'person', id: user.id })} onOpenCareerStudio={site.resume ? () => go({ view: 'career' }) : undefined} onEditCv={site.resume ? () => go({ view: 'career', section: 'builder', query: 'from=master' }) : undefined} />}
         {route.view === 'admin' && isSuperAdmin(user.role) && <AdminView />}
         {route.view === 'recruiter' && isStaff(user.role) && !isSuperAdmin(user.role) && <RecruiterDashboard />}
         {route.view === 'logs' && <LogsView />}
@@ -373,7 +375,7 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
             onQueryChange={setSearchFor('jobs')}
           />
         )}
-        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={() => go({ view: 'career' })} openExpert={() => go({ view: 'mentors' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={searches.feed ?? ''} onQueryChange={setSearchFor('feed')} />}
+        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={site.resume ? () => go({ view: 'career' }) : () => go({ view: 'profile' })} resumeOn={site.resume} openExpert={() => go({ view: 'mentors' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={searches.feed ?? ''} onQueryChange={setSearchFor('feed')} />}
         {route.view === 'network' && <NetworkView openUser={(id) => go({ view: 'person', id })} openMessages={(id) => go({ view: 'messages', user: id })} query={searches.network ?? ''} onQueryChange={setSearchFor('network')} />}
         {route.view === 'messages' && <MessagesView key={route.user} initialUser={route.user || undefined} query={searches.messages ?? ''} onQueryChange={setSearchFor('messages')} />}
         {route.view === 'person' && (

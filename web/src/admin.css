@@ -612,3 +612,16 @@ button.aa-ktile:focus-visible { outline: 2px solid var(--aa-accent); outline-off
 .aa-tpl__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .aa-btn--ai { color: var(--aa-accent); border-color: color-mix(in srgb, var(--aa-accent) 40%, var(--aa-border)); background: var(--aa-accent-soft); font-weight: 600; }
 .aa-btn--ai:hover { border-color: var(--aa-accent); }
+
+/* Site settings */
+.aa-settings { padding-bottom: 6px; }
+.aa-setting { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 16px 18px; border-top: 1px solid var(--aa-border); }
+.aa-setting__text { display: grid; gap: 6px; max-width: 640px; }
+.aa-setting__text strong { font-size: 15px; color: var(--aa-text); }
+.aa-setting__text p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--aa-text-2); }
+.aa-setting__text .aa-pill { justify-self: start; }
+.aa-vswitch--lg i { width: 44px; height: 26px; }
+.aa-vswitch--lg i::after { width: 22px; height: 22px; }
+.aa-vswitch--lg.is-on i::after { transform: translateX(18px); }
+.aa-settings .aa-msg { margin: 0 18px 12px; }
+@media (max-width: 640px) { .aa-setting { flex-direction: column; gap: 12px; } }
