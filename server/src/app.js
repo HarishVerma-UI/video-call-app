@@ -172,7 +172,7 @@ export function createApp(
   const bulkMail = createBulkMail({ users: store, profiles: social.profiles, settings: social.settings, campaigns: social.mailCampaigns, requireUser: auth.requireUser, mailer, secret: config.jwtSecret, appUrl: config.appUrl, perSec: config.bulkMailPerSec ?? 5, senders: parseSenders(config.bulkMailSenders), log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant, statusMail });
   const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
-  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000, google: config.oauth?.google ?? {}, secret: config.jwtSecret, googleFetch });
+  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000, google: config.googleCalendar ?? config.oauth?.google ?? {}, secret: config.jwtSecret, googleFetch });
 
   const cors = (req) => {
     const origin = req.headers.origin;

@@ -37,6 +37,10 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       # Social sign-in (Google / GitHub / Facebook) is off: sign-in is by email code or password.
       # To turn a provider back on, pass its *_CLIENT_ID / *_CLIENT_SECRET here again.
+      # Google Meet links for mentor sessions (Google Calendar API). Its own Google client,
+      # so "Sign in with Google" stays off. Set both in deploy/.env.
+      GOOGLE_CALENDAR_CLIENT_ID: ${GOOGLE_CALENDAR_CLIENT_ID:-}
+      GOOGLE_CALENDAR_CLIENT_SECRET: ${GOOGLE_CALENDAR_CLIENT_SECRET:-}
       # Outbound email (sign-in codes, password resets, application alerts). SMTP, e.g. Amazon SES;
       # set the values in deploy/.env only. MAIL_FROM must be a sender the provider has verified.
       SMTP_HOST: ${SMTP_HOST:-}
