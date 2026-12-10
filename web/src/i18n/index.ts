@@ -4,13 +4,7 @@
 import i18n from 'i18next';
 import { useSyncExternalStore } from 'react';
 import { initReactI18next, useTranslation } from 'react-i18next';
-import { de } from './locales/de';
 import { en } from './locales/en';
-import { es } from './locales/es';
-import { fr } from './locales/fr';
-import { hi } from './locales/hi';
-import { nl } from './locales/nl';
-import { ru } from './locales/ru';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', locale: 'en-IN' },
@@ -50,16 +44,25 @@ const isCurrency = (v: string | null): v is CurrencyCode => !!v && Object.hasOwn
 
 const initialLanguage: LanguageCode = isLanguage(read(LANG_KEY)) ? (read(LANG_KEY) as LanguageCode) : 'en';
 
+// English is built in (it is also the fallback); every other language is its own
+// small file, downloaded only by people who pick it.
+const LOADERS: Record<Exclude<LanguageCode, 'en'>, () => Promise<Record<string, unknown>>> = {
+  hi: () => import('./locales/hi').then((m) => m.hi),
+  ru: () => import('./locales/ru').then((m) => m.ru),
+  nl: () => import('./locales/nl').then((m) => m.nl),
+  de: () => import('./locales/de').then((m) => m.de),
+  es: () => import('./locales/es').then((m) => m.es),
+  fr: () => import('./locales/fr').then((m) => m.fr),
+};
+
+async function loadLanguage(code: LanguageCode) {
+  if (code === 'en' || i18n.hasResourceBundle(code, 'translation')) return;
+  i18n.addResourceBundle(code, 'translation', await LOADERS[code]());
+}
+
 void i18n.use(initReactI18next).init({
-  resources: {
-    en: { translation: en },
-    hi: { translation: hi },
-    ru: { translation: ru },
-    nl: { translation: nl },
-    de: { translation: de },
-    es: { translation: es },
-    fr: { translation: fr },
-  },
+  resources: { en: { translation: en } },
+  partialBundledLanguages: true,
   lng: initialLanguage,
   fallbackLng: 'en',
   interpolation: { escapeValue: false }, // React already escapes
@@ -67,10 +70,20 @@ void i18n.use(initReactI18next).init({
 });
 document.documentElement.lang = initialLanguage;
 
+/** Resolves once the saved language is ready; main.tsx waits for it before the
+ *  first render, so the page never flashes English first. Never rejects: on a
+ *  failed download the page shows English. */
+export const i18nReady: Promise<void> = loadLanguage(initialLanguage)
+  .then(() => i18n.changeLanguage(initialLanguage))
+  .then(() => undefined, () => undefined);
+
 export function setLanguage(code: LanguageCode) {
   write(LANG_KEY, code);
   document.documentElement.lang = code;
-  void i18n.changeLanguage(code);
+  void loadLanguage(code).then(
+    () => i18n.changeLanguage(code),
+    () => i18n.changeLanguage(code), // offline: shows English until the file loads
+  );
 }
 
 /** Intl locale for the active language (dates, numbers, money). */

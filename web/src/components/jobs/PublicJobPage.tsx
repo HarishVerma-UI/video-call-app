@@ -6,9 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { API_BASE } from '../../config';
 
 /** "/jobs/abc123" → "abc123", else null. (Not the plural listing route "/jobs".) */
-export function publicJobId(pathname: string): string | null {
-  return pathname.match(/^\/jobs\/([^/]+)\/?$/)?.[1] ?? null;
-}
+export { publicJobId } from '../../pageRoutes';
 
 const fmtSalary = (job: Job): string => {
   const c = job.salaryCurrency || '';

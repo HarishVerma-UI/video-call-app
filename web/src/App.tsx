@@ -1,26 +1,50 @@
 import { generateRoomId, isRecruiter, isSuperAdmin } from '@vca/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { CallingContext, IncomingCallModal } from './calling';
-import { AdminApp } from './components/admin/AdminApp';
-import { RecruiterApp } from './components/admin/RecruiterApp';
-import { CareerApp } from './components/career/CareerApp';
-import { PublicCvPage, publicCvSlug } from './components/career/PublicCvPage';
-import { LegalPage, isLegalPath } from './components/LegalPage';
-import { PublicJobPage, publicJobId } from './components/jobs/PublicJobPage';
-import Landing from './components/landing/Landing.jsx';
 import { appWhenSignedIn, isLandingPath } from './components/landing/routes.js';
 import { ProfileProvider } from './profile/ProfileContext';
-import { AuthPage } from './components/AuthPage';
 import { BrandMark } from './components/Brand';
-import { ResetPasswordPage } from './components/ResetPasswordPage';
-import { CallRoom } from './components/CallRoom';
 import { Shell, useRoute } from './components/Shell';
+import { lazyPage, PageLoading } from './lazyPage';
+import { isLegalPath, publicCvSlug, publicJobId } from './pageRoutes';
 import { useLocalMedia } from './hooks/useLocalMedia';
 import { PresenceProvider, usePresence, type PresenceMessage } from './presence';
 import { useSiteSettings } from './siteSettings';
 
+// Each big screen is its own file, downloaded the first time it is shown, so a
+// visitor to the home page doesn't download the admin area or the CV builder.
+export const Landing = lazyPage(() => import('./components/landing/Landing.jsx').then((m) => m.default));
+export const PublicCvPage = lazyPage(() => import('./components/career/PublicCvPage').then((m) => m.PublicCvPage));
+export const LegalPage = lazyPage(() => import('./components/LegalPage').then((m) => m.LegalPage));
+export const PublicJobPage = lazyPage(() => import('./components/jobs/PublicJobPage').then((m) => m.PublicJobPage));
+export const AuthPage = lazyPage(() => import('./components/AuthPage').then((m) => m.AuthPage));
+const ResetPasswordPage = lazyPage(() => import('./components/ResetPasswordPage').then((m) => m.ResetPasswordPage));
+const AdminApp = lazyPage(() => import('./components/admin/AdminApp').then((m) => m.AdminApp));
+const RecruiterApp = lazyPage(() => import('./components/admin/RecruiterApp').then((m) => m.RecruiterApp));
+const CareerApp = lazyPage(() => import('./components/career/CareerApp').then((m) => m.CareerApp));
+const CallRoom = lazyPage(() => import('./components/CallRoom').then((m) => m.CallRoom));
+
+/** The screen for a page that anyone can open, signed in or not (null for the app itself). */
+export function publicScreen(pathname: string, signedOut: boolean) {
+  if (publicCvSlug(pathname)) return PublicCvPage;
+  if (isLegalPath(pathname)) return LegalPage;
+  if (pathname.replace(/\/+$/, '') === '/reset-password') return ResetPasswordPage;
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (isLandingPath(path) && (!appWhenSignedIn(path) || signedOut)) return Landing;
+  if (signedOut) return publicJobId(path) ? PublicJobPage : AuthPage;
+  return null;
+}
+
 export function App() {
+  return (
+    <Suspense fallback={<PageLoading />}>
+      <AppRoutes />
+    </Suspense>
+  );
+}
+
+function AppRoutes() {
   const { status } = useAuth();
   // Public CV links (<app>/<mobile number>) are open to everyone, signed in or not.
   const cvSlug = publicCvSlug(location.pathname);
@@ -185,7 +209,7 @@ function SignedInApp() {
   );
 
   if (!user || !token) return null;
-  const content = call ? (
+  const screen = call ? (
     media.ready ? (
       <CallRoom roomId={call.roomId} auth={{ token, name: user.name, userId: user.id }} media={media} onLeave={leave} />
     ) : (
@@ -204,6 +228,7 @@ function SignedInApp() {
   ) : (
     <Shell user={user} media={media} route={route} go={go} notice={notice} onJoin={join} />
   );
+  const content = <Suspense fallback={<PageLoading />}>{screen}</Suspense>;
   return (
     <CallingContext.Provider value={{ callUser, joinRoom: join }}>
       {/* One shared profile for every signed-in screen (Profile, Jobs, Resume, Feed…). */}

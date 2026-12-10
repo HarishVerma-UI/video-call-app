@@ -11,7 +11,7 @@ export const CONTACT = {
   support: (import.meta.env.VITE_SUPPORT_EMAIL as string | undefined) || 'support@huddlen.co',
 };
 
-export const isLegalPath = (p: string) => /^\/(privacy|terms)\/?$/.test(p);
+export { isLegalPath } from '../pageRoutes';
 
 function Shell({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => { document.title = `${title} | Huddle`; window.scrollTo(0, 0); }, [title]);

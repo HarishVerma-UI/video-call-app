@@ -24,9 +24,26 @@ function prerenderLanding(): Plugin {
   let root = '';
   let outDir = '';
   let skip = false;
+  // The landing screen's own JS and CSS files: the static pages link them in
+  // <head> so they arrive with the HTML, styled, instead of after the app starts.
+  let landingAssets: { js: string[]; css: string[] } = { js: [], css: [] };
   return {
     name: 'huddle-prerender-landing',
     apply: 'build',
+    writeBundle(_opts, bundle) {
+      const js = new Set<string>();
+      const css = new Set<string>();
+      const visit = (file: string) => {
+        const c = bundle[file];
+        if (!c || c.type !== 'chunk' || js.has(file)) return;
+        js.add(file);
+        c.viteMetadata?.importedCss.forEach((f) => css.add(f));
+        c.imports.forEach(visit);
+      };
+      const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/landing/Landing.jsx'));
+      if (entry) visit(entry.fileName);
+      landingAssets = { js: [...js], css: [...css] };
+    },
     configResolved(c) {
       root = c.root;
       outDir = path.resolve(c.root, c.build.outDir);
@@ -45,7 +62,13 @@ function prerenderLanding(): Plugin {
       const entry = fs.readdirSync(ssrOut).find((f) => /^entry-server\.(m?js)$/.test(f));
       if (!entry) throw new Error('prerender: SSR entry not built');
       const mod = await import(pathToFileURL(path.join(ssrOut, entry)).href + `?t=${Date.now()}`);
-      const template = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+      const shell = fs.readFileSync(path.join(outDir, 'index.html'), 'utf8');
+      if (!landingAssets.js.length) throw new Error('prerender: landing chunk not found');
+      const landingLinks = [
+        ...landingAssets.css.filter((f) => !shell.includes(`/${f}"`)).map((f) => `<link rel="stylesheet" crossorigin href="/${f}">`),
+        ...landingAssets.js.filter((f) => !shell.includes(`/${f}"`)).map((f) => `<link rel="modulepreload" crossorigin href="/${f}">`),
+      ].join('\n    ');
+      const template = shell.replace('</head>', `    ${landingLinks}\n  </head>`);
       const routes = mod.LANDING_ROUTES as Record<string, { path: string; title: string; description: string; keywords: string[]; crumb: string; appWhenSignedIn?: boolean }>;
       const topics = mod.TOPIC_PAGES as Record<string, { faq: [string, string][] }>;
       const faq = mod.FAQ_ITEMS as { q: string; a: string }[];
@@ -162,6 +185,18 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    // No .map files in production: they double the download size of a deploy and
+    // publish the readable source. Set SOURCEMAP=1 to build them for debugging.
+    sourcemap: process.env.SOURCEMAP === '1',
+    rollupOptions: {
+      output: {
+        // React rarely changes, so it gets its own file that browsers keep
+        // cached across deploys while the app code updates.
+        manualChunks(id) {
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react';
+          if (/[\\/]node_modules[\\/](i18next|react-i18next)[\\/]/.test(id)) return 'i18n';
+        },
+      },
+    },
   },
 });
