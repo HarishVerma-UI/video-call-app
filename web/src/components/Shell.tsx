@@ -1,28 +1,31 @@
 import { isStaff, isSuperAdmin, normalizeRoomId, type AuthUser } from '@vca/shared';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../auth/AuthContext';
 import type { LocalMedia } from '../hooks/useLocalMedia';
-import { AdminView } from './AdminView';
-import { RecruiterDashboard } from './RecruiterDashboard';
 import { HuddleLogo } from './Brand';
-import { CallsView } from './CallsView';
-import { ChatView } from './ChatView';
 import { BriefcaseIcon, ChatIcon, LogsIcon, SearchIcon, ShieldIcon, SignOutIcon, SparkIcon, TalentIcon, UserIcon, VideoIcon } from './Icons';
-import { JobsView } from './JobsView';
-import { LogsView } from './LogsView';
-import { MeetView } from './MeetView';
 import { ModeToggle } from './ModeToggle';
-import { ProfileView } from './ProfileView';
 import { ProfileAvatar } from './social/common';
-import { FeedView } from './social/FeedView';
 import { NotificationBell } from './NotificationBell';
-import { MessagesView } from './social/MessagesView';
-import { NetworkView } from './social/NetworkView';
-import { PersonView } from './social/PersonView';
-import { MentorsView } from './mentors/MentorsView';
 import { useProfile } from '../profile/ProfileContext';
 import { useSiteSettings } from '../siteSettings';
+import { lazyPage, PageLoading } from '../lazyPage';
+
+// Each screen downloads the first time it is opened.
+const AdminView = lazyPage(() => import('./AdminView').then((m) => m.AdminView));
+const RecruiterDashboard = lazyPage(() => import('./RecruiterDashboard').then((m) => m.RecruiterDashboard));
+const CallsView = lazyPage(() => import('./CallsView').then((m) => m.CallsView));
+const ChatView = lazyPage(() => import('./ChatView').then((m) => m.ChatView));
+const JobsView = lazyPage(() => import('./JobsView').then((m) => m.JobsView));
+const LogsView = lazyPage(() => import('./LogsView').then((m) => m.LogsView));
+const MeetView = lazyPage(() => import('./MeetView').then((m) => m.MeetView));
+const ProfileView = lazyPage(() => import('./ProfileView').then((m) => m.ProfileView));
+const FeedView = lazyPage(() => import('./social/FeedView').then((m) => m.FeedView));
+const MessagesView = lazyPage(() => import('./social/MessagesView').then((m) => m.MessagesView));
+const NetworkView = lazyPage(() => import('./social/NetworkView').then((m) => m.NetworkView));
+const PersonView = lazyPage(() => import('./social/PersonView').then((m) => m.PersonView));
+const MentorsView = lazyPage(() => import('./mentors/MentorsView').then((m) => m.MentorsView));
 
 const SEARCH_PAGES = ['feed', 'jobs', 'network', 'mentors', 'messages'] as const;
 type SearchPage = typeof SEARCH_PAGES[number];
@@ -336,63 +339,65 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
       </nav>
 
       <div className="workspace">
-        {route.view === 'meet' && (
-          <MeetView
-            user={user}
-            media={media}
-            room={route.room}
-            setRoom={(room) => go({ view: 'meet', room }, true)}
-            notice={notice}
-            onJoin={onJoin}
-            openChat={(room) => go({ view: 'chat', room })}
-          />
-        )}
-        {route.view === 'chat' && <ChatView user={user} room={route.room} openRoom={(room) => go({ view: 'chat', room })} onJoin={onJoin} />}
-        {route.view === 'calls' && <CallsView onJoin={onJoin} openChat={(room) => go({ view: 'chat', room })} />}
-        {route.view === 'profile' && <ProfileView key={route.section ?? 'account'} initialTab={route.section} onPreviewPublicProfile={() => go({ view: 'person', id: user.id })} onOpenCareerStudio={site.resume ? () => go({ view: 'career' }) : undefined} onEditCv={site.resume ? () => go({ view: 'career', section: 'builder', query: 'from=master' }) : undefined} />}
-        {route.view === 'admin' && isSuperAdmin(user.role) && <AdminView />}
-        {route.view === 'recruiter' && isStaff(user.role) && !isSuperAdmin(user.role) && <RecruiterDashboard />}
-        {route.view === 'logs' && <LogsView />}
-        {route.view === 'mentors' && (
-          <MentorsView
-            studio={!!route.studio}
-            openStudio={() => go({ view: 'mentors', studio: true })}
-            openDirectory={(replace) => go({ view: 'mentors' }, replace)}
-            openProfile={() => go({ view: 'profile', section: 'basics' })}
-            query={searches.mentors ?? ''}
-            onQueryChange={setSearchFor('mentors')}
-          />
-        )}
-        {route.view === 'jobs' && (
-          <JobsView
-            jobId={route.job}
-            onJobChange={(id) => go(id ? { view: 'jobs', job: id } : { view: 'jobs' })}
-            openUser={(id) => go({ view: 'person', id })}
-            openCvExperts={() => go({ view: 'mentors' })}
-            openTailor={(jobId) => go({ view: 'career', section: 'builder', query: `tailor=${encodeURIComponent(jobId)}` })}
-            openProfile={() => go({ view: 'profile', section: 'basics' })}
-            query={searches.jobs ?? ''}
-            onQueryChange={setSearchFor('jobs')}
-          />
-        )}
-        {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={site.resume ? () => go({ view: 'career' }) : () => go({ view: 'profile' })} resumeOn={site.resume} openExpert={() => go({ view: 'mentors' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={searches.feed ?? ''} onQueryChange={setSearchFor('feed')} />}
-        {route.view === 'network' && <NetworkView openUser={(id) => go({ view: 'person', id })} openMessages={(id) => go({ view: 'messages', user: id })} query={searches.network ?? ''} onQueryChange={setSearchFor('network')} />}
-        {route.view === 'messages' && <MessagesView key={route.user} initialUser={route.user || undefined} query={searches.messages ?? ''} onQueryChange={setSearchFor('messages')} />}
-        {route.view === 'person' && (
-          <PersonView
-            key={route.id}
-            userId={route.id}
-            openMessages={(id) => go({ view: 'messages', user: id })}
-            back={() => go({ view: 'feed' })}
-          />
-        )}
-        {route.view === 'not-found' && (
-          <section className="page" aria-label="Page not found" style={{ textAlign: 'center', paddingTop: '4rem' }}>
-            <h1 style={{ fontSize: '3rem', marginBottom: '0.5rem' }}>404</h1>
-            <p style={{ marginBottom: '1.5rem', color: 'var(--muted)' }}>Page not found. The page you are looking for does not exist.</p>
-            <button className="btn btn--primary" onClick={() => go({ view: 'feed' })}>Back to Feed</button>
-          </section>
-        )}
+        <Suspense fallback={<PageLoading />}>
+          {route.view === 'meet' && (
+            <MeetView
+              user={user}
+              media={media}
+              room={route.room}
+              setRoom={(room) => go({ view: 'meet', room }, true)}
+              notice={notice}
+              onJoin={onJoin}
+              openChat={(room) => go({ view: 'chat', room })}
+            />
+          )}
+          {route.view === 'chat' && <ChatView user={user} room={route.room} openRoom={(room) => go({ view: 'chat', room })} onJoin={onJoin} />}
+          {route.view === 'calls' && <CallsView onJoin={onJoin} openChat={(room) => go({ view: 'chat', room })} />}
+          {route.view === 'profile' && <ProfileView key={route.section ?? 'account'} initialTab={route.section} onPreviewPublicProfile={() => go({ view: 'person', id: user.id })} onOpenCareerStudio={site.resume ? () => go({ view: 'career' }) : undefined} onEditCv={site.resume ? () => go({ view: 'career', section: 'builder', query: 'from=master' }) : undefined} />}
+          {route.view === 'admin' && isSuperAdmin(user.role) && <AdminView />}
+          {route.view === 'recruiter' && isStaff(user.role) && !isSuperAdmin(user.role) && <RecruiterDashboard />}
+          {route.view === 'logs' && <LogsView />}
+          {route.view === 'mentors' && (
+            <MentorsView
+              studio={!!route.studio}
+              openStudio={() => go({ view: 'mentors', studio: true })}
+              openDirectory={(replace) => go({ view: 'mentors' }, replace)}
+              openProfile={() => go({ view: 'profile', section: 'basics' })}
+              query={searches.mentors ?? ''}
+              onQueryChange={setSearchFor('mentors')}
+            />
+          )}
+          {route.view === 'jobs' && (
+            <JobsView
+              jobId={route.job}
+              onJobChange={(id) => go(id ? { view: 'jobs', job: id } : { view: 'jobs' })}
+              openUser={(id) => go({ view: 'person', id })}
+              openCvExperts={() => go({ view: 'mentors' })}
+              openTailor={(jobId) => go({ view: 'career', section: 'builder', query: `tailor=${encodeURIComponent(jobId)}` })}
+              openProfile={() => go({ view: 'profile', section: 'basics' })}
+              query={searches.jobs ?? ''}
+              onQueryChange={setSearchFor('jobs')}
+            />
+          )}
+          {route.view === 'feed' && <FeedView openUser={(id) => go({ view: 'person', id })} openMeet={() => go({ view: 'meet', room: '' })} openJobs={() => go({ view: 'jobs' })} openCareer={site.resume ? () => go({ view: 'career' }) : () => go({ view: 'profile' })} resumeOn={site.resume} openExpert={() => go({ view: 'mentors' })} openProfile={() => go({ view: 'profile' })} openNetwork={() => go({ view: 'network' })} composeRoleSignal={composeRoleSignal} savedPostIds={savedPostIds} onToggleSavedPost={toggleSavedPost} query={searches.feed ?? ''} onQueryChange={setSearchFor('feed')} />}
+          {route.view === 'network' && <NetworkView openUser={(id) => go({ view: 'person', id })} openMessages={(id) => go({ view: 'messages', user: id })} query={searches.network ?? ''} onQueryChange={setSearchFor('network')} />}
+          {route.view === 'messages' && <MessagesView key={route.user} initialUser={route.user || undefined} query={searches.messages ?? ''} onQueryChange={setSearchFor('messages')} />}
+          {route.view === 'person' && (
+            <PersonView
+              key={route.id}
+              userId={route.id}
+              openMessages={(id) => go({ view: 'messages', user: id })}
+              back={() => go({ view: 'feed' })}
+            />
+          )}
+          {route.view === 'not-found' && (
+            <section className="page" aria-label="Page not found" style={{ textAlign: 'center', paddingTop: '4rem' }}>
+              <h1 style={{ fontSize: '3rem', marginBottom: '0.5rem' }}>404</h1>
+              <p style={{ marginBottom: '1.5rem', color: 'var(--muted)' }}>Page not found. The page you are looking for does not exist.</p>
+              <button className="btn btn--primary" onClick={() => go({ view: 'feed' })}>Back to Feed</button>
+            </section>
+          )}
+        </Suspense>
       </div>
     </div>
   );

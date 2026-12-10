@@ -13,9 +13,7 @@ import './builder/builder.css';
 import './career.css';
 
 /** "/cv/priya-sharma" → "priya-sharma"; older "/919876543210" → "919876543210"; else null. */
-export function publicCvSlug(pathname: string): string | null {
-  return pathname.match(/^\/cv\/([a-z0-9-]{3,40})\/?$/)?.[1] ?? pathname.match(/^\/(\d{7,15})\/?$/)?.[1] ?? null;
-}
+export { publicCvSlug } from '../../pageRoutes';
 
 export function PublicCvPage({ slug }: { slug: string }) {
   const api = useMemo(() => createApi(API_BASE, () => null), []);

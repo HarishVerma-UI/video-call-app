@@ -14,7 +14,6 @@ import { ApiError, type ApiClient, type ParsedCv, type Profile } from '@vca/shar
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { uploadContentType, uploadFile } from '../upload';
-import { putMainCvFromProfile } from '../components/career/mainCvSync';
 
 export type ProfileInput = Parameters<ApiClient['saveProfile']>[0];
 /** Profile fields a CV can fill in. */
@@ -185,7 +184,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     const prof = p ?? latest.current;
     if (!user || !prof) return;
     // Best effort: the profile is already saved; My CVs catches up on its next sync.
-    await putMainCvFromProfile(api, user, prof, versionName).catch(() => {});
+    // The CV code is loaded on demand, so it stays out of every page's first download.
+    await import('../components/career/mainCvSync')
+      .then(({ putMainCvFromProfile }) => putMainCvFromProfile(api, user, prof, versionName))
+      .catch(() => {});
   }, [api, user]);
 
   const uploadCv = useCallback(async (file: File, base?: ProfileInput) => {
