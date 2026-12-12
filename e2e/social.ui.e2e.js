@@ -11,7 +11,7 @@ let counter = 0;
 function freshCreds(name = 'UI User') {
   counter++;
   return {
-    name: `${name} ${counter}`,
+    name: `${name} ${String.fromCharCode(64 + (counter % 26 || 26))}`, // letters only (sign-up name rule)
     email: `ui-${counter}-${Date.now()}@example.com`,
     password: 'test-pass-1234',
   };

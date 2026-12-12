@@ -24,6 +24,16 @@ type Fields = Partial<Record<'email' | 'code' | 'name' | 'consent' | 'cv' | 'rec
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const RESEND_SEC = 30;
+/** Same rule as the server: 2–40 characters; letters (any language), spaces and . ' - only. */
+export const NAME_MAX = 40;
+export function nameProblem(raw: string): string | null {
+  const n = raw.trim().replace(/\s+/g, ' ');
+  if (n.length < 2) return 'Add your name, at least 2 characters.';
+  if (n.length > NAME_MAX) return `Keep your name to ${NAME_MAX} characters or fewer.`;
+  if (!/^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u.test(n)) return 'Use letters only, plus spaces, dots, hyphens or apostrophes.';
+  return null;
+}
+
 const READ_STAGES = ['Reading your file', 'Pulling out the text', 'Finding your skills and roles', 'Scoring your CV'];
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -44,17 +54,22 @@ const SAMPLE_CV = [
   'EDUCATION', 'B.Tech Computer Science - VIT University - 2018', '',
 ].join('\n');
 
-export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage }: {
+export type OtpProgress = { step: 'email' | 'code' | 'role' | 'cv' | 'done'; signingUp: boolean };
+
+export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage, onProgress }: {
   /** Sign-in tab shows the 3-step fast track; create-account shows the 4-step onboarding. */
   tab: 'login' | 'register';
   initialEmail: string;
   initialName: string;
   initialRole: Role;
   onMessage: (text: string | null) => void;
+  /** Which step is showing, so the page around it can match its heading and links. */
+  onProgress?: (p: OtpProgress) => void;
 }) {
   const { api, verifyEmailCode, emailSignup } = useAuth();
   const [step, setStep] = useState<Step>('email');
   const [track, setTrack] = useState<'returning' | 'new' | null>(null);
+  useEffect(() => { onProgress?.({ step, signingUp: track === 'new' }); }, [step, track, onProgress]);
   const [email, setEmail] = useState(initialEmail);
   const [digits, setDigits] = useState<string[]>(() => Array(6).fill(''));
   // Latest digits, also between two key presses that arrive before a re-render.
@@ -141,9 +156,15 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
     try {
       const t = await verifyEmailCode(email, code, undefined, async () => {
         setTrack('returning');
-        setWelcome({ title: 'Welcome back!', detail: 'You’re signed in. Opening your workspace…' });
+        // On "Create account" with an email that is already registered, say so: no
+        // second account is made, they are simply signed in. (Before the code is
+        // checked we don't reveal whether an email is registered.)
+        const existing = tab === 'register';
+        setWelcome(existing
+          ? { title: 'You already have an account', detail: `${email} is already registered, so we signed you in instead of creating a new account. Opening your workspace…` }
+          : { title: 'Welcome back!', detail: 'You’re signed in. Opening your workspace…' });
         setStep('done');
-        await sleep(900);
+        await sleep(existing ? 2600 : 900);
       });
       if (t) {
         setTicket(t);
@@ -198,7 +219,8 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
     ev.preventDefault();
     onMessage(null);
     const e: Fields = {};
-    if (name.trim().length < 2) e.name = 'Add your name, at least 2 characters.';
+    const badName = nameProblem(name);
+    if (badName) e.name = badName;
     if (company.trim().length < 2) e.recruiterCompany = 'Enter your company or organization.';
     if (reason.trim().length < 10) e.recruiterReason = 'Tell us a little more about your recruiting work.';
     if (!consent) e.consent = 'Please confirm you are 18 or older and agree to the Terms and Privacy Policy.';
@@ -263,9 +285,14 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
   };
   const sampleCv = () => void readCv(new File([SAMPLE_CV], 'sample-cv.txt', { type: 'text/plain' }));
   const skipCv = () => { setCvFile(null); setCvPhase('review'); onMessage(null); };
-  const addSkill = () => {
-    const s = skillDraft.trim().replace(/,$/, '');
-    if (s && !skills.some((x) => x.toLowerCase() === s.toLowerCase())) setSkills([...skills, s].slice(0, 40));
+  // "Selenium, API Testing" (typed or pasted) adds two skills, not one.
+  const addSkill = (raw = skillDraft) => {
+    const next = [...skills];
+    for (const part of raw.split(/[,;\n]/)) {
+      const s = part.trim().slice(0, 60);
+      if (s && !next.some((x) => x.toLowerCase() === s.toLowerCase())) next.push(s);
+    }
+    setSkills(next.slice(0, 40));
     setSkillDraft('');
   };
 
@@ -278,7 +305,8 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
     ev.preventDefault();
     onMessage(null);
     const e: Fields = {};
-    if (name.trim().length < 2) e.name = 'Add your name, at least 2 characters.';
+    const badName = nameProblem(name);
+    if (badName) e.name = badName;
     if (!consent) e.consent = 'Please confirm you are 18 or older and agree to the Terms and Privacy Policy.';
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -380,12 +408,12 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
           <p className="otp__ok">✓ {email} is verified. How will you use huddlex?</p>
           <div className="otp__roles" role="radiogroup" aria-label="Choose your role">
             {([
-              ['member', 'Job Seeker', 'Find jobs and grow your career', 'CV required'],
-              ['recruiter', 'Talent Partner', 'Post jobs and find candidates', 'No CV required'],
-              ['mentor', 'Mentor', 'Guide others and run sessions', 'CV required'],
+              ['member', 'Job Seeker', 'Find jobs and grow your career', 'CV recommended'],
+              ['recruiter', 'Talent Partner', 'For recruiters: post jobs and find candidates', 'No CV needed'],
+              ['mentor', 'Mentor', 'Guide others and run sessions', 'CV recommended'],
             ] as const).map(([id, title, desc, tag]) => (
               <button
-                key={id} type="button" role="radio" aria-checked={role === id}
+                key={id} type="button" role="radio" aria-checked={role === id} aria-label={`${title}: ${desc}. ${tag}.`}
                 className={`otp__role${role === id ? ' is-on' : ''}`} onClick={() => { setRole(id); setErrors({}); }} data-testid={`role-${id}`}
               >
                 <strong>{title}</strong>
@@ -398,7 +426,7 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
           {role === 'recruiter' ? (
             <form className="otp__sub" onSubmit={recruiterSignUp} noValidate>
               <p className="otp__hint">Our team reviews talent partner access. You can use huddlex as a job seeker while you wait.</p>
-              <Line name="code-name" label="Your name" type="text" autoComplete="name" value={name} onChange={setName} error={errors.name} />
+              <Line name="code-name" label="Your name" type="text" autoComplete="name" maxLength={NAME_MAX} value={name} onChange={setName} error={errors.name} />
               <Line name="code-company" label="Company or organization" type="text" autoComplete="organization" value={company} onChange={setCompany} error={errors.recruiterCompany} />
               <Line name="code-website" label="Company website (optional)" type="url" autoComplete="url" value={website} onChange={setWebsite} error={errors.recruiterWebsite} />
               <div className={`line${errors.recruiterReason ? ' line--error' : ''}`}>
@@ -470,7 +498,7 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
             <p className="otp__hint">No CV yet. Add your name now and the rest from your profile later.</p>
           )}
           {cvFile && lowConfidence && <p className="otp__hint">We couldn’t read much from this file. Check the fields below.</p>}
-          <Line name="cv-name" label="Full name" type="text" autoComplete="name" value={name} onChange={setName} error={errors.name} />
+          <Line name="cv-name" label="Full name" type="text" autoComplete="name" maxLength={NAME_MAX} value={name} onChange={setName} error={errors.name} />
           <Line name="cv-headline" label="Headline" type="text" autoComplete="organization-title" value={headline} onChange={setHeadline} />
           {experience.length > 0 && (
             <div className="otp__field">
@@ -495,7 +523,8 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
                 className="otp__taginput" value={skillDraft} placeholder="Add a skill" aria-label="Add a skill" data-testid="skill-input"
                 onChange={(e) => setSkillDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addSkill(); } }}
-                onBlur={addSkill}
+                onPaste={(e) => { const text = e.clipboardData.getData('text'); if (/[,;\n]/.test(text)) { e.preventDefault(); addSkill(skillDraft + text); } }}
+                onBlur={() => addSkill()}
               />
             </div>
           </div>
@@ -503,7 +532,9 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
           <button className="btn btn--primary btn--wide" type="submit" disabled={busy} data-testid="code-create">
             {busy ? 'Creating your account…' : role === 'mentor' ? 'Create mentor account' : 'Create my account'}
           </button>
-          <button type="button" className="link-btn otp__back" onClick={() => { setCvPhase('pick'); setCvFile(null); }}>← Use a different CV</button>
+          <button type="button" className="link-btn otp__back" onClick={() => { setCvPhase('pick'); setCvFile(null); }} data-testid="cv-change">
+            {cvFile ? '← Use a different CV' : '← Add a CV instead'}
+          </button>
         </form>
       )}
 
@@ -522,7 +553,11 @@ export function OtpAuth({ tab, initialEmail, initialName, initialRole, onMessage
 function Consent({ checked, onChange, error }: { checked: boolean; onChange: (v: boolean) => void; error?: string }) {
   return (
     <label className={`auth__consent${error ? ' has-error' : ''}`}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid="code-consent" />
+      <input
+        type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid="code-consent"
+        aria-label="I’m 18 or older and agree to the Terms and Privacy Policy" aria-invalid={!!error}
+      />
+      {/* not hidden from screen readers: the Terms and Privacy links must stay reachable */}
       <span>I’m 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</span>
       {error && <small role="alert">{error}</small>}
     </label>

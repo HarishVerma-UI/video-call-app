@@ -5,6 +5,8 @@ import i18n from 'i18next';
 import { useSyncExternalStore } from 'react';
 import { initReactI18next, useTranslation } from 'react-i18next';
 import { en } from './locales/en';
+import { currencyCode } from '../currency';
+export { currencyCode };
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', locale: 'en-IN' },
@@ -110,7 +112,7 @@ export function useCurrency(): CurrencyCode {
 
 /** Convert an amount between currencies. Unknown source currencies are returned unchanged. */
 export function convert(amount: number, from: string, to: CurrencyCode): { value: number; currency: string } {
-  const src = from?.toUpperCase();
+  const src = currencyCode(from);
   if (!isCurrency(src)) return { value: amount, currency: src || to };
   return { value: (amount / CURRENCIES[src].perUsd) * CURRENCIES[to].perUsd, currency: to };
 }

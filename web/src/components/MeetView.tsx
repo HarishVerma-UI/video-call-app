@@ -75,24 +75,57 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
     };
   }, [api]);
 
-  // Who's in the selected room right now.
+  // Who's in the selected room right now, refreshed like the "Happening now" list
+  // so the two never disagree ("Live" next to "No one is here").
   useEffect(() => {
     setRoomPeople(null);
     setFull(false);
     if (!room) return;
     let cancelled = false;
-    api
-      .roomInfo(room)
-      .then((info) => {
-        if (cancelled) return;
-        setRoomPeople(info.people ?? []);
-        setFull(info.full);
-      })
-      .catch(() => {});
+    const load = () =>
+      api
+        .roomInfo(room)
+        .then((info) => {
+          if (cancelled) return;
+          setRoomPeople(info.people ?? []);
+          setFull(info.full);
+        })
+        .catch(() => {});
+    void load();
+    const t = setInterval(load, 5000);
     return () => {
       cancelled = true;
+      clearInterval(t);
     };
   }, [room, api]);
+
+  // "You left the meeting" belongs to the room you left: hide it once another room is picked.
+  const noticeRoom = useRef(room);
+  const [noticeShown, setNoticeShown] = useState(!!notice);
+  useEffect(() => { noticeRoom.current = room; setNoticeShown(!!notice); }, [notice]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (room !== noticeRoom.current) setNoticeShown(false); }, [room]);
+
+  // The camera is "on" but sends no picture (another app or tab holds it): don't say "Looking good".
+  const [camBlank, setCamBlank] = useState(false);
+  useEffect(() => {
+    setCamBlank(false);
+    const track = media.stream?.getVideoTracks()[0];
+    if (!media.ready || !media.videoOn || !track) return;
+    const check = () => {
+      const v = videoRef.current;
+      setCamBlank(track.readyState === 'ended' || track.muted || (!!v && v.readyState >= 2 && v.videoWidth === 0));
+    };
+    const t = setTimeout(check, 2500);
+    track.addEventListener('mute', check);
+    track.addEventListener('unmute', check);
+    track.addEventListener('ended', check);
+    return () => {
+      clearTimeout(t);
+      track.removeEventListener('mute', check);
+      track.removeEventListener('unmute', check);
+      track.removeEventListener('ended', check);
+    };
+  }, [media.stream, media.ready, media.videoOn]);
 
   const submitCode = (e: FormEvent) => {
     e.preventDefault();
@@ -191,7 +224,12 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
       </section>
 
       <section className="stage-pane" aria-label="Get ready to join">
-        {notice && <p className="notice" role="status">{notice}</p>}
+        {notice && noticeShown && (
+          <p className="notice" role="status" data-testid="meet-notice">
+            {notice}
+            <button type="button" className="notice__close" onClick={() => setNoticeShown(false)} aria-label="Dismiss">×</button>
+          </p>
+        )}
 
         <div className="prejoin">
           <div className="prejoin__intro">
@@ -202,9 +240,11 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
                 ? 'Your camera preview is below. Start a new meeting, or pick one of your rooms.'
                 : full
                   ? 'This meeting is full.'
-                  : roomPeople && roomPeople.length > 0
-                    ? `${names(roomPeople)} ${roomPeople.length === 1 ? 'is' : 'are'} in this meeting.`
-                    : 'No one is here yet. You’ll be the first.'}
+                  : roomPeople === null
+                    ? 'Checking who’s here…'
+                    : roomPeople.length > 0
+                      ? `${names(roomPeople)} ${roomPeople.length === 1 ? 'is' : 'are'} in this meeting.`
+                      : 'No one is here yet. You’ll be the first.'}
             </p>
           </div>
 
@@ -247,7 +287,7 @@ export function MeetView({ user, media, room, setRoom, notice, onJoin, openChat 
                   <i />
                 </span>
               </button>
-              <span className="preview-card__hint">{!media.ready ? (slowMedia ? 'Allow camera and microphone when your browser asks (look near the address bar).' : 'Starting your camera…') : media.videoOn ? 'Looking good.' : 'People will see your initials.'}</span>
+              <span className="preview-card__hint">{!media.ready ? (slowMedia ? 'Allow camera and microphone when your browser asks (look near the address bar).' : 'Starting your camera…') : media.videoOn ? (camBlank ? 'We can’t see a picture from your camera. Another app or tab may be using it: close it, then try again.' : 'Looking good.') : 'People will see your initials.'}</span>
             </div>
           </div>
 

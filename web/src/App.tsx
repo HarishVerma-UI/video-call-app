@@ -1,11 +1,12 @@
 import { generateRoomId, isRecruiter, isSuperAdmin } from '@vca/shared';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './auth/AuthContext';
 import { CallingContext, IncomingCallModal } from './calling';
 import { appWhenSignedIn, isLandingPath } from './components/landing/routes.js';
 import { ProfileProvider } from './profile/ProfileContext';
 import { BrandMark } from './components/Brand';
-import { Shell, useRoute } from './components/Shell';
+import { confirmDialog } from './components/ConfirmDialog';
+import { Shell, useRoute, type Route } from './components/Shell';
 import { lazyPage, PageLoading } from './lazyPage';
 import { isLegalPath, publicCvSlug, publicJobId } from './pageRoutes';
 import { useLocalMedia } from './hooks/useLocalMedia';
@@ -35,6 +36,12 @@ export function publicScreen(pathname: string, signedOut: boolean) {
   if (signedOut) return publicJobId(path) ? PublicJobPage : AuthPage;
   return null;
 }
+
+const VIEW_TITLES: Record<Route['view'], string> = {
+  feed: 'Home', network: 'My network', messages: 'Messages', person: 'Profile', meet: 'Meet', chat: 'Chat',
+  jobs: 'Jobs', calls: 'Calls', profile: 'My profile', career: 'Resume', mentors: 'Mentors', admin: 'Admin',
+  recruiter: 'Talent Center', logs: 'Logs', 'not-found': 'Page not found',
+};
 
 export function App() {
   return (
@@ -93,7 +100,8 @@ function SignedInApp() {
   const site = useSiteSettings();
   // Resume section turned off by an admin: /career links land on Jobs instead.
   useEffect(() => { if (route.view === 'career' && !site.resume) go({ view: 'jobs' }, true); }, [route.view, site.resume, go]);
-  const [call, setCall] = useState<{ roomId: string } | null>(null);
+  // invited: who we rang for this call (the room says "Calling …" while it waits).
+  const [call, setCall] = useState<{ roomId: string; invited?: string } | null>(null);
   // Only request camera/mic on the Meet or call screens — never on sign-in or the feed.
   const media = useLocalMedia(route.view === 'meet' || call !== null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -117,31 +125,59 @@ function SignedInApp() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const join = useCallback((roomId: string) => {
+  // Browser tab title for every signed-in screen (a job page sets its own).
+  useEffect(() => {
+    if (route.view === 'jobs' && route.job && !call) return; // JobsView titles the job
+    document.title = `${call ? 'In a call' : VIEW_TITLES[route.view]} | huddlex`;
+  }, [route, call]);
+
+  const join = useCallback((roomId: string, invited?: string) => {
     go({ view: 'meet', room: roomId });
     setNotice(null);
-    setCall({ roomId });
+    setCall({ roomId, invited });
   }, [go]);
 
-  // Start a 1:1 call: ring the person (live), drop a call message + notification
-  // in case they missed the ring, then enter the room to wait for them.
-  const callUser = useCallback((userId: string, name: string) => {
+  // Who rang us recently (userId → their room), so calling them back joins
+  // their room instead of opening a second one.
+  const recentInvites = useRef(new Map<string, { roomId: string; at: number }>());
+  const INVITE_FRESH_MS = 60_000;
+
+  // Start a 1:1 call: confirm first, ring the person (live), drop a call message
+  // + notification in case they missed the ring, then enter the room to wait.
+  const callUser = useCallback(async (userId: string, name: string) => {
+    const who = name || 'this member';
+    const theirs = recentInvites.current.get(userId);
+    if (theirs && Date.now() - theirs.at < INVITE_FRESH_MS) {
+      // They are already calling us: join their room.
+      recentInvites.current.delete(userId);
+      setIncoming((cur) => (cur && cur.from === userId ? null : cur));
+      join(theirs.roomId);
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `Video call ${who}?`,
+      message: `We'll ring ${who} and open a call room for you both. They also get a message in case they miss the ring.`,
+      confirmLabel: 'Start call',
+    });
+    if (!ok) return;
     const roomId = generateRoomId();
     presence.send({ type: 'invite', to: userId, roomId });
     void api.startCall(userId, roomId).catch(() => {});
     flash(`Calling ${name || 'them'}…`);
-    join(roomId);
+    join(roomId, name || 'them');
   }, [presence, api, join, flash]);
 
   // Live call signalling over the presence channel.
   useEffect(() => {
     const subs = [
-      presence.subscribe('incoming-call', (m: PresenceMessage) =>
-        setIncoming({ from: String(m.from), fromName: String(m.fromName ?? ''), roomId: String(m.roomId) }),
-      ),
-      presence.subscribe('call-cancelled', (m: PresenceMessage) =>
-        setIncoming((cur) => (cur && cur.roomId === m.roomId ? null : cur)),
-      ),
+      presence.subscribe('incoming-call', (m: PresenceMessage) => {
+        recentInvites.current.set(String(m.from), { roomId: String(m.roomId), at: Date.now() });
+        setIncoming({ from: String(m.from), fromName: String(m.fromName ?? ''), roomId: String(m.roomId) });
+      }),
+      presence.subscribe('call-cancelled', (m: PresenceMessage) => {
+        for (const [from, inv] of recentInvites.current) if (inv.roomId === m.roomId) recentInvites.current.delete(from);
+        setIncoming((cur) => (cur && cur.roomId === m.roomId ? null : cur));
+      }),
       presence.subscribe('call-declined', (m: PresenceMessage) => flash(`${String(m.fromName || 'They')} declined the call`)),
       presence.subscribe('invite-status', (m: PresenceMessage) => {
         if (m.delivered === false) flash('They are offline right now.');
@@ -194,7 +230,10 @@ function SignedInApp() {
   }, [join]);
   const declineIncoming = useCallback(() => {
     setIncoming((cur) => {
-      if (cur) presence.send({ type: 'invite-decline', to: cur.from, roomId: cur.roomId });
+      if (cur) {
+        recentInvites.current.delete(cur.from);
+        presence.send({ type: 'invite-decline', to: cur.from, roomId: cur.roomId });
+      }
       return null;
     });
   }, [presence]);
@@ -211,7 +250,7 @@ function SignedInApp() {
   if (!user || !token) return null;
   const screen = call ? (
     media.ready ? (
-      <CallRoom roomId={call.roomId} auth={{ token, name: user.name, userId: user.id }} media={media} onLeave={leave} />
+      <CallRoom roomId={call.roomId} invited={call.invited} auth={{ token, name: user.name, userId: user.id }} media={media} onLeave={leave} />
     ) : (
       <div className="call-preparing" role="status">
         <div className="call-preparing__spinner" aria-hidden="true" />

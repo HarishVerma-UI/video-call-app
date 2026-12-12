@@ -19,6 +19,8 @@ interface Props {
   auth: { token: string; name: string; userId: string };
   media: LocalMedia;
   onLeave: (reason?: string, code?: string) => void;
+  /** Who was rung for this call, if anyone: the waiting card says so. */
+  invited?: string;
 }
 
 // Phones' browsers generally can't share their screen.
@@ -148,7 +150,7 @@ function PeoplePanel({
   );
 }
 
-export function CallRoom({ roomId, auth, media, onLeave }: Props) {
+export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
   const { client, participants, status, messages, historyCount, hasMore, loadingEarlier, loadEarlier, error, clearError } = useCall(
     roomId,
     auth,
@@ -343,8 +345,17 @@ export function CallRoom({ roomId, auth, media, onLeave }: Props) {
         {count === 1 && status === 'joined' && (
           <div className="waiting" data-testid="waiting">
             <p>
-              <strong>You’re the only one here.</strong>
-              <span>Invite people with the meeting link.</span>
+              {invited ? (
+                <>
+                  <strong data-testid="waiting-invited">Calling {invited}…</strong>
+                  <span>We rang them and sent a message with the link. They’ll appear here when they join.</span>
+                </>
+              ) : (
+                <>
+                  <strong>You’re the only one here.</strong>
+                  <span>Invite people with the meeting link.</span>
+                </>
+              )}
             </p>
             <button className="btn btn--primary btn--small" onClick={copyInvite}>
               <LinkIcon width={16} height={16} /> Copy meeting link

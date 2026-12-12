@@ -5,9 +5,16 @@ const { expect } = require('@playwright/test');
 let counter = 0;
 
 /** A unique member (name, email, password). */
+/** 1 → "A", 27 → "AA": sign-up names take letters only. */
+function letters(n) {
+  let s = '';
+  for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+  return s;
+}
+
 function freshMember(name = 'Studio Member') {
   counter++;
-  return { name: `${name} ${counter}`, email: `career-${counter}-${Date.now()}@example.com`, password: 'test-pass-1234' };
+  return { name: `${name} ${letters(counter)}`, email: `career-${counter}-${Date.now()}@example.com`, password: 'test-pass-1234' };
 }
 
 /** A unique 10-digit mobile number (public CV links are keyed by it). */

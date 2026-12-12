@@ -72,6 +72,16 @@ test('connections: request, accept, and private fields unlock', async () => {
   r = await api(t.base, 'POST', `/api/connections/${a.user.id}/accept`, {}, b.token);
   assert.equal(r.body.status, 'connected');
 
+  // Accepting again (e.g. from another tab): 409 "already connected", not 404.
+  r = await api(t.base, 'POST', `/api/connections/${a.user.id}/accept`, {}, b.token);
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'already-connected');
+  // No request at all: 404 with its own code.
+  const c = await registerUser(t.base, 'Conn C');
+  r = await api(t.base, 'POST', `/api/connections/${c.user.id}/accept`, {}, b.token);
+  assert.equal(r.status, 404);
+  assert.equal(r.body.code, 'no-request');
+
   const list = await api(t.base, 'GET', '/api/connections', null, a.token);
   assert.ok(list.body.connections.some((p) => p.userId === b.user.id));
 

@@ -180,7 +180,9 @@ export function Shell({ user, media, route, go, notice, onJoin }: Props) {
   useEffect(() => {
     loadRequests();
     const t = setInterval(loadRequests, 30000);
-    return () => clearInterval(t);
+    // Network page accepted or declined a request: update the badge now.
+    window.addEventListener('huddle:requests-changed', loadRequests);
+    return () => { clearInterval(t); window.removeEventListener('huddle:requests-changed', loadRequests); };
   }, [loadRequests]);
   // Refresh the badge whenever the user visits the network page (where requests are actioned).
   useEffect(() => {

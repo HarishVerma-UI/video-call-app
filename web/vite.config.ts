@@ -142,7 +142,9 @@ function prerenderLanding(): Plugin {
           .replace(/<title>[\s\S]*?<\/title>\s*/, '')
           .replace(/<meta (name|property)="(description|keywords|robots|og:[a-z_:]+|twitter:[a-z_]+)"[^>]*>\s*/g, '')
           .replace('</head>', `    ${head}\n  </head>`)
-          .replace('<div id="root"></div>', `<div id="root">${mod.render(r.path)}</div>`);
+          // the static page replaces the loading spinner inside #root
+          .replace(/<div id="root"><!--boot-->[\s\S]*?<!--\/boot--><\/div>/, () => `<div id="root">${mod.render(r.path)}</div>`);
+        if (html.includes('<!--boot-->')) throw new Error(`prerender: #root not filled for ${id}`);
         fs.writeFileSync(path.join(outDir, 'landing', `${id}.html`), html);
       }
 

@@ -17,6 +17,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const cleanName = (v) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
 const cleanEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 const nameError = (name) => (name.length < 2 || name.length > 40 ? 'Name must be 2–40 characters.' : null);
+/** New sign-ups: also letters (any language), spaces and . ' - only (no tags, digits or symbols). */
+const signupNameError = (name) => nameError(name) ?? (/^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u.test(name) ? null : 'Use letters only, plus spaces, dots, hyphens or apostrophes.');
 const emailError = (email) => (!EMAIL.test(email) || email.length > 254 ? 'Enter a valid email address.' : null);
 function passwordError(password) {
   if (password.length < 8) return 'Use at least 8 characters.';
@@ -315,7 +317,7 @@ export function createAuth(opts) {
     if (!t || t.expiresAt < Date.now()) { tickets.delete(key); throw new HttpError(400, 'Your email check has expired. Send a new code.', { code: 'ticket-invalid' }); }
     const errors = {};
     const name = cleanName(body.name);
-    const n = nameError(name);
+    const n = signupNameError(name);
     if (n) errors.name = n;
     const recruiterApplication = recruiterApplicationFrom(body, errors);
     if (body.consent !== true) errors.consent = 'Please confirm you are 18 or older and agree to the Terms and Privacy Policy.';

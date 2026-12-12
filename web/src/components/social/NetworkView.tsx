@@ -1,4 +1,4 @@
-import type { ConnectionState, Profile } from '@vca/shared';
+import { ApiError, type ConnectionState, type Profile } from '@vca/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
@@ -90,25 +90,27 @@ export function NetworkView({ openUser, openMessages, query: topQuery, onQueryCh
 
   const filteredConnections = connections ?? [];
 
-  const accept = async (id: string) => {
+  // Accept / decline. Whatever happens, reload the lists so the page never shows a
+  // request that is already handled, and tell the header badge to refresh.
+  const respond = async (id: string, accept: boolean) => {
     setActionError('');
     try {
-      await api.acceptConnect(id);
-      await load();
-    } catch {
-      setActionError("Couldn't accept the request. Please try again.");
+      await (accept ? api.acceptConnect(id) : api.declineConnect(id));
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : undefined;
+      if (code === 'already-connected') {
+        if (!accept) setActionError('You are already connected with this person.');
+      } else if (code === 'no-request') {
+        setActionError('This request is no longer pending. The list has been refreshed.');
+      } else {
+        setActionError(`Couldn't ${accept ? 'accept' : 'decline'} the request. Please try again.`);
+      }
     }
+    await load().catch(() => {});
+    window.dispatchEvent(new Event('huddle:requests-changed'));
   };
-
-  const decline = async (id: string) => {
-    setActionError('');
-    try {
-      await api.declineConnect(id);
-      await load();
-    } catch {
-      setActionError("Couldn't decline the request. Please try again.");
-    }
-  };
+  const accept = (id: string) => respond(id, true);
+  const decline = (id: string) => respond(id, false);
 
   const removeConnection = async (profile: Profile) => {
     if (!(await confirmDialog({ title: `Remove ${profile.name || 'this member'}?`, message: 'They will be removed from your connections.', confirmLabel: 'Remove', danger: true }))) return;
