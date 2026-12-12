@@ -85,6 +85,8 @@ export const config = {
   adminPassword: process.env.ADMIN_PASSWORD ?? DEFAULT_ADMIN_PASSWORD,
   adminName: process.env.ADMIN_NAME ?? 'Administrator',
   /** Who gets an email for each Request Talent enquiry (comma-separated). Falls back to ADMIN_EMAIL if that is an address. */
+  // Who gets an email when someone creates an account (comma-separated). Empty: nobody.
+  signupAlertEmails: (process.env.SIGNUP_ALERT_EMAILS ?? '').split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => s.includes('@')),
   leadsEmails: (process.env.LEADS_EMAIL ?? '').split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean),
 
   // --- social login (OAuth) ---

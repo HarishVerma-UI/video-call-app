@@ -8,7 +8,7 @@ const now = () => new Date();
 const copy = (d) => (d ? structuredClone(d) : null);
 
 /** Session fields the API may change after creation. */
-const PATCHABLE = ['meetProvider', 'meetUrl', 'joinUrl', 'googleEventId', 'status', 'reminderSentAt', 'completedAt', 'decidedAt', 'cancelledBy', 'ratings', 'doneMailSentAt'];
+const PATCHABLE = ['meetProvider', 'meetUrl', 'joinUrl', 'googleEventId', 'status', 'reminderSentAt', 'completedAt', 'decidedAt', 'cancelledBy', 'ratings', 'doneMailSentAt', 'transcript', 'report'];
 
 /**
  * Filter: { mentorId, menteeId, userId (either side), status: string|string[], startBefore: Date, startAfter: Date,
@@ -17,6 +17,7 @@ const PATCHABLE = ['meetProvider', 'meetUrl', 'joinUrl', 'googleEventId', 'statu
 function matches(s, f) {
   if (f.mentorId && s.mentorId !== f.mentorId) return false;
   if (f.menteeId && s.menteeId !== f.menteeId) return false;
+  if (f.roomId && s.roomId !== f.roomId) return false;
   if (f.userId && s.mentorId !== f.userId && s.menteeId !== f.userId) return false;
   if (f.status) {
     const list = Array.isArray(f.status) ? f.status : [f.status];
@@ -75,6 +76,7 @@ function mongoFilter(f) {
   const q = {};
   if (f.mentorId) q.mentorId = f.mentorId;
   if (f.menteeId) q.menteeId = f.menteeId;
+  if (f.roomId) q.roomId = f.roomId;
   if (f.userId) q.$or = [{ mentorId: f.userId }, { menteeId: f.userId }];
   if (f.status) q.status = Array.isArray(f.status) ? { $in: f.status } : f.status;
   if (f.startBefore || f.startAfter) {
@@ -131,5 +133,6 @@ export async function connectMentorSessionStore(db) {
   await col.createIndex({ mentorId: 1, startAt: -1 }, { name: 'mentor_sessions_mentor' });
   await col.createIndex({ menteeId: 1, startAt: -1 }, { name: 'mentor_sessions_mentee' });
   await col.createIndex({ status: 1, startAt: 1 }, { name: 'mentor_sessions_due' });
+  await col.createIndex({ roomId: 1 }, { name: 'mentor_sessions_room' });
   return mongoMentorSessionStore(col);
 }

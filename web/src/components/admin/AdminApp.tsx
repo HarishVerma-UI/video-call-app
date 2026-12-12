@@ -22,6 +22,7 @@ import { BulkMailPage } from './BulkMail';
 import { MentorsAdminPage } from './MentorsAdmin';
 import { confirmDialog } from '../ConfirmDialog';
 import { SiteSettingsPage } from './SiteSettingsPage';
+import { SessionReportModal } from '../mentors/SessionReport';
 import { ColCells, ColHead, ColumnsMenu, useColumns, type ColumnDef } from './columns';
 import { StatusTemplatesEditor, confirmStatusChange } from './talentTools';
 
@@ -882,9 +883,21 @@ function fmtDateTime(iso: string): string {
 function MentorSessionsPage() {
   const { api } = useAuth();
   const { search, setSearch, debounced, filters, setFilter, page, setPage } = useListControls({ status: '' });
-  const { data, loading } = usePage(() => api.adminListMentorSessions({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
+  const { data, loading, reload } = usePage(() => api.adminListMentorSessions({ page, limit: 25, search: debounced, status: filters.status }), [page, debounced, filters.status]);
   const rows = data?.sessions ?? [];
   const sum = data?.summary;
+  const [viewing, setViewing] = useState('');
+  const [busy, setBusy] = useState('');
+  const removeReport = useCallback(async (s: MentorSession) => {
+    const ok = await confirmDialog({ title: 'Delete this session report?', message: `The AI report and the call transcript of ${s.mentorName} & ${s.menteeName} will be deleted for everyone. It can’t be undone. Emails already sent stay in their inboxes.`, confirmLabel: 'Delete report', danger: true });
+    if (!ok) return;
+    setBusy(s.id);
+    try { await api.adminDeleteSessionReport(s.id); reload(); } finally { setBusy(''); }
+  }, [api, reload]);
+  const rewrite = useCallback(async (s: MentorSession) => {
+    setBusy(s.id);
+    try { await api.rewriteSessionReport(s.id); reload(); } catch { /* shown as failed in the row */ } finally { setBusy(''); }
+  }, [api, reload]);
   const defs = useMemo<ColumnDef<MentorSession>[]>(() => [
     { id: 'when', label: 'When', locked: true, csv: (s) => s.startAt, render: (s) => <div style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startAt)}<div style={{ color: 'var(--aa-muted)', fontSize: 11 }}>{s.durationMin} min{s.reminderSent ? ' · reminded' : ''}</div></div> },
     { id: 'mentor', label: 'Mentor', csv: (s) => s.mentorName, render: (s) => <div className="aa-u"><span className="aa-u__av" style={{ background: avColor(s.mentorName) }}>{initials(s.mentorName)}</span><span className="aa-u__name">{s.mentorName}</span></div> },
@@ -897,7 +910,21 @@ function MentorSessionsPage() {
     { id: 'mentorComment', label: 'Mentor comment', default: false, csv: (s) => s.ratings.mentor?.comment ?? '', render: (s) => s.ratings.mentor?.comment || '-' },
     { id: 'menteeComment', label: 'Mentee comment', default: false, csv: (s) => s.ratings.mentee?.comment ?? '', render: (s) => s.ratings.mentee?.comment || '-' },
     { id: 'meet', label: 'Meet', csv: (s) => s.joinUrl, render: (s) => <a href={s.joinUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--aa-accent)' }}>Link</a> },
-  ], []);
+    { id: 'report', label: 'Report', csv: (s) => s.report?.status ?? '', render: (s) => {
+      const st = s.report?.status;
+      if (s.status !== 'completed') return <span style={{ color: 'var(--aa-muted)' }}>–</span>;
+      return (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap' }} data-testid="admin-session-report">
+          {st === 'ready' && <button className="aa-btn aa-btn--sm" onClick={() => setViewing(s.id)}>View</button>}
+          {st === 'pending' && <span style={{ color: 'var(--aa-muted)', fontSize: 12 }}>Writing…</span>}
+          {st === 'skipped' && <span style={{ color: 'var(--aa-muted)', fontSize: 12 }} title={s.report?.reason}>No transcript</span>}
+          {(st === 'failed' || (!st && (s.transcriptLines ?? 0) > 0)) && <button className="aa-btn aa-btn--sm" disabled={busy === s.id} onClick={() => void rewrite(s)}>Write report</button>}
+          {(st === 'ready' || st === 'failed' || (s.transcriptLines ?? 0) > 0) && <button className="aa-btn aa-btn--sm aa-btn--danger" disabled={busy === s.id} onClick={() => void removeReport(s)} aria-label={`Delete the report of ${s.mentorName} & ${s.menteeName}`}>Delete</button>}
+          {!st && !(s.transcriptLines ?? 0) && <span style={{ color: 'var(--aa-muted)', fontSize: 12 }}>None</span>}
+        </div>
+      );
+    } },
+  ], [busy, removeReport, rewrite]);
   const cols = useColumns('admin.mentorSessions', defs);
   const exportAll = () => downloadCsv('huddle-mentor-sessions.csv', cols.csvRows(rows));
   const stat = (label: string, val: string | number, c: string) => (
@@ -934,6 +961,7 @@ function MentorSessionsPage() {
         </div>
         <Pager page={page} limit={data?.limit ?? 25} total={data?.total ?? rows.length} onPage={setPage} />
       </div>
+      {viewing && <SessionReportModal sessionId={viewing} onClose={() => setViewing('')} />}
     </>
   );
 }

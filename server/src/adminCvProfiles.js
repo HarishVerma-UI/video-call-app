@@ -76,7 +76,7 @@ export function createAdminCvProfiles({ store, social = {}, media, requireUser, 
       }
       throw err;
     }
-    await onRegister?.(user);
+    await onRegister?.(user, {}, { byAdmin: true });
     const profile = await profiles.upsert(user.id, {
       name,
       headline: str(b.headline, 200),

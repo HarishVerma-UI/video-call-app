@@ -42,6 +42,25 @@ export interface Participant {
   connection: PeerConnectionState;
 }
 
+/** One line (or the live, still-changing text) of someone's speech. */
+export interface Caption {
+  /** Connection id of the speaker ('local' for you). */
+  id: string;
+  userId: string;
+  name: string;
+  text: string;
+  final: boolean;
+  ts: number;
+}
+
+export interface TranscriptState {
+  on: boolean;
+  /** Who turned it on or off ('' when it came with the room). */
+  by: string;
+  /** An admin can turn transcripts off for the whole site. */
+  allowed: boolean;
+}
+
 export interface CallError {
   code: ErrorCode | 'signaling' | 'media';
   message: string;
@@ -54,6 +73,9 @@ interface CallEvents {
   /** Saved messages received on joining (replaces the list; also fires after a reconnect). */
   history: { messages: ChatMessage[]; hasMore: boolean };
   error: CallError;
+  /** Someone else's live caption (interim or final). */
+  caption: Caption;
+  transcript: TranscriptState;
 }
 
 type Listener<T> = (payload: T) => void;
@@ -102,6 +124,8 @@ export class CallClient {
   private peers = new Map<string, RemotePeer>();
   private _chat: ChatMessage[] = [];
   private _maxPeers = 0;
+  private _transcript: TranscriptState = { on: false, by: '', allowed: true };
+  private emitQueued = false;
 
   private intentionalClose = false;
   private reconnectAttempts = 0;
@@ -132,6 +156,24 @@ export class CallClient {
   }
   get media(): MediaState {
     return { ...this.localMedia };
+  }
+  get transcript(): TranscriptState {
+    return { ...this._transcript };
+  }
+
+  /** Send a piece of your own speech as text (only delivered while the room's transcript is on). */
+  sendCaption(text: string, final: boolean): void {
+    const t = text.replace(/\s+/g, ' ').trim();
+    if (!t || !this._transcript.on) return;
+    this.send({ type: 'caption', text: t.slice(0, 500), final });
+  }
+
+  /** Turn the room's transcript on or off for everyone in the call. */
+  setTranscript(on: boolean): void {
+    if (!this._transcript.allowed || this._transcript.on === on) return;
+    this._transcript = { ...this._transcript, on, by: this.name };
+    this.send({ type: 'transcript-state', on });
+    this.emit('transcript', this.transcript);
   }
 
   on<K extends keyof CallEvents>(event: K, fn: Listener<CallEvents[K]>): () => void {
@@ -198,6 +240,7 @@ export class CallClient {
       }),
     );
     if (opts.screen !== undefined) this.updateMedia({ screen: opts.screen });
+    this.tuneAllSenders();
   }
 
   sendChat(text: string): void {
@@ -288,6 +331,8 @@ export class CallClient {
         // Saved chat from before we arrived (or from before a reconnect).
         this._chat = msg.history ?? [];
         this.emit('history', { messages: this._chat, hasMore: !!msg.historyHasMore });
+        this._transcript = { on: !!msg.transcript, by: '', allowed: msg.transcriptAllowed !== false };
+        this.emit('transcript', this.transcript);
         this.setStatus('joined');
         // We're the newcomer: we call everyone who is already in the room.
         for (const info of msg.peers) {
@@ -306,6 +351,16 @@ export class CallClient {
       case 'peer-left': {
         this.removePeer(msg.id);
         this.emitParticipants();
+        this.tuneAllSenders(); // fewer people: each can get more bandwidth again
+        return;
+      }
+      case 'caption': {
+        this.emit('caption', { id: msg.id, userId: msg.userId, name: msg.name, text: msg.text, final: msg.final, ts: msg.ts });
+        return;
+      }
+      case 'transcript-state': {
+        this._transcript = { ...this._transcript, on: msg.on, by: msg.by };
+        this.emit('transcript', this.transcript);
         return;
       }
       case 'signal': {
@@ -395,6 +450,7 @@ export class CallClient {
     pc.addEventListener('connectionstatechange', () => {
       peer.connection = pc.connectionState as PeerConnectionState;
       this.emitParticipants();
+      if (pc.connectionState === 'connected') this.tuneAllSenders(); // one more person to send to
       // The side that made the original offer is responsible for ICE restarts,
       // so both sides never offer at once.
       if (pc.connectionState === 'failed' && peer.initiator) void this.makeOffer(peer, true);
@@ -475,8 +531,49 @@ export class CallClient {
     this.emit('status', s);
   }
 
+  /** Changes that arrive together (tracks, connection states…) are sent to the UI as one update. */
   private emitParticipants(): void {
-    this.emit('participants', this.getParticipants());
+    if (this.emitQueued) return;
+    this.emitQueued = true;
+    void Promise.resolve().then(() => {
+      this.emitQueued = false;
+      this.emit('participants', this.getParticipants());
+    });
+  }
+
+  /**
+   * How much video to send to each person. In a mesh call you upload one copy per
+   * person, so the more people, the less each copy may use; otherwise uploads
+   * choke and everyone's video stutters.
+   */
+  private videoLimits(): { maxBitrate: number; maxFramerate: number; scale: number } {
+    const n = this.peers.size;
+    if (this.localMedia.screen) return { maxBitrate: n <= 1 ? 2_000_000 : 1_000_000, maxFramerate: 15, scale: 1 };
+    if (n <= 1) return { maxBitrate: 1_500_000, maxFramerate: 30, scale: 1 };
+    if (n <= 3) return { maxBitrate: 800_000, maxFramerate: 30, scale: 1 };
+    return { maxBitrate: 450_000, maxFramerate: 24, scale: 1.5 };
+  }
+
+  private tuneAllSenders(): void {
+    const lim = this.videoLimits();
+    for (const p of this.peers.values()) {
+      const sender = p.pc && p.pc.connectionState === 'connected' ? findVideoSender(p.pc) : undefined;
+      if (!sender || typeof sender.getParameters !== 'function') continue;
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings?.length) continue; // not negotiated yet
+        let same = true;
+        for (const e of params.encodings) {
+          if (e.maxBitrate !== lim.maxBitrate || e.maxFramerate !== lim.maxFramerate || (e.scaleResolutionDownBy ?? 1) !== lim.scale) same = false;
+          e.maxBitrate = lim.maxBitrate;
+          e.maxFramerate = lim.maxFramerate;
+          e.scaleResolutionDownBy = lim.scale;
+        }
+        if (!same) void sender.setParameters(params).catch(() => {});
+      } catch {
+        /* older browsers: keep the defaults */
+      }
+    }
   }
 
   private emit<K extends keyof CallEvents>(event: K, payload: CallEvents[K]): void {

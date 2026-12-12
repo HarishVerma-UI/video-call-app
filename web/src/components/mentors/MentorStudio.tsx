@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
 import { usePresence } from '../../presence';
+import { SessionReportButton } from './SessionReport';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Toast, useToast, AddToCalendar } from './shared';
 import { confirmDialog } from '../ConfirmDialog';
 import { joinSession } from './MentorDirectory';
@@ -228,6 +229,7 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                       <div className="mn-muted mn-small">{fmtWhen(s.startAt)} · {s.ratings.mentor ? <>They rated you <b>{'★'.repeat(s.ratings.mentor.stars)}</b>{s.ratings.mentor.comment && ` “${s.ratings.mentor.comment}”`}</> : 'Waiting for their rating'}</div>
                     </div>
                     <div className="mn-row__actions">
+                      <SessionReportButton session={s} onChanged={() => load()} />
                       {s.ratings.mentee
                         ? <span className="mn-small mn-muted">You rated {'★'.repeat(s.ratings.mentee.stars)}</span>
                         : <button type="button" className="btn btn--primary btn--small" onClick={() => onRate(s)} data-testid="studio-rate">Rate mentee ★</button>}

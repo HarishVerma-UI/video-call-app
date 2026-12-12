@@ -22,7 +22,7 @@ export async function startTestApp(overrides = {}) {
     registerRateLimit: 500,
     ...overrides.config,
   };
-  const app = createApp(config, { store, messages, credentials: overrides.credentials, activity: overrides.activity, cvChatGenerate: overrides.cvChatGenerate, mailer: overrides.mailer, googleFetch: overrides.googleFetch, jobAiGenerate: overrides.jobAiGenerate });
+  const app = createApp(config, { store, messages, credentials: overrides.credentials, activity: overrides.activity, cvChatGenerate: overrides.cvChatGenerate, mailer: overrides.mailer, googleFetch: overrides.googleFetch, jobAiGenerate: overrides.jobAiGenerate, sessionReportGenerate: overrides.sessionReportGenerate });
   const addr = await app.listen(0, '127.0.0.1');
   const base = `127.0.0.1:${addr.port}`;
   return { app, store, messages, base, http: `http://${base}`, config };

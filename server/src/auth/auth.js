@@ -197,7 +197,7 @@ export function createAuth(opts) {
     }
     opts.log?.(`auth   registered ${email}`);
     recordAudit({ ...actorOf(user), action: 'registered', category: 'auth', meta: 'email/password' });
-    if (opts.onRegister) await opts.onRegister(user, registrationDetails(body));
+    if (opts.onRegister) await opts.onRegister(user, registrationDetails(body), { method: 'email and password' });
     sendJson(res, 201, issue(user));
   }
 
@@ -332,7 +332,7 @@ export function createAuth(opts) {
     tickets.delete(key);
     opts.log?.(`auth   registered ${t.email} (email code)`);
     recordAudit({ ...actorOf(user), action: 'registered', category: 'auth', meta: 'email code' });
-    if (opts.onRegister) await opts.onRegister(user, registrationDetails(body));
+    if (opts.onRegister) await opts.onRegister(user, registrationDetails(body), { method: 'email code' });
     sendJson(res, 201, issue(user));
   }
 

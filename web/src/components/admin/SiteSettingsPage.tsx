@@ -40,6 +40,25 @@ export function SiteSettingsPage() {
     finally { setBusy(false); }
   };
 
+  /** Call transcripts and AI session reports: simple on/off switches with a confirmation. */
+  const flipCallFeature = async (key: 'callTranscripts' | 'sessionReports') => {
+    if (!s) return;
+    const on = !s[key];
+    const copy = key === 'callTranscripts'
+      ? (on ? { title: 'Turn on call transcripts?', message: 'Members can turn on live captions and a transcript in video calls. Mentor session calls start with it on, so the session report can be written.', confirmLabel: 'Turn on' }
+        : { title: 'Turn off call transcripts?', message: 'No captions and no transcript in any call, including mentor sessions. Without a transcript, no new session reports are written.', confirmLabel: 'Turn off', danger: true })
+      : (on ? { title: 'Turn on AI session reports?', message: 'After each 1:1 mentor session, AI writes a 2–3 page report from the call transcript and emails it to the mentor and mentee as a PDF.', confirmLabel: 'Turn on' }
+        : { title: 'Turn off AI session reports?', message: 'No new reports are written or emailed. Reports already written stay until you delete them in Mentor sessions.', confirmLabel: 'Turn off', danger: true });
+    if (!(await confirmDialog(copy))) return;
+    setBusy(true); setMsg(null);
+    try {
+      const next = await api.adminSaveSiteSettings({ [key]: on });
+      setS(next); setSiteSettings(next);
+      setMsg({ ok: true, text: `${key === 'callTranscripts' ? 'Call transcripts' : 'AI session reports'} ${on ? 'are on' : 'are off'}.` });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : 'Couldn’t save.' }); }
+    finally { setBusy(false); }
+  };
+
   const [cats, setCats] = useState<JobCategory[] | null>(null);
   const picked = cats ?? s?.directApply ?? [];
   const catsChanged = !!s && cats !== null && [...cats].sort().join() !== [...s.directApply].sort().join();
@@ -79,6 +98,22 @@ export function SiteSettingsPage() {
           <i aria-hidden="true" /><span>{s.resume ? 'On' : 'Off'}</span>
         </button>
       </div>
+      {([
+        ['callTranscripts', 'Call transcripts and captions', 'Live captions in video calls, and a transcript members can save. Each person’s own browser turns their speech into text; a banner shows whenever it’s on. Mentor session calls start with it on.', 'site-transcripts'],
+        ['sessionReports', 'AI session reports', 'After a 1:1 mentor session, AI writes a 2–3 page report from the transcript (overview, the mentor’s guidance, action items, issues raised) and emails it to both as a PDF. It is also the record if there is a dispute.', 'site-reports'],
+      ] as const).map(([key, title, text, id]) => (
+        <div className="aa-setting" key={key}>
+          <div className="aa-setting__text">
+            <strong>{title}</strong>
+            <p>{text}</p>
+            <span className={`aa-pill aa-pill--${s[key] ? 'good' : 'muted'}`} data-testid={`${id}-state`}><span className="aa-pdot" />{s[key] ? 'On' : 'Off'}</span>
+          </div>
+          <button type="button" role="switch" aria-checked={s[key]} aria-label={title} disabled={busy}
+            className={`aa-vswitch aa-vswitch--lg${s[key] ? ' is-on' : ''}`} onClick={() => void flipCallFeature(key)} data-testid={id}>
+            <i aria-hidden="true" /><span>{s[key] ? 'On' : 'Off'}</span>
+          </button>
+        </div>
+      ))}
       <div className="aa-setting aa-setting--stack" data-testid="site-direct">
         <div className="aa-setting__text">
           <strong>Direct apply (no apply popup)</strong>

@@ -25,6 +25,7 @@ import { createPdfExtractor } from './cvWorkerPool.js';
 import { createPublicCv } from './publicCv.js';
 import { createCareer } from './career.js';
 import { createLeads } from './leads.js';
+import { createSignupAlert } from './signupAlert.js';
 import { createBulkMail, parseSenders } from './bulkMail.js';
 import { createApplicationAlerts } from './applicationAlerts.js';
 import { createStatusTemplates } from './statusTemplates.js';
@@ -114,6 +115,7 @@ export function createApp(
     jobAiGenerate,
     log = () => {},
     cvChatGenerate, // tests inject a fake model
+    sessionReportGenerate, // tests inject a fake model for session reports
     mailer: mailerOverride, // tests inject a mailer that records what was sent
   },
 ) {
@@ -121,11 +123,13 @@ export function createApp(
   const logStore = createLogStore();
   log = logStore.wrapLog(log); // capture every log line for the /logs UI
   const chatPosts = createRateLimiter({ limit: 5, windowMs: 5000 });
-  const onRegister = async (user, profile = {}) => {
+  const mailer = mailerOverride ?? createMailer({ log });
+  const signupAlert = createSignupAlert({ mailer, to: config.signupAlertEmails ?? [], appUrl: config.appUrl, log });
+  const onRegister = async (user, profile = {}, meta = {}) => {
     await social.profiles.upsert(user.id, { ...profile, name: user.name });
     log(`social auto-profile created for ${user.id}`);
+    if (!meta.byAdmin) void signupAlert(user, meta);
   };
-  const mailer = mailerOverride ?? createMailer({ log });
   // Late-bound notify: signaling is created further down, alerts only fire at request time.
   // Status emails (templates: built-in → admin → partner's own); requireUser is late-bound (auth is created below).
   const statusMail = createStatusTemplates({ settings: social.settings, users: store, requireUser: (req) => auth.requireUser(req), mailer, appUrl: config.appUrl, log });
@@ -172,7 +176,9 @@ export function createApp(
   const bulkMail = createBulkMail({ users: store, profiles: social.profiles, settings: social.settings, campaigns: social.mailCampaigns, requireUser: auth.requireUser, mailer, secret: config.jwtSecret, appUrl: config.appUrl, perSec: config.bulkMailPerSec ?? 5, senders: parseSenders(config.bulkMailSenders), log });
   const recruiterApi = createRecruiter({ requireUser: auth.requireUser, social, log, store, media, alertApplicant, statusMail });
   const adminCv = createAdminCvProfiles({ store, social, media, requireUser: auth.requireUser, mailer, appUrl: config.appUrl, onRegister, log });
-  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000, google: config.googleCalendar ?? config.oauth?.google ?? {}, secret: config.jwtSecret, googleFetch });
+  const mentors = createMentors({ users: store, social, media, requireUser: auth.requireUser, notify: (id, p) => notify(id, p), mailer, appUrl: config.appUrl, trustProxy: config.trustProxy, log, tickMs: config.mentorTickMs ?? 60_000, google: config.googleCalendar ?? config.oauth?.google ?? {}, secret: config.jwtSecret, googleFetch,
+    ai: { apiKey: config.ai?.geminiApiKey, model: config.ai?.geminiModel, fallbackModel: config.ai?.geminiFallbackModel }, generate: sessionReportGenerate ?? geminiGenerate, retryable,
+    roomSize: (roomId) => signaling?.roomSize(roomId) ?? 0, autoCompleteMs: config.sessionAutoCompleteMs, transcriptFlushMs: config.transcriptFlushMs });
 
   const cors = (req) => {
     const origin = req.headers.origin;
@@ -375,7 +381,7 @@ export function createApp(
     });
   });
 
-  signaling = attachSignaling(server, { ...config, log, userFromToken: auth.userFromToken, messages, activity });
+  signaling = attachSignaling(server, { ...config, log, userFromToken: auth.userFromToken, messages, activity, ...mentors.callHooks });
 
   return {
     server,
