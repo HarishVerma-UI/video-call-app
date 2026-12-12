@@ -105,7 +105,9 @@ function SignedInApp() {
   // Only request camera/mic on the Meet or call screens — never on sign-in or the feed.
   const media = useLocalMedia(route.view === 'meet' || call !== null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [incoming, setIncoming] = useState<{ from: string; fromName: string; roomId: string } | null>(null);
+  const [incoming, setIncoming] = useState<{ from: string; fromName: string; roomId: string; joined?: boolean } | null>(null);
+  const callRef = useRef(call);
+  callRef.current = call;
   const [callToast, setCallToast] = useState<string | null>(null);
 
   const flash = useCallback((msg: string) => {
@@ -171,8 +173,10 @@ function SignedInApp() {
   useEffect(() => {
     const subs = [
       presence.subscribe('incoming-call', (m: PresenceMessage) => {
+        if (callRef.current?.roomId === m.roomId) return; // already in that call
         recentInvites.current.set(String(m.from), { roomId: String(m.roomId), at: Date.now() });
-        setIncoming({ from: String(m.from), fromName: String(m.fromName ?? ''), roomId: String(m.roomId) });
+        // joined: they walked into a call you're part of (a mentor session, or one you were rung into).
+        setIncoming({ from: String(m.from), fromName: String(m.fromName ?? ''), roomId: String(m.roomId), joined: m.joined === true });
       }),
       presence.subscribe('call-cancelled', (m: PresenceMessage) => {
         for (const [from, inv] of recentInvites.current) if (inv.roomId === m.roomId) recentInvites.current.delete(from);
@@ -273,7 +277,7 @@ function SignedInApp() {
       {/* One shared profile for every signed-in screen (Profile, Jobs, Resume, Feed…). */}
       <ProfileProvider>{content}</ProfileProvider>
       {callToast && <div className="call-toast" role="status">{callToast}</div>}
-      {incoming && <IncomingCallModal fromName={incoming.fromName} fromId={incoming.from} onAccept={acceptIncoming} onDecline={declineIncoming} />}
+      {incoming && <IncomingCallModal fromName={incoming.fromName} fromId={incoming.from} joined={incoming.joined} onAccept={acceptIncoming} onDecline={declineIncoming} />}
     </CallingContext.Provider>
   );
 }

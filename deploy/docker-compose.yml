@@ -34,6 +34,8 @@ services:
       TRUST_PROXY: "true"
       APP_URL: https://${DOMAIN}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin}
+      # Emailed each time someone creates an account (comma-separated).
+      SIGNUP_ALERT_EMAILS: ${SIGNUP_ALERT_EMAILS:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       # Social sign-in (Google / GitHub / Facebook) is off: sign-in is by email code or password.
       # To turn a provider back on, pass its *_CLIENT_ID / *_CLIENT_SECRET here again.

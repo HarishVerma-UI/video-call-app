@@ -5,10 +5,12 @@ import { roomUrl } from '../config';
 import { roomTitle } from '../format';
 import { useCall } from '../hooks/useCall';
 import type { LocalMedia } from '../hooks/useLocalMedia';
+import { SPEECH_LANGS, useTranscript, type TranscriptLine } from '../hooks/useTranscript';
+import { LOOKS, looksSupported, saveLook, savedLook, startLook, type LookId } from '../videoEffects';
 import { usePresence } from '../presence';
 import { BrandMark } from './Brand';
 import { ChatPanel } from './ChatPanel';
-import { CamIcon, CamOffIcon, ChatIcon, CloseIcon, LinkIcon, MicIcon, MicOffIcon, PeopleIcon, PhoneOffIcon, ScreenIcon } from './Icons';
+import { CamIcon, CamOffIcon, CaptionsIcon, ChatIcon, CloseIcon, LinkIcon, MicIcon, MicOffIcon, PeopleIcon, PhoneOffIcon, ScreenIcon, WandIcon } from './Icons';
 import { ModeToggle } from './ModeToggle';
 import { Avatar } from './RoomBadge';
 import { ProfileAvatar } from './social/common';
@@ -40,7 +42,58 @@ function useElapsed(running: boolean) {
   return s >= 3600 ? `${Math.floor(s / 3600)}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-type Panel = 'chat' | 'people' | null;
+type Panel = 'chat' | 'people' | 'transcript' | null;
+
+/** Mentor session rooms ("session-…") keep their transcript for the AI session report. */
+const isSessionRoom = (roomId: string) => roomId.startsWith('session-');
+
+function TranscriptPanel({ t, roomId, title, onClose }: { t: ReturnType<typeof useTranscript>; roomId: string; title: string; onClose: () => void }) {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => { list.current?.lastElementChild?.scrollIntoView({ block: 'end' }); }, [t.lines.length]);
+  const start = t.lines[0]?.ts ?? 0;
+  const clock = (l: TranscriptLine) => { const s = Math.max(0, Math.round((l.ts - start) / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+  return (
+    <aside className="side-panel tx-panel" aria-label="Transcript" data-testid="transcript-panel">
+      <header className="side-panel__head">
+        <h2>Transcript</h2>
+        <button className="icon-btn" onClick={onClose} aria-label="Close transcript">
+          <CloseIcon width={18} height={18} />
+        </button>
+      </header>
+      <div className="tx-panel__controls">
+        <label className="tx-switch">
+          <input type="checkbox" role="switch" checked={t.state.on} onChange={(e) => t.setOn(e.target.checked)} data-testid="transcript-toggle" />
+          <span>
+            <strong>{t.state.on ? 'Transcript is on' : 'Transcript is off'}</strong>
+            <small>{t.state.on
+              ? isSessionRoom(roomId) ? 'For everyone in this call. It becomes your session report.' : 'For everyone in this call. Save it before you leave.'
+              : 'Turn on to show live captions and keep a written record for everyone.'}</small>
+          </span>
+        </label>
+        <label className="tx-lang">
+          <span>Your speech language</span>
+          <select value={t.lang} onChange={(e) => t.setLang(e.target.value)} data-testid="transcript-lang">
+            {SPEECH_LANGS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+        </label>
+        {!t.supported && <p className="tx-note">This browser can’t turn your speech into text (use Chrome, Edge or Safari). You still see everyone else’s captions.</p>}
+        {t.problem && <p className="tx-note">{t.problem}</p>}
+      </div>
+      <ol className="tx-lines" ref={list} data-testid="transcript-lines">
+        {t.lines.length === 0 && <li className="tx-empty">{t.state.on ? 'Start talking: what everyone says shows up here.' : 'Nothing yet.'}</li>}
+        {t.lines.map((l) => (
+          <li key={l.id} className={l.self ? 'tx-line tx-line--self' : 'tx-line'}>
+            <span className="tx-line__meta"><strong>{l.self ? 'You' : l.name}</strong> {clock(l)}</span>
+            <span>{l.text}</span>
+          </li>
+        ))}
+      </ol>
+      <footer className="tx-panel__foot">
+        <button className="btn btn--primary btn--small" onClick={() => t.download(title)} disabled={!t.lines.length} data-testid="transcript-save">Save transcript</button>
+      </footer>
+    </aside>
+  );
+}
 
 /** A labelled button in the meeting bar (Teams style: icon over a small label). */
 function BarButton(props: {
@@ -176,6 +229,48 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
     setToast(`Ringing ${name || 'them'}…`);
   }, [presence, roomId]);
   const elapsed = useElapsed(status === 'joined');
+
+  // ---- face looks (Soft / Hard) ----
+  const canLook = looksSupported() && media.hasVideo;
+  const [look, setLookState] = useState<LookId>(() => (canLook ? savedLook() : 'off'));
+  const [lookMenu, setLookMenu] = useState(false);
+  const [lookStream, setLookStream] = useState<MediaStream | null>(null);
+  const rawTrack = media.stream?.getVideoTracks()[0] ?? null;
+  const chooseLook = (id: LookId) => { setLookState(id); saveLook(id); setLookMenu(false); };
+  useEffect(() => {
+    const c = client.current;
+    if (!c || status !== 'joined' || screenStream || !rawTrack) return;
+    if (look === 'off') { void c.replaceVideoTrack(rawTrack); setLookStream(null); return; }
+    const pipe = startLook(rawTrack, look);
+    // Hidden tabs stop drawing frames: send the plain camera until the tab is back.
+    const send = () => void c.replaceVideoTrack(document.hidden ? rawTrack : pipe.track);
+    send();
+    setLookStream(new MediaStream([pipe.track]));
+    document.addEventListener('visibilitychange', send);
+    return () => { document.removeEventListener('visibilitychange', send); pipe.stop(); setLookStream(null); };
+  }, [look, status, screenStream, rawTrack, client]);
+
+  // ---- transcript + captions ----
+  const tx = useTranscript(client, { micOn: !!participants.find((p) => p.isLocal)?.media.audio, selfName: auth.name, status });
+  const txBy = useRef('');
+  useEffect(() => {
+    if (tx.state.by && tx.state.by !== auth.name && tx.state.by !== txBy.current) setToast(`${tx.state.by} turned the transcript ${tx.state.on ? 'on' : 'off'}`);
+    txBy.current = tx.state.by;
+  }, [tx.state.on, tx.state.by, auth.name]);
+
+  // ---- "X joined" / "X left" ----
+  const known = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (status !== 'joined') return;
+    const now = new Map(participants.filter((p) => !p.isLocal).map((p) => [p.id, p.name]));
+    if (known.current) {
+      const joined = [...now].filter(([id]) => !known.current!.has(id)).map(([, n]) => n);
+      const left = [...known.current].filter(([id]) => !now.has(id)).map(([, n]) => n);
+      if (joined.length) setToast(`${joined.join(', ')} joined`);
+      else if (left.length) setToast(`${left.join(', ')} left`);
+    }
+    known.current = now;
+  }, [participants, status]);
   const seenMessages = useRef(0);
   const chatOpen = panel === 'chat';
 
@@ -223,7 +318,7 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
   const stopShare = async (s: MediaStream | null = screenStream) => {
     s?.getTracks().forEach((t) => t.stop());
     setScreenStream(null);
-    await client.current?.replaceVideoTrack(media.stream?.getVideoTracks()[0] ?? null, { screen: false });
+    await client.current?.replaceVideoTrack(media.stream?.getVideoTracks()[0] ?? null, { screen: false }); // the look (if any) comes back on its own
   };
 
   const toggleShare = async () => {
@@ -235,6 +330,7 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
     try {
       const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
       const track = s.getVideoTracks()[0];
+      if ('contentHint' in track) track.contentHint = 'detail'; // sharp text over smooth motion
       track.addEventListener('ended', () => void stopShare(s)); // browser's own "Stop sharing" button
       setScreenStream(s);
       await client.current?.replaceVideoTrack(track, { screen: true });
@@ -261,7 +357,7 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
   };
 
   const sharer = useMemo(() => participants.find((p) => p.media.screen), [participants]);
-  const displayFor = (p: Participant) => (p.isLocal && screenStream ? screenStream : undefined);
+  const displayFor = (p: Participant) => (p.isLocal ? screenStream ?? lookStream ?? undefined : undefined);
   const count = participants.length;
   const togglePanel = (p: Exclude<Panel, null>) => setPanel((cur) => (cur === p ? null : p));
 
@@ -303,6 +399,24 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
             testId="btn-mic"
             title={audioOn ? 'Mute' : 'Unmute'}
           />
+          {canLook && (
+            <div className="look-menu">
+              <BarButton icon={<WandIcon />} label="Effects" onClick={() => setLookMenu((o) => !o)} active={look !== 'off'} testId="btn-effects" title="Face effects" pressed={lookMenu} />
+              {lookMenu && (
+                <div className="look-menu__pop" role="menu" aria-label="Face effects" data-testid="look-menu">
+                  {LOOKS.map((l) => (
+                    <button key={l.id} role="menuitemradio" aria-checked={look === l.id} className={look === l.id ? 'look-menu__item look-menu__item--on' : 'look-menu__item'} onClick={() => chooseLook(l.id)} data-testid={`look-${l.id}`}>
+                      <span className={`look-menu__swatch look-menu__swatch--${l.id}`} aria-hidden="true" />
+                      <span><strong>{l.label}</strong><small>{l.hint}</small></span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {tx.state.allowed && (
+            <BarButton icon={<CaptionsIcon />} label="Transcript" onClick={() => togglePanel('transcript')} active={panel === 'transcript' || tx.state.on} testId="btn-transcript" title={tx.state.on ? 'Transcript is on' : 'Transcript and captions'} />
+          )}
           {canShareScreen && (
             <BarButton
               icon={<ScreenIcon />}
@@ -322,6 +436,18 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
       </header>
 
       <main className="meeting__stage">
+        {tx.state.on && (
+          <div className="tx-banner" role="status" data-testid="transcript-banner">
+            <span className="tx-banner__dot" aria-hidden="true" />
+            {isSessionRoom(roomId) ? 'Transcript on: this session is turned into text for your session report' : 'Transcript on: what everyone says is turned into text'}
+            {!tx.listening && tx.supported && (local?.media.audio === false) && <em> · you’re muted</em>}
+          </div>
+        )}
+        {tx.state.on && tx.live.length > 0 && (
+          <div className="captions" aria-live="polite" data-testid="captions">
+            {tx.live.map((c) => <p key={c.speaker}><strong>{c.self ? 'You' : c.name}</strong> {c.text}</p>)}
+          </div>
+        )}
         {sharer ? (
           <div className="spotlight">
             <div className="spotlight__main">
@@ -376,6 +502,7 @@ export function CallRoom({ roomId, auth, media, onLeave, invited }: Props) {
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === 'transcript' && <TranscriptPanel t={tx} roomId={roomId} title={roomTitle(roomId)} onClose={() => setPanel(null)} />}
       {panel === 'people' && (
         <PeoplePanel
           participants={participants}

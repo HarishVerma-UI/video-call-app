@@ -27,6 +27,8 @@ import { recordAudit, actorOf } from './audit.js';
 import { publicNotification } from './db/socialStore.js';
 import { escapeHtml as esc, layout } from './mailer.js';
 import { createGoogleCalendar } from './googleCalendar.js';
+import { readSiteFeatures } from './siteSettings.js';
+import { MAX_TRANSCRIPT_LINES, MIN_REPORT_LINES, basicReport, reportPdf, transcriptText, writeReport } from './sessionReports.js';
 
 export const MENTOR_CATEGORIES = { cv: 'CV Builder', ai: 'AI Coach', frontend: 'Frontend', backend: 'Backend' };
 const CATEGORY_IDS = Object.keys(MENTOR_CATEGORIES);
@@ -178,6 +180,35 @@ export const mentorEmails = {
       html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your <strong>${esc(MENTOR_CATEGORIES[s.category])}</strong> 1:1 with <strong>${esc(other)}</strong> starts ${esc(soon)} (${esc(when)}).</p>${joinBlock(s.joinUrl)}<p style="margin:0;font-size:13px;color:#7d89a6">Tip: open the link a minute early to check your camera and mic.</p>`),
     };
   },
+  /** The AI session report: the highlights in the email, the full report as a PDF attachment. */
+  report(s, who, r, sessionsUrl) {
+    const other = who === 'mentee' ? s.mentorName : s.menteeName;
+    const name = who === 'mentee' ? s.menteeName : s.mentorName;
+    const owner = { mentee: s.menteeName, mentor: s.mentorName, both: 'Both' };
+    const actions = r.actionItems.slice(0, 6);
+    const guidance = r.guidance.slice(0, 5);
+    const li = (t) => `<li style="margin:0 0 6px">${esc(t)}</li>`;
+    return {
+      subject: `Your session report: ${MENTOR_CATEGORIES[s.category]} 1:1 with ${other}`,
+      text: [
+        `Hi ${name},`, '',
+        `Here is the report of your ${MENTOR_CATEGORIES[s.category]} 1:1 with ${other}. The full report and transcript are in the attached PDF.`, '',
+        r.overview, '',
+        guidance.length ? `Guidance:\n${guidance.map((g) => `- ${g.advice}`).join('\n')}\n` : '',
+        actions.length ? `Action items:\n${actions.map((a) => `- ${a.task} (${owner[a.owner] ?? a.owner})`).join('\n')}\n` : '',
+        `See it on huddlex: ${sessionsUrl}`, '',
+        'The report is written by AI from the call transcript. Speech recognition can mishear words, so check anything important.', '',
+        'huddlex.io',
+      ].filter((x) => x !== '').join('\n'),
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p>
+<p style="margin:0 0 16px">Here is the report of your <strong>${esc(MENTOR_CATEGORIES[s.category])}</strong> 1:1 with <strong>${esc(other)}</strong>. The full report and transcript are in the attached PDF.</p>
+<p style="margin:0 0 16px;line-height:1.6">${esc(r.overview)}</p>
+${guidance.length ? `<p style="margin:0 0 6px;font-weight:700;color:#0a194e">Guidance from the mentor</p><ul style="margin:0 0 16px;padding-left:20px">${guidance.map((g) => li(g.advice)).join('')}</ul>` : ''}
+${actions.length ? `<p style="margin:0 0 6px;font-weight:700;color:#0a194e">Action items</p><ul style="margin:0 0 16px;padding-left:20px">${actions.map((a) => li(`${a.task} (${owner[a.owner] ?? a.owner})`)).join('')}</ul>` : ''}
+<p style="margin:0 0 16px">${button(sessionsUrl, 'Open the report')}</p>
+<p style="margin:0;font-size:12px;color:#7d89a6">Written by AI from the call transcript. Speech recognition can mishear words, so check anything important.</p>`),
+    };
+  },
   completed(s, who, rateUrl) {
     const other = who === 'mentee' ? s.mentorName : s.menteeName;
     const name = who === 'mentee' ? s.menteeName : s.mentorName;
@@ -274,6 +305,10 @@ function publicSession(s, viewerId) {
     createdAt: s.createdAt ? new Date(s.createdAt).toISOString() : null,
     completedAt: s.completedAt ? new Date(s.completedAt).toISOString() : null,
     cancelledBy: s.cancelledBy ?? null,
+    /** Lines in the call transcript (huddlex video room only). */
+    transcriptLines: Array.isArray(s.transcript) ? s.transcript.length : 0,
+    /** The AI session report: pending → ready (or failed / skipped). */
+    report: s.report?.status ? { status: s.report.status, generatedAt: s.report.generatedAt ?? null, reason: s.report.reason ?? '' } : null,
     // ratings.mentor = the mentee's rating of the mentor; ratings.mentee = the mentor's rating of the mentee
     ratings: {
       mentor: s.ratings?.mentor ? { stars: s.ratings.mentor.stars, comment: s.ratings.mentor.comment ?? '' } : null,
@@ -293,7 +328,7 @@ function cleanSettings(v = {}) {
 }
 const avg = (xs) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
 
-export function createMentors({ users, social = {}, media, requireUser, notify = () => 0, mailer, appUrl = '', trustProxy = false, log = () => {}, reminderLeadMin = 60, completeGraceMin = 15, tickMs = 60_000, google = {}, secret = '', googleFetch }) {
+export function createMentors({ users, social = {}, media, requireUser, notify = () => 0, mailer, appUrl = '', trustProxy = false, log = () => {}, reminderLeadMin = 60, completeGraceMin = 15, tickMs = 60_000, google = {}, secret = '', googleFetch, ai = {}, generate, retryable = () => false, roomSize = () => 0, autoCompleteMs = 5 * 60_000, transcriptFlushMs = 15_000 }) {
   const { profiles, settings, mentorSessions: sessions, notifications } = social;
   const bookLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 60_000 });
 
@@ -520,7 +555,191 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
       inApp(s.menteeId, { actorId: s.mentorId, actorName: s.mentorName, text: 'Your 1:1 is done. Rate your mentor.' }),
       inApp(s.mentorId, { actorId: s.menteeId, actorName: s.menteeName, text: 'Your 1:1 is done. Rate your mentee.' }),
     ]);
+    void makeReport(s.id); // in the background: the AI report follows in its own email
     return marked;
+  }
+
+  /* ---------- call transcript + AI session report ---------- */
+  // Final caption lines from the session's huddlex room, buffered and saved in batches.
+  const pending = new Map(); // roomId -> lines waiting to be saved
+  const sessionByRoom = new Map(); // roomId -> session id (or null: not a session room)
+  let flushing = Promise.resolve();
+  const features = () => readSiteFeatures(settings);
+  const isSessionRoom = (roomId) => /^session-[a-f0-9]+$/.test(roomId);
+  async function sessionForRoom(roomId) {
+    if (!isSessionRoom(roomId)) return null;
+    if (!sessionByRoom.has(roomId)) {
+      const { items } = await sessions.find({ roomId, limit: 1 });
+      sessionByRoom.set(roomId, items[0]?.id ?? null);
+    }
+    const id = sessionByRoom.get(roomId);
+    return id ? sessions.get(id) : null;
+  }
+  /** Save buffered lines (one at a time, so two saves never overwrite each other). */
+  function flushTranscripts(roomId) {
+    flushing = flushing.then(async () => {
+      for (const [rid, lines] of [...pending]) {
+        if (roomId && rid !== roomId) continue;
+        pending.delete(rid);
+        if (!lines.length) continue;
+        try {
+          const s = await sessionForRoom(rid);
+          if (!s) continue;
+          const kept = lines.filter((l) => l.userId === s.mentorId || l.userId === s.menteeId); // the two people booked
+          if (!kept.length) continue;
+          const all = [...(s.transcript ?? []), ...kept].sort((x, y) => x.ts - y.ts).slice(-MAX_TRANSCRIPT_LINES);
+          await sessions.update(s.id, { transcript: all });
+        } catch (e) { log(`transcript save failed room=${rid}: ${e?.message || e}`); }
+      }
+    });
+    return flushing;
+  }
+  const flushTimer = transcriptFlushMs > 0 ? setInterval(() => { if (pending.size) void flushTranscripts(); }, transcriptFlushMs) : null;
+  flushTimer?.unref?.();
+
+  /** Write (or rewrite) the report for a completed session and send it to both people. */
+  const reportsRunning = new Set();
+  async function makeReport(id, { force = false } = {}) {
+    if (reportsRunning.has(id)) return null;
+    reportsRunning.add(id);
+    try {
+      const f = await features();
+      if (!f.sessionReports && !force) return null;
+      await flushTranscripts();
+      const s = await sessions.get(id);
+      if (!s || s.status !== 'completed') return null;
+      if (s.report?.status === 'ready' && !force) return s;
+      const lines = Array.isArray(s.transcript) ? s.transcript : [];
+      if (lines.length < MIN_REPORT_LINES) {
+        const skipped = await sessions.update(id, { report: { status: 'skipped', reason: s.meetProvider === 'google' ? 'The session was on Google Meet, so huddlex has no transcript.' : 'There was too little transcript for a report.', generatedAt: new Date().toISOString() } });
+        if (skipped) { push(s.mentorId, skipped); push(s.menteeId, skipped); }
+        return skipped;
+      }
+      await sessions.update(id, { report: { status: 'pending' } });
+      const categoryLabel = MENTOR_CATEGORIES[s.category] ?? s.category;
+      let data; let byAi = false;
+      if (ai.apiKey && generate) {
+        try { data = await writeReport({ generate, apiKey: ai.apiKey, model: ai.model, fallbackModel: ai.fallbackModel, retryable, session: s, lines, categoryLabel }); byAi = true; } catch (e) {
+          log(`session report AI failed ${id}: ${String(e?.message || e).slice(0, 200)}`);
+        }
+      }
+      data ??= basicReport(s, lines, { categoryLabel });
+      const next = await sessions.update(id, { report: { status: 'ready', byAi, generatedAt: new Date().toISOString(), data } });
+      const pdf = await reportPdf(next, data, lines, { categoryLabel, appUrl: appUrl || 'https://huddlex.io' }).catch((e) => { log(`session report pdf failed ${id}: ${e?.message || e}`); return null; });
+      const file = pdf ? [{ filename: `huddlex-session-report-${new Date(s.startAt).toISOString().slice(0, 10)}.pdf`, content: pdf, contentType: 'application/pdf' }] : [];
+      await Promise.all([
+        sendMail(s.menteeId, mentorEmails.report(next, 'mentee', data, linksFor(next).sessionsUrl), file),
+        sendMail(s.mentorId, mentorEmails.report(next, 'mentor', data, linksFor(next).sessionsUrl), file),
+        inApp(s.menteeId, { actorId: s.mentorId, actorName: s.mentorName, text: 'Your session report is ready.' }),
+        inApp(s.mentorId, { actorId: s.menteeId, actorName: s.menteeName, text: 'Your session report is ready.' }),
+      ]);
+      push(next.mentorId, next); push(next.menteeId, next);
+      log(`session report ready ${id} (${lines.length} lines, ${byAi ? 'AI' : 'basic'})`);
+      return next;
+    } catch (e) {
+      log(`session report failed ${id}: ${e?.message || e}`);
+      await sessions.update(id, { report: { status: 'failed', reason: 'The report couldn’t be written. Try again.', generatedAt: new Date().toISOString() } }).catch(() => {});
+      return null;
+    } finally {
+      reportsRunning.delete(id);
+    }
+  }
+
+  // Hooks the call server calls (see signaling.js).
+  const emptyTimers = new Map();
+  const callHooks = {
+    /** Transcripts allowed in this room? Session calls start with the transcript on. */
+    async transcriptPolicy(roomId) {
+      const f = await features();
+      if (!f.callTranscripts) return { allowed: false, auto: false };
+      const s = await sessionForRoom(roomId).catch(() => null);
+      return { allowed: true, auto: !!s && s.status === 'confirmed' && f.sessionReports };
+    },
+    /** A final line of someone's speech. Only session rooms keep it on the server. */
+    onCaption(line) {
+      if (!isSessionRoom(line.roomId)) return;
+      const list = pending.get(line.roomId) ?? [];
+      list.push({ userId: line.userId, name: line.name, text: line.text, ts: line.ts });
+      pending.set(line.roomId, list);
+    },
+    /** The other side of a session, so they get "X joined · Join / Decline" when one walks in. */
+    async roomContacts(roomId) {
+      const s = await sessionForRoom(roomId).catch(() => null);
+      if (!s || s.status !== 'confirmed') return [];
+      const start = new Date(s.startAt).getTime();
+      const now = Date.now();
+      if (now < start - 30 * 60_000 || now > start + ((s.durationMin ?? SESSION_MINUTES) + 60) * 60_000) return [];
+      return [s.mentorId, s.menteeId];
+    },
+    /** Everyone left: save the transcript; if the session took place, mark it done a little later. */
+    async onRoomEmpty(roomId) {
+      if (!isSessionRoom(roomId)) return;
+      await flushTranscripts(roomId);
+      const s = await sessionForRoom(roomId).catch(() => null);
+      if (!s || s.status !== 'confirmed') return;
+      const started = new Date(s.startAt).getTime();
+      if (Date.now() < started + 10 * 60_000 || (s.transcript?.length ?? 0) < MIN_REPORT_LINES) return; // too early, or nobody really talked
+      clearTimeout(emptyTimers.get(roomId));
+      const t = setTimeout(async () => {
+        emptyTimers.delete(roomId);
+        if (roomSize(roomId) > 0) return; // they came back
+        const next = await sessions.transition(s.id, 'confirmed', { status: 'completed', completedAt: new Date() }).catch(() => null);
+        if (!next) return;
+        log(`mentor session ${s.id} done: both left the call`);
+        const done = await finish(next);
+        push(done.mentorId, done); push(done.menteeId, done);
+      }, autoCompleteMs);
+      t.unref?.();
+      emptyTimers.set(roomId, t);
+    },
+  };
+
+  async function loadReport(req, id) {
+    const user = await requireUser(req);
+    const s = await sessions.get(id);
+    const admin = isSuperAdmin(user.role);
+    if (!s || (!admin && s.mentorId !== user.id && s.menteeId !== user.id)) throw new HttpError(404, 'Session not found.');
+    return { user, s, admin };
+  }
+  async function getReport(req, res, id) {
+    const { user, s } = await loadReport(req, id);
+    sendJson(res, 200, {
+      session: publicSession(s, user.id),
+      report: s.report?.status === 'ready' ? { ...s.report.data, byAi: !!s.report.byAi, generatedAt: s.report.generatedAt } : null,
+      transcript: (s.transcript ?? []).map((l) => ({ name: l.name, role: l.userId === s.mentorId ? 'mentor' : l.userId === s.menteeId ? 'mentee' : 'guest', text: l.text, ts: l.ts })),
+    });
+  }
+  async function getReportPdf(req, res, id) {
+    const { s } = await loadReport(req, id);
+    if (s.report?.status !== 'ready') throw new HttpError(404, 'There is no report for this session yet.');
+    const pdf = await reportPdf(s, s.report.data, s.transcript ?? [], { categoryLabel: MENTOR_CATEGORIES[s.category] ?? s.category, appUrl: appUrl || 'https://huddlex.io' });
+    res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length, 'Content-Disposition': `attachment; filename="huddlex-session-report-${new Date(s.startAt).toISOString().slice(0, 10)}.pdf"`, 'Cache-Control': 'no-store' });
+    res.end(pdf);
+  }
+  async function getTranscriptText(req, res, id) {
+    const { s } = await loadReport(req, id);
+    const body = Buffer.from(transcriptText(s, s.transcript ?? []) || 'No transcript.', 'utf8');
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="huddlex-transcript-${new Date(s.startAt).toISOString().slice(0, 10)}.txt"`, 'Cache-Control': 'no-store' });
+    res.end(body);
+  }
+  const regenLimiter = createRateLimiter({ limit: 3, windowMs: 60 * 60_000 });
+  async function regenerate(req, res, id) {
+    const { user, s, admin } = await loadReport(req, id);
+    if (s.status !== 'completed') throw new HttpError(409, 'A report is written once the session is done.');
+    if (!(await features()).sessionReports && !admin) throw new HttpError(403, 'Session reports are turned off.', { code: 'reports-off' });
+    if (!admin && !regenLimiter.hit(`${user.id}:${id}`).ok) throw new HttpError(429, 'You asked for this report a few times already. Try again later.');
+    if (admin) recordAudit({ ...actorOf(user), action: 'rewrote a session report', category: 'mentors', target: `${s.mentorName} & ${s.menteeName}`, meta: s.id });
+    const next = await makeReport(id, { force: true });
+    sendJson(res, 200, { session: publicSession(next ?? (await sessions.get(id)), user.id) });
+  }
+  async function deleteReport(req, res, id) {
+    const admin = await requireAdmin(req);
+    const s = await sessions.get(id);
+    if (!s) throw new HttpError(404, 'Session not found.');
+    const next = await sessions.update(id, { report: null, transcript: [] });
+    recordAudit({ ...actorOf(admin), action: 'deleted a session report and transcript', category: 'mentors', target: `${s.mentorName} & ${s.menteeName}`, meta: s.id });
+    push(next.mentorId, next); push(next.menteeId, next);
+    sendJson(res, 200, { session: publicSession(next, admin.id) });
   }
 
   async function act(req, res, id, action) {
@@ -991,6 +1210,11 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     if (path === '/api/admin/mentors/cv-prep' && (m === 'GET' || m === 'PUT')) return (await adminCvPrep(req, res), true);
     if (path === '/api/mentors/book-session' && m === 'POST') return (await book(req, res), true);
     if (path === '/api/mentors/sessions' && m === 'GET') return (await mySessions(req, res), true);
+    const rep = path.match(/^\/api\/mentors\/sessions\/([a-f0-9]{24})\/(report|report\.pdf|transcript\.txt)$/);
+    if (rep && m === 'GET') return (rep[2] === 'report' ? await getReport(req, res, rep[1]) : rep[2] === 'report.pdf' ? await getReportPdf(req, res, rep[1]) : await getTranscriptText(req, res, rep[1]), true);
+    if (rep && rep[2] === 'report' && m === 'POST') return (await regenerate(req, res, rep[1]), true);
+    const delRep = path.match(/^\/api\/admin\/mentor-sessions\/([a-f0-9]{24})\/report$/);
+    if (delRep && m === 'DELETE') return (await deleteReport(req, res, delRep[1]), true);
     const act1 = path.match(/^\/api\/mentors\/sessions\/([a-f0-9]{24})\/(accept|decline|cancel|complete|rate)$/);
     if (act1 && m === 'POST') return (act1[2] === 'rate' ? await rate(req, res, act1[1]) : await act(req, res, act1[1], act1[2]), true);
     if (path === '/api/mentor/studio' && m === 'GET') return (await studio(req, res), true);
@@ -1011,5 +1235,13 @@ export function createMentors({ users, social = {}, media, requireUser, notify =
     return false;
   }
 
-  return { handle, tick, close: () => { if (timer) clearInterval(timer); bookLimiter.close?.(); } };
+  return {
+    handle, tick, callHooks, makeReport, flushTranscripts,
+    close: () => {
+      if (timer) clearInterval(timer);
+      if (flushTimer) clearInterval(flushTimer);
+      for (const t of emptyTimers.values()) clearTimeout(t);
+      bookLimiter.close?.(); regenLimiter.close?.();
+    },
+  };
 }

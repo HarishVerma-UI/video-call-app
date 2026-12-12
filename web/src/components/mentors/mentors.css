@@ -272,3 +272,28 @@
 .mn-cal__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 190px; display: grid; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 12px 32px rgba(10, 25, 78, .16); }
 .mn-cal__menu a, .mn-cal__menu button { font: inherit; font-size: .85rem; text-align: left; padding: 8px 10px; border-radius: 8px; border: 0; background: none; color: var(--text); text-decoration: none; cursor: pointer; }
 .mn-cal__menu a:hover, .mn-cal__menu button:hover { background: var(--line); }
+
+/* ---------- AI session report ---------- */
+.srep { display: grid; gap: 18px; max-height: min(78vh, 900px); overflow-y: auto; padding-right: 4px; }
+.srep__head { display: grid; gap: 6px; }
+.srep__head .mn-h2 { margin: 0; }
+.srep__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.srep section { display: grid; gap: 8px; }
+.srep h3 { margin: 0; font-size: 0.98rem; color: var(--text); }
+.srep p { margin: 0; line-height: 1.6; }
+.srep ul, .srep ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.55; }
+.srep__goal { padding: 8px 12px; border-radius: 10px; background: var(--surface-2, rgba(128,128,128,.08)); }
+.srep__topic { display: grid; gap: 2px; }
+.srep__guide p { margin-top: 2px; color: var(--text-2, var(--text)); font-size: 0.92rem; }
+.srep__guide em { font-style: normal; font-weight: 600; color: var(--muted); }
+.srep__actions-list { list-style: none; padding-left: 0 !important; }
+.srep__owner { display: inline-block; min-width: 64px; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; text-align: center; background: color-mix(in oklab, var(--accent) 12%, transparent); color: var(--accent); }
+.srep__owner--mentor { background: rgba(124, 58, 237, .12); color: #7c3aed; }
+.srep__owner--both { background: rgba(16, 185, 129, .14); color: #047857; }
+.srep__two { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px !important; }
+.srep__quote { margin: 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--surface-2, rgba(128,128,128,.06)); border-radius: 0 10px 10px 0; font-style: italic; }
+.srep__quote cite { font-style: normal; color: var(--muted); font-size: 0.85rem; }
+.srep__tx summary { cursor: pointer; font-weight: 700; }
+.srep__tx ol { list-style: none; padding-left: 0; margin-top: 10px; gap: 6px; font-size: 0.9rem; }
+.srep__who--mentor { color: #7c3aed; }
+.srep__who--mentee { color: var(--accent); }

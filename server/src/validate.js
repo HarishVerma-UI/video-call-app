@@ -3,6 +3,7 @@
 
 const ROOM_ID = /^[a-zA-Z0-9_-]{1,64}$/;
 const MAX_CHAT = 1000;
+const MAX_CAPTION = 500;
 const MAX_SDP = 32 * 1024;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -81,6 +82,13 @@ export function parseClientMessage(raw) {
       const media = parseMedia(msg.media);
       return media ? { type: 'media-state', media } : null;
     }
+    case 'caption': {
+      if (typeof msg.text !== 'string') return null;
+      const text = msg.text.replace(/\s+/g, ' ').trim().slice(0, MAX_CAPTION);
+      return text ? { type: 'caption', text, final: msg.final === true } : null;
+    }
+    case 'transcript-state':
+      return typeof msg.on === 'boolean' ? { type: 'transcript-state', on: msg.on } : null;
     case 'leave':
       return { type: 'leave' };
     default:

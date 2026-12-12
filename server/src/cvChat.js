@@ -122,7 +122,7 @@ let client = null;
  * store:false — members' CV conversations aren't kept on Google's side (we send the
  * transcript each turn instead). No temperature: newer Gemini models ignore it.
  */
-export async function geminiGenerate({ apiKey, model, system, input, schema }) {
+export async function geminiGenerate({ apiKey, model, system, input, schema, timeoutMs = MODEL_TIMEOUT_MS }) {
   if (!client) {
     const { GoogleGenAI } = await import('@google/genai');
     client = new GoogleGenAI({ apiKey });
@@ -135,7 +135,7 @@ export async function geminiGenerate({ apiKey, model, system, input, schema }) {
     response_format: { type: 'text', mime_type: 'application/json', schema },
     store: false,
   });
-  const timeout = new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('model timeout'), { status: 504 })), MODEL_TIMEOUT_MS));
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('model timeout'), { status: 504 })), timeoutMs));
   const res = await Promise.race([call, timeout]);
   return res.output_text ?? '';
 }

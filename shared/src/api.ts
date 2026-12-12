@@ -301,6 +301,10 @@ export interface SiteSettings {
   resume: boolean;
   /** Job categories where members apply in one click with their profile CV (no apply popup). */
   directApply: JobCategory[];
+  /** Live captions and a transcript in video calls (mentor session calls start with it on). */
+  callTranscripts: boolean;
+  /** An AI report from the transcript after each 1:1 mentor session, emailed to both as a PDF. */
+  sessionReports: boolean;
 }
 /** A candidate email being written with the AI (status email templates). */
 export interface MailAiDraft { subject: string; body: string; button: string }
@@ -352,11 +356,35 @@ export interface MentorSession {
   createdAt: string | null;
   completedAt: string | null;
   cancelledBy: 'mentor' | 'mentee' | null;
+  /** Lines in the call transcript (huddlex video room only). */
+  transcriptLines?: number;
+  /** The AI session report, once the session is done. */
+  report?: { status: 'pending' | 'ready' | 'failed' | 'skipped'; generatedAt: string | null; reason: string } | null;
   /** ratings.mentor = the mentee's rating of the mentor; ratings.mentee = the mentor's rating of the mentee. */
   ratings: { mentor: MentorRating | null; mentee: MentorRating | null };
   reminderSent?: boolean;
 }
 export interface MentorSettings { tracks: MentorCategory[]; accepting: boolean; slots: string[]; tz: string }
+/** The AI report of a 1:1 mentor session (written from the call transcript). */
+export interface SessionReport {
+  title: string;
+  overview: string;
+  menteeGoal: string;
+  topics: { topic: string; summary: string }[];
+  guidance: { advice: string; why: string; how: string }[];
+  actionItems: { owner: 'mentee' | 'mentor' | 'both'; task: string; when: string }[];
+  strengths: string[];
+  improve: string[];
+  resources: string[];
+  issues: { raisedBy: string; issue: string; outcome: string }[];
+  quotes: { speaker: string; quote: string }[];
+  nextSteps: string;
+  /** False when the server has no AI key: a plain record with the transcript. */
+  byAi: boolean;
+  generatedAt: string;
+}
+export interface SessionTranscriptLine { name: string; role: 'mentor' | 'mentee' | 'guest'; text: string; ts: number }
+
 /** A mentor's availability as an admin sees it (to open slots on their behalf). */
 export interface AdminMentorSlots { name?: string; settings: MentorSettings; openSlots: string[]; booked: string[]; emailed?: boolean; opened?: number; closed?: number }
 export interface MentorStudio {
@@ -1036,6 +1064,14 @@ export interface ApiClient {
   myMentorSessions(): Promise<{ sessions: MentorSession[] }>;
   mentorSessionAction(id: string, action: 'accept' | 'decline' | 'cancel' | 'complete'): Promise<{ session: MentorSession }>;
   rateMentorSession(id: string, input: { stars: number; comment?: string }): Promise<{ session: MentorSession }>;
+  /** The session report and transcript (mentor, mentee or admin). */
+  sessionReport(id: string): Promise<{ session: MentorSession; report: SessionReport | null; transcript: SessionTranscriptLine[] }>;
+  /** Write the report again (e.g. after it failed). */
+  rewriteSessionReport(id: string): Promise<{ session: MentorSession }>;
+  /** Download the report PDF or the transcript as text. */
+  sessionFile(id: string, kind: 'report.pdf' | 'transcript.txt'): Promise<Blob>;
+  /** Admin: delete a session's report and transcript. */
+  adminDeleteSessionReport(id: string): Promise<{ session: MentorSession }>;
   mentorStudio(): Promise<MentorStudio>;
   saveMentorSettings(patch: Partial<MentorSettings>): Promise<{ settings: MentorSettings; openSlots: string[] }>;
   mentorMentee(sessionId: string): Promise<{ mentee: MenteeDetail }>;
@@ -1395,6 +1431,20 @@ export function createApi(baseUrl: string, getToken: () => string | null, onUnau
     myMentorSessions: () => request('GET', '/api/mentors/sessions'),
     mentorSessionAction: (id, action) => request('POST', `/api/mentors/sessions/${encodeURIComponent(id)}/${action}`, {}),
     rateMentorSession: (id, input) => request('POST', `/api/mentors/sessions/${encodeURIComponent(id)}/rate`, input),
+    sessionReport: (id) => request('GET', `/api/mentors/sessions/${encodeURIComponent(id)}/report`),
+    rewriteSessionReport: (id) => request('POST', `/api/mentors/sessions/${encodeURIComponent(id)}/report`, {}),
+    sessionFile: async (id, kind) => {
+      const token = getToken();
+      let res: Response;
+      try {
+        res = await fetch(`${baseUrl}/api/mentors/sessions/${encodeURIComponent(id)}/${kind}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      } catch {
+        throw new ApiError(0, null);
+      }
+      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+      return res.blob();
+    },
+    adminDeleteSessionReport: (id) => request('DELETE', `/api/admin/mentor-sessions/${encodeURIComponent(id)}/report`),
     mentorStudio: () => request('GET', '/api/mentor/studio'),
     saveMentorSettings: (patch) => request('PUT', '/api/mentor/studio/settings', patch),
     mentorMentee: (sessionId) => request('GET', `/api/mentor/sessions/${encodeURIComponent(sessionId)}/mentee`),

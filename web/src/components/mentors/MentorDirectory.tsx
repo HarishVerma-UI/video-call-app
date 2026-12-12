@@ -8,6 +8,7 @@ import { useProfile } from '../../profile/ProfileContext';
 import { atsScore } from '../career/ats';
 import { cvFromProfile } from '../career/MasterCv';
 import { Pager } from '../Pager';
+import { SessionReportButton } from './SessionReport';
 import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Stars, Toast, useToast, VerifiedTick, AddToCalendar } from './shared';
 import { confirmDialog } from '../ConfirmDialog';
 import { MentorProfile } from './MentorProfile';
@@ -104,6 +105,7 @@ export function MentorDirectory({ sessions, reloadSessions, onRate, openProfile,
                     <button type="button" className="btn btn--primary btn--small" onClick={() => joinSession(s, joinRoom)} data-testid="session-join" title={s.joinUrl}>{s.meetUrl ? 'Join Google Meet ↗' : 'Join Meet →'}</button>
                   )}
                   <AddToCalendar session={s} />
+                  <SessionReportButton session={s} onChanged={() => reloadSessions()} />
                   {(s.status === 'pending' || s.status === 'confirmed') && new Date(s.startAt).getTime() > Date.now() && (
                     <button type="button" className="btn btn--secondary btn--small" onClick={() => void cancel(s)} data-testid="session-cancel">Cancel</button>
                   )}

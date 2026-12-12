@@ -158,7 +158,7 @@ export function createOAuth(opts) {
       if (byEmail) return byEmail; // same verified email = same person
     }
     const newUser = await opts.store.create({ name: profile.name, email: profile.email || null, provider, providerId: profile.id });
-    if (opts.onRegister) await opts.onRegister(newUser);
+    if (opts.onRegister) await opts.onRegister(newUser, {}, { method: 'Google' });
     return newUser;
   }
 

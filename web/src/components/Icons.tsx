@@ -79,6 +79,18 @@ export const SparkIcon = (p: P) => (
   </svg>
 );
 export const VideoIcon = CamIcon;
+export const CaptionsIcon = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="2.5" y="5" width="19" height="14" rx="3" />
+    <path d="M10 10.2a2.2 2.2 0 1 0 0 3.6M17 10.2a2.2 2.2 0 1 0 0 3.6" />
+  </svg>
+);
+export const WandIcon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 20 15 9M14 4v2M19 9h2M17.5 5.5 16 7M12 3.5 12.5 5M20.5 12 19 11.5" />
+    <path d="m15 9 2 2" />
+  </svg>
+);
 export const PeopleIcon = (p: P) => (
   <svg {...base(p)}>
     <circle cx="9" cy="8" r="3.5" />

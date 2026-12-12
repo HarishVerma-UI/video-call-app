@@ -93,7 +93,7 @@ export function createAdmin(opts) {
       throw err;
     }
     opts.log?.(`admin  created ${email} (${role})`);
-    if (opts.onRegister) await opts.onRegister(user);
+    if (opts.onRegister) await opts.onRegister(user, {}, { byAdmin: true });
     recordAudit({ ...actorOf(admin), action: 'created a user', category: 'admin', target: `${user.name} · ${normalizeRole(user.role)}` });
     sendJson(res, 201, { user: publicUser(user) });
   }
