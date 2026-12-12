@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { useCalling } from '../../calling';
 import { usePresence } from '../../presence';
-import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Toast, useToast } from './shared';
+import { CAT_ICON, catLabel, errText, fmtWhen, initials, Modal, StatusPill, Toast, useToast, AddToCalendar } from './shared';
 import { confirmDialog } from '../ConfirmDialog';
 import { joinSession } from './MentorDirectory';
 
@@ -117,6 +117,7 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                 <div className="mn-next__actions">
                   <button type="button" className="btn btn--secondary btn--small" onClick={() => setCvFor(next)}>Inspect CV</button>
                   <button type="button" className="btn btn--primary btn--small" onClick={() => joinSession(next, joinRoom)}>{next.meetUrl ? 'Join Google Meet ↗' : 'Join Meet →'}</button>
+                  <AddToCalendar session={next} />
                 </div>
               </div>
             ) : (
@@ -204,6 +205,7 @@ export function MentorStudio({ onRate, acceptId, refresh = 0 }: { onRate: (s: Me
                       <div className="mn-row__actions">
                         <button type="button" className="btn btn--secondary btn--small" onClick={() => setCvFor(s)}>Smart CV</button>
                         <button type="button" className="btn btn--primary btn--small" onClick={() => joinSession(s, joinRoom)} title={s.joinUrl} data-testid="studio-join">{s.meetUrl ? 'Join Google Meet ↗' : 'Join Meet →'}</button>
+                        <AddToCalendar session={s} />
                         {started
                           ? <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => void act(s, 'complete', 'Marked done. We asked you both for a rating.')} data-testid="studio-complete">Mark done</button>
                           : <button type="button" className="btn btn--secondary btn--small" disabled={busyId === s.id} onClick={() => { void confirmDialog({ title: 'Cancel this session?', message: `The 1:1 with ${s.menteeName} will be cancelled and they will be told.`, confirmLabel: 'Cancel session', cancelLabel: 'Keep it', danger: true }).then((ok) => { if (ok) void act(s, 'cancel', 'Session cancelled. We told the mentee.'); }); }}>Cancel</button>}
