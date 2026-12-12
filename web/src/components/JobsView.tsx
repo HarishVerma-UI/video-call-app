@@ -125,8 +125,10 @@ function sortJobs(jobs: Job[], sort: JobSort): Job[] {
 /* ─── job card ─────────────────────────────────────────── */
 const Pin = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>;
 const Lock = () => <svg className="jcard__ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
-function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply, easyBusy = false, direct = false, scan = 'done', readiness }: {
+function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply, easyBusy = false, direct = false, scan = 'done', readiness, canScore = true }: {
   job: Job; onOpen: () => void; onView: () => void; onApply: () => void; onTailor?: () => void; scan?: CardScan; readiness?: Readiness;
+  /** False when the profile has neither a CV nor skills: a match score would be a meaningless 0%. */
+  canScore?: boolean;
   /** One-click apply with the profile CV (shown for a strong ATS match on in-app jobs). */
   onEasyApply?: () => void; easyBusy?: boolean;
   /** An admin set this job's category to direct apply: Apply sends the profile CV, no popup. */
@@ -140,6 +142,8 @@ function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply
   const scored = typeof job.matchScore === 'number' && !job.applyUrl && !job.appliedByMe && scan === 'done';
   const easy = scored && !direct && !!onEasyApply && (job.matchScore ?? 0) >= ATS_GOOD && !!readiness?.ready;
   const review = scored && !direct && (job.matchScore ?? 0) < ATS_GOOD;
+  // In-app jobs need a CV and a 70% profile: Apply shows a lock and opens the checklist.
+  const locked = !job.applyUrl && !job.appliedByMe && !!readiness && !readiness.ready;
   // Direct apply: no other CV, so no Tailor my CV either.
   const onTailor = direct ? undefined : tailorFn;
   return (
@@ -156,7 +160,7 @@ function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply
         </div>
         {scan === 'queued' ? <span className="jscanbadge jscanbadge--queued">{t('scan.queued')}</span>
           : scan === 'scanning' ? <span className="jscanbadge">{t('scan.scanningFit')}</span>
-          : typeof job.matchScore === 'number' && (
+          : typeof job.matchScore === 'number' && canScore && (
             <span className={`jmatch jmatch--${job.matchScore >= ATS_GOOD ? 'ats-good' : 'ats-low'}`} data-testid="job-match" title="ATS match of your profile CV with this job">{job.matchScore}%<small>ATS match</small></span>
           )}
         <ShareJob job={job} />
@@ -179,7 +183,7 @@ function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply
       )}
 
       {!job.appliedByMe && readiness && !readiness.ready && (
-        <p className="jcard__lock" data-testid="apply-lock"><Lock />{!readiness.hasCv ? t('scan.lockCv') : t('scan.lockProfile', { pct: readiness.completion })}</p>
+        <p className="jcard__lock" data-testid="apply-lock"><Lock />{!readiness.hasCv ? (readiness.completion < 70 ? t('scan.lockBoth', { pct: readiness.completion }) : t('scan.lockCv')) : t('scan.lockProfile', { pct: readiness.completion })}</p>
       )}
       <div className={`jcard__foot${onTailor && !job.appliedByMe ? ' has-tailor' : ''}`}>
         {job.appliedByMe && <span className="jcard__applied">✓ {t('jobs.applied')}</span>}
@@ -201,14 +205,14 @@ function JobCard({ job, onOpen, onView, onApply, onTailor: tailorFn, onEasyApply
           </button>
         ) : (
           <button
-            className="btn btn--primary btn--small jcard__apply"
+            className={`btn ${locked ? 'btn--secondary' : 'btn--primary'} btn--small jcard__apply`}
             onClick={(e) => { e.stopPropagation(); onApply(); }}
             disabled={(job.appliedByMe && !job.applyUrl) || easyBusy}
             aria-busy={easyBusy || undefined}
-            title={direct && !job.appliedByMe ? 'Applies with the CV on your profile' : undefined}
+            title={locked ? 'See what to finish before you can apply' : direct && !job.appliedByMe ? 'Applies with the CV on your profile' : undefined}
             data-testid="apply-job"
           >
-            {easyBusy ? <><span className="jcard__spin" aria-hidden="true" />Applying…</> : job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? `${t('jobs.applied')} ✓` : review ? `Review & Apply (${job.matchScore}% match)` : direct ? '⚡ Apply' : t('jobs.apply')}
+            {easyBusy ? <><span className="jcard__spin" aria-hidden="true" />Applying…</> : job.applyUrl ? `${t('jobs.apply')} ↗` : job.appliedByMe ? `${t('jobs.applied')} ✓` : locked ? <><Lock />{t('jobs.apply')}</> : review ? `Review & Apply (${job.matchScore}% match)` : direct ? '⚡ Apply' : t('jobs.apply')}
           </button>
         )}
       </div>
@@ -868,6 +872,10 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `selected` is the output of this effect
   }, [jobId, jobs, api]);
+  // A job's own page gets its title in the browser tab (the app sets "Jobs" otherwise).
+  useEffect(() => {
+    if (jobId && selected?.id === jobId) document.title = `${selected.title} at ${selected.company} | huddlex`;
+  }, [jobId, selected]);
 
   const markApplied = (id: string) => {
     setJobs((cur) => cur?.map((j) => (j.id === id ? { ...j, appliedByMe: true } : j)) ?? cur);
@@ -1015,24 +1023,25 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
               <option value="">{t('jobs.all')}</option>
               {JOB_CATEGORIES.map((c) => {
                 const n = countFor('category', c.value);
-                return <option key={c.value} value={c.value}>{c.label} ({n})</option>;
+                // An option with no jobs can't be picked (it would empty the list and zero every chip).
+                return <option key={c.value} value={c.value} disabled={n === 0 && filters.category !== c.value}>{c.label} ({n})</option>;
               })}
             </select>
           </label>
           <label className="jobs__filter"><span>{t('jobs.jobType')}</span>
             <select value={filters.type} onChange={(e) => set('type', e.target.value as JobType | '')}>
-              <option value="">{t('jobs.all')}</option>{JOB_TYPES.map((v) => <option key={v} value={v}>{typeLabel(t, v)} ({countFor('type', v)})</option>)}
+              <option value="">{t('jobs.all')}</option>{JOB_TYPES.map((v) => { const n = countFor('type', v); return <option key={v} value={v} disabled={n === 0 && filters.type !== v}>{typeLabel(t, v)} ({n})</option>; })}
             </select>
           </label>
           <label className="jobs__filter"><span>{t('jobs.experience')}</span>
             <select value={filters.experience} onChange={(e) => set('experience', e.target.value as JobExperience | '')}>
-              <option value="">{t('jobs.all')}</option>{EXPERIENCES.map((v) => <option key={v} value={v}>{expLabel(t, v)} ({countFor('experience', v)})</option>)}
+              <option value="">{t('jobs.all')}</option>{EXPERIENCES.map((v) => { const n = countFor('experience', v); return <option key={v} value={v} disabled={n === 0 && filters.experience !== v}>{expLabel(t, v)} ({n})</option>; })}
             </select>
           </label>
           <label className="jobs__filter"><span>{t('jobs.country')}</span>
             <input value={filters.country} onChange={(e) => set('country', e.target.value)} placeholder={t('jobs.any')} />
           </label>
-          <label className="jobs__remote"><input type="checkbox" checked={!!filters.remote} onChange={(e) => set('remote', e.target.checked)} /> {t('jobs.remoteOnly')} ({countFor('remote', true)})</label>
+          <label className="jobs__remote"><input type="checkbox" checked={!!filters.remote} onChange={(e) => set('remote', e.target.checked)} aria-label={`${t('jobs.remoteOnly')} (${countFor('remote', true)} jobs)`} data-testid="remote-only" /> {t('jobs.remoteOnly')} ({countFor('remote', true)})</label>
           {activeFilters && <button className="link-btn" onClick={clearFilters} data-testid="clear-filters">{t('jobs.clearFilters')}</button>}
  
         </aside>
@@ -1049,7 +1058,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
               {jobs !== null && jobs.length > 0 && (
                 <div className="jobs__chips" role="group" aria-label={t('jobs.quickFilters')}>
                   {chips.map((c) => (
-                    <button key={c.label} type="button" className={`jchip${c.on ? ' is-on' : ''}`} aria-pressed={c.on} onClick={c.toggle} disabled={!c.on && c.count === 0}>{c.label}<small>{c.count}</small></button>
+                    <button key={c.label} type="button" className={`jchip${c.on ? ' is-on' : ''}`} aria-pressed={c.on} aria-label={`${c.label}, ${c.count} jobs`} title={c.on ? `${c.count} jobs shown` : `Show ${c.count} jobs`} onClick={c.toggle} disabled={!c.on && c.count === 0}>{c.label}<small aria-hidden="true">{c.count}</small></button>
                   ))}
                 </div>
               )}
@@ -1079,6 +1088,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
                         job={j}
                         scan={cardScanState(scan.progress, i, all.length)}
                         readiness={readiness}
+                        canScore={readiness.hasCv || (profile?.skills?.length ?? 0) > 0}
                         onOpen={() => setDrawerJob(j)}
                         onView={() => openJob(j)}
                         onApply={() => guardedApply(j)}

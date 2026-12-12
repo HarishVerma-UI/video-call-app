@@ -116,7 +116,8 @@ test.describe('Public website: SEO (no JavaScript)', () => {
 
   test('app pages are not the landing page (the app shell is served)', async ({ request }) => {
     const html = await (await request.get('/career')).text();
-    expect(html).toContain('<div id="root"></div>');
+    // The app shell: #root holds only the loading spinner, no pre-rendered landing page.
+    expect(html).toMatch(/<div id="root"><!--boot-->[\s\S]*?<!--\/boot--><\/div>/);
   });
 });
 
@@ -186,7 +187,7 @@ test.describe('Public website: in the browser', () => {
     await page.locator('header').getByRole('link', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByTestId('tab-login')).toHaveAttribute('aria-selected', 'true');
-    await expect(page).toHaveTitle('Sign in | Huddle');
+    await expect(page).toHaveTitle('Sign in | huddlex');
     // switching tabs updates the URL and title
     await page.getByTestId('tab-register').click();
     await expect(page).toHaveURL(/\/register$/);

@@ -92,6 +92,25 @@ export function sessionIcs(s, { cancelled = false } = {}) {
   return { filename: 'huddlex-session.ics', content: `${lines.map(fold).join('\r\n')}\r\n`, contentType: `text/calendar; charset=utf-8; method=${cancelled ? 'CANCEL' : 'PUBLISH'}` };
 }
 
+/** One-click "add to calendar" links. They work in every mail app, unlike an attached
+ *  .ics file, which Gmail often won't offer to add and phones often won't open. */
+export function calendarLinks(s) {
+  const start = new Date(s.startAt);
+  const end = new Date(start.getTime() + (s.durationMin ?? SESSION_MINUTES) * 60_000);
+  const title = `huddlex 1:1 · ${MENTOR_CATEGORIES[s.category] ?? 'Mentoring'} · ${s.mentorName} & ${s.menteeName}`;
+  const details = `Join the video call: ${s.joinUrl}${s.goal ? `\nFocus: ${s.goal}` : ''}`;
+  const g = new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${icsDate(start)}/${icsDate(end)}`, details, location: s.joinUrl });
+  const o = new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: title, startdt: start.toISOString(), enddt: end.toISOString(), body: details, location: s.joinUrl });
+  return {
+    google: `https://calendar.google.com/calendar/render?${g}`,
+    outlook: `https://outlook.live.com/calendar/0/deeplink/compose?${o}`,
+  };
+}
+const calendarBlock = (s) => {
+  const c = calendarLinks(s);
+  return `<p style="margin:0 0 16px">${ghost(c.google, '+ Google Calendar')} &nbsp; ${ghost(c.outlook, '+ Outlook')}</p>`;
+};
+
 /* ---------------- email templates ---------------- */
 const button = (href, label) => `<a href="${esc(href)}" style="display:inline-block;padding:11px 20px;background:#1e6bff;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">${esc(label)}</a>`;
 const ghost = (href, label) => `<a href="${esc(href)}" style="display:inline-block;padding:10px 18px;border:1px solid #cbd5e1;color:#0a194e;border-radius:10px;text-decoration:none;font-weight:700">${esc(label)}</a>`;
@@ -143,8 +162,9 @@ export const mentorEmails = {
     const rows = [[who === 'mentee' ? 'Mentor' : 'Mentee', other], ['Track', MENTOR_CATEGORIES[s.category]], ['When', `${when} · ${s.durationMin} min`], ['Focus', s.goal]];
     return {
       subject: `Confirmed: 1:1 with ${other}, ${when}`,
-      text: `Hi ${name},\n\nYour 1:1 session is confirmed.\n\n${plainFacts(rows)}\n\n${s.meetUrl ? 'Google Meet' : 'Join'}: ${s.joinUrl}\n\n${inviteNote(s)} We'll remind you before it starts.\n\nhuddlex.io`,
-      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your 1:1 session is <strong>confirmed</strong>.</p>${facts([...rows, ['Video', s.meetUrl ? 'Google Meet' : 'huddlex video room']])}${joinBlock(s.joinUrl)}<p style="margin:0;font-size:13px;color:#7d89a6">${inviteNote(s)} We'll remind you before it starts.</p>`),
+      // Google Meet sessions are already in Google Calendar; others get one-click add links.
+      text: `Hi ${name},\n\nYour 1:1 session is confirmed.\n\n${plainFacts(rows)}\n\n${s.meetUrl ? 'Google Meet' : 'Join'}: ${s.joinUrl}\n${s.meetUrl ? '' : `\nAdd to Google Calendar: ${calendarLinks(s).google}\nAdd to Outlook: ${calendarLinks(s).outlook}\n`}\n${inviteNote(s)} We'll remind you before it starts.\n\nhuddlex.io`,
+      html: layout(`<p style="margin:0 0 12px">Hi ${esc(name)},</p><p style="margin:0 0 16px">Your 1:1 session is <strong>confirmed</strong>.</p>${facts([...rows, ['Video', s.meetUrl ? 'Google Meet' : 'huddlex video room']])}${joinBlock(s.joinUrl)}${s.meetUrl ? '' : calendarBlock(s)}<p style="margin:0;font-size:13px;color:#7d89a6">${inviteNote(s)} We'll remind you before it starts.</p>`),
     };
   },
   reminder(s, who, minutes) {

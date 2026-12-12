@@ -264,3 +264,11 @@
 .mn-verified svg { display: block; filter: drop-shadow(0 1px 1px rgba(13, 30, 80, .18)); }
 .mp-name { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .mp-name .mn-verified { margin-left: 8px; }
+
+/* Add a session to your calendar (Google / Outlook / .ics) */
+.mn-cal { position: relative; }
+.mn-cal > summary { list-style: none; cursor: pointer; }
+.mn-cal > summary::-webkit-details-marker { display: none; }
+.mn-cal__menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 190px; display: grid; padding: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 12px 32px rgba(10, 25, 78, .16); }
+.mn-cal__menu a, .mn-cal__menu button { font: inherit; font-size: .85rem; text-align: left; padding: 8px 10px; border-radius: 8px; border: 0; background: none; color: var(--text); text-decoration: none; cursor: pointer; }
+.mn-cal__menu a:hover, .mn-cal__menu button:hover { background: var(--line); }

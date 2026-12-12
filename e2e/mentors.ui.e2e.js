@@ -77,6 +77,15 @@ test.describe('Mentors', () => {
     await expect(mp.getByTestId('my-session').first()).toContainText('Confirmed', { timeout: 10_000 });
     const join = mp.getByTestId('session-join').first();
     await expect(join).toHaveAttribute('title', /\/r\/session-[a-f0-9]{18}$/);
+    // Add to calendar: one-click Google / Outlook links and an .ics download.
+    const cal = mp.getByTestId('my-session').first().getByTestId('add-to-calendar');
+    await cal.locator('summary').click();
+    await expect(cal.getByTestId('cal-google')).toHaveAttribute('href', /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&.*dates=\d{8}T\d{6}Z%2F\d{8}T\d{6}Z/);
+    await expect(cal.getByTestId('cal-outlook')).toHaveAttribute('href', /^https:\/\/outlook\.live\.com\/calendar\/0\/deeplink\/compose\?/);
+    const [ics] = await Promise.all([mp.waitForEvent('download'), cal.getByTestId('cal-ics').click()]);
+    expect(ics.suggestedFilename()).toBe('huddlex-session.ics');
+    // The mentor has the same menu in Mentor Studio.
+    await expect(page.getByTestId('studio-confirmed').filter({ hasText: mentee.creds.name }).getByTestId('add-to-calendar').first()).toBeVisible();
     await ctx.close();
 
     // Admin: the session is tracked.

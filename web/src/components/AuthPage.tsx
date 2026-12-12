@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { HuddleLogo } from './Brand';
 import { ModeToggle } from './ModeToggle';
-import { OtpAuth } from './OtpAuth';
+import { OtpAuth, type OtpProgress } from './OtpAuth';
 
 type Tab = 'login' | 'register';
 type InfoPage = 'about' | 'privacy';
@@ -22,7 +22,7 @@ function landingParams() {
     email: (q.get('email') ?? '').slice(0, 200),
   };
 }
-const TAB_TITLES = { login: 'Sign in | Huddle', register: 'Create your free account | Huddle' } as const;
+const TAB_TITLES = { login: 'Sign in | huddlex', register: 'Create your free account | huddlex' } as const;
 
 function pathInfoPage(): InfoPage | null {
   if (location.pathname === '/about') return 'about';
@@ -52,9 +52,11 @@ export function AuthPage() {
   const infoPage = pathInfoPage();
   const [prefill] = useState(landingParams);
   const [message, setMessage] = useState<string | null>(() => readOAuthError() ?? notice);
+  const [progress, setProgress] = useState<OtpProgress>({ step: 'email', signingUp: false });
+  const early = progress.step === 'email' || progress.step === 'code';
 
   useEffect(() => setMessage((m) => m ?? notice), [notice]);
-  useEffect(() => { document.title = infoPage ? `${infoPage === 'about' ? 'About' : 'Privacy'} | Huddle` : TAB_TITLES[tab]; }, [tab, infoPage]);
+  useEffect(() => { document.title = infoPage ? `${infoPage === 'about' ? 'About' : 'Privacy'} | huddlex` : TAB_TITLES[tab]; }, [tab, infoPage]);
 
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -104,11 +106,14 @@ export function AuthPage() {
             <i className="seg__thumb" style={{ transform: `translateX(${tab === 'login' ? 0 : 100}%)` }} />
           </div>
 
-          <h1 className="auth__title">{tab === 'login' ? 'Welcome back' : 'Create your account'}</h1>
+          {/* A new email on the Sign in tab continues as a sign-up: say so, not "Welcome back". */}
+          <h1 className="auth__title">{tab === 'login' && !progress.signingUp ? 'Welcome back' : progress.signingUp && tab === 'login' ? 'Finish creating your account' : 'Create your account'}</h1>
           <p className="auth__lede">
-            {tab === 'login'
-              ? 'Sign in with a 6-digit code sent to your email.'
-              : 'Verify your email, pick your role, and let us fill your profile from your CV.'}
+            {progress.signingUp
+              ? 'Your email is verified. Pick your role and add your CV to finish.'
+              : tab === 'login'
+                ? 'Sign in with a 6-digit code sent to your email.'
+                : 'Verify your email, pick your role, and let us fill your profile from your CV.'}
           </p>
 
           {message && (
@@ -124,15 +129,18 @@ export function AuthPage() {
             initialName={prefill.name}
             initialRole={prefill.role}
             onMessage={setMessage}
+            onProgress={setProgress}
           />
 
-          <p className="otp-cross">
+          {/* Only before the email is verified: later steps are past choosing sign-in or sign-up. */}
+          {early && <p className="otp-cross">
             {tab === 'login'
               ? <>New to huddlex? <button type="button" className="link-btn" onClick={() => setTab('register')} data-testid="cross-register">Create an account</button></>
               : <>Already have an account? <button type="button" className="link-btn" onClick={() => setTab('login')} data-testid="cross-login">Sign in</button></>}
-          </p>
+          </p>}
           <footer className="auth__legal--note" data-testid="login-legal">
-            {tab === 'login' && <p>By continuing you confirm you’re 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>}
+            {/* Both tabs, until the sign-up form shows its own consent checkbox. */}
+            {early && <p>By continuing you confirm you’re 18 or older and agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>}
             <p>Connect with people. Find your next opportunity. · <a href="/about">About</a></p>
           </footer>
         </div>}

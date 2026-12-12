@@ -15,6 +15,7 @@ export function Line(props: {
   onKeyUp?: (e: KeyboardEvent<HTMLInputElement>) => void;
   trailing?: ReactNode;
   autoFocus?: boolean;
+  maxLength?: number;
 }) {
   const id = useId();
   const { label, error, onChange, trailing, ...rest } = props;

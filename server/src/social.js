@@ -599,7 +599,9 @@ export function createSocial(deps) {
   async function respondConn(req, res, target, accept) {
     const me = await requireUser(req);
     const c = await connections.between(me.id, target);
-    if (!c || c.status !== 'pending' || c.requester === me.id) throw new HttpError(404, 'No pending request from this person.');
+    // Already handled (e.g. accepted in another tab): 409 so the app can tell it apart from "no request".
+    if (c && c.status === 'accepted') throw new HttpError(409, 'You are already connected.', { code: 'already-connected' });
+    if (!c || c.status !== 'pending' || c.requester === me.id) throw new HttpError(404, 'No pending request from this person.', { code: 'no-request' });
     if (accept) {
       await connections.accept(me.id, target);
       recordAudit({

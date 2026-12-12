@@ -226,3 +226,15 @@ test('public job endpoint is viewable without an account', async () => {
   // Applying still requires auth.
   assert.equal((await api(t.base, 'POST', `/api/jobs/${jobId}/apply`, { note: 'hi' }, null)).status, 401);
 });
+
+test('a salary currency typed as a symbol is saved as its code (₹ → INR, $ → USD)', async () => {
+  const rupee = await makeJob({ title: 'Rupee symbol job', salaryCurrency: '₹' });
+  assert.equal(rupee.status, 201);
+  assert.equal(rupee.body.job.salaryCurrency, 'INR');
+  const rs = await makeJob({ title: 'Rs job', salaryCurrency: 'rs' });
+  assert.equal(rs.body.job.salaryCurrency, 'INR');
+  const dollar = await makeJob({ title: 'Dollar job', salaryCurrency: '$' });
+  assert.equal(dollar.body.job.salaryCurrency, 'USD');
+  const code = await makeJob({ title: 'Lower-case code job', salaryCurrency: 'eur' });
+  assert.equal(code.body.job.salaryCurrency, 'EUR');
+});

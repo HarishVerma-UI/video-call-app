@@ -97,6 +97,13 @@ export const config = {
     facebook: { clientId: process.env.FACEBOOK_CLIENT_ID ?? '', clientSecret: process.env.FACEBOOK_CLIENT_SECRET ?? '' },
   },
 
+  // --- Google Calendar + Meet for mentor sessions. Its own Google client, so Meet
+  // works while "Sign in with Google" stays off. Falls back to the sign-in client.
+  googleCalendar: {
+    clientId: process.env.GOOGLE_CALENDAR_CLIENT_ID || process.env.GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '',
+  },
+
   // --- AI (Gemini) for the CV builder chat. Key stays server-side. ---
   ai: {
     geminiApiKey: process.env.GEMINI_API_KEY ?? '',

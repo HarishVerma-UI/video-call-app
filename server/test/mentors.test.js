@@ -112,6 +112,16 @@ test('the request shows in the Mentor Studio; only the mentor answers it', async
   assert.equal((await api(t.base, 'POST', `/api/mentors/sessions/${session.id}/accept`, {}, mentor.token)).status, 409);
   assert.match(mailsTo(mentee.user.email)[0].subject, /^Confirmed: 1:1 with Kavya Mentor/);
   assert.match(mailsTo(mentor.user.email)[0].subject, /^Confirmed: 1:1 with Priya Mentee/);
+  // One-click calendar links (an attached .ics alone often won't open in Gmail or on phones).
+  const confirmed = mailsTo(mentee.user.email)[0];
+  const g = confirmed.html.match(/href="(https:\/\/calendar\.google\.com\/calendar\/render\?[^"]+)"/);
+  assert.ok(g, 'Google Calendar link in the email');
+  const q = new URL(g[1].replace(/&amp;/g, '&')).searchParams;
+  assert.equal(q.get('action'), 'TEMPLATE');
+  assert.match(q.get('dates'), /^\d{8}T\d{6}Z\/\d{8}T\d{6}Z$/);
+  assert.match(q.get('details'), /Join the video call: http/);
+  assert.match(confirmed.html, /href="https:\/\/outlook\.live\.com\/calendar\/0\/deeplink\/compose\?/);
+  assert.match(confirmed.text, /Add to Google Calendar: https:\/\/calendar\.google\.com/);
   assert.match(mailsTo(mentee.user.email)[0].attachments[0].content, /STATUS:CONFIRMED/);
   const mine = await api(t.base, 'GET', '/api/mentors/sessions', null, mentee.token);
   assert.equal(mine.body.sessions[0].as, 'mentee');

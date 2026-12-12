@@ -14,7 +14,7 @@ export const CONTACT = {
 export { isLegalPath } from '../pageRoutes';
 
 function Shell({ title, children }: { title: string; children: ReactNode }) {
-  useEffect(() => { document.title = `${title} | Huddle`; window.scrollTo(0, 0); }, [title]);
+  useEffect(() => { document.title = `${title} | huddlex`; window.scrollTo(0, 0); }, [title]);
   return (
     <div className="legal">
       <header className="legal__bar">

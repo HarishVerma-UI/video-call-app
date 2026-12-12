@@ -113,3 +113,45 @@ export function VerifiedTick({ size = 18 }: { size?: number }) {
     </span>
   );
 }
+
+/* ─── add a session to your calendar ───────────────────── */
+/** Google Meet sessions are already in Google Calendar; the others get one-click links. */
+function sessionTimes(s: MentorSession) {
+  const start = new Date(s.startAt);
+  const end = new Date(start.getTime() + s.durationMin * 60_000);
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const title = `huddlex 1:1 · ${MENTOR_CATEGORIES[s.category]} · ${s.mentorName} & ${s.menteeName}`;
+  const details = `Join the video call: ${s.joinUrl}${s.goal ? `\nFocus: ${s.goal}` : ''}`;
+  return { start, end, stamp, title, details };
+}
+export function calendarLinks(s: MentorSession) {
+  const { start, end, stamp, title, details } = sessionTimes(s);
+  const g = new URLSearchParams({ action: 'TEMPLATE', text: title, dates: `${stamp(start)}/${stamp(end)}`, details, location: s.joinUrl });
+  const o = new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: title, startdt: start.toISOString(), enddt: end.toISOString(), body: details, location: s.joinUrl });
+  return { google: `https://calendar.google.com/calendar/render?${g}`, outlook: `https://outlook.live.com/calendar/0/deeplink/compose?${o}` };
+}
+function downloadIcs(s: MentorSession) {
+  const { start, end, stamp, title, details } = sessionTimes(s);
+  const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//huddlex//Mentor sessions//EN', 'BEGIN:VEVENT', `UID:${s.id}@huddlex.io`, `DTSTAMP:${stamp(new Date())}`,
+    `DTSTART:${stamp(start)}`, `DTEND:${stamp(end)}`, `SUMMARY:${esc(title)}`, `DESCRIPTION:${esc(details)}`, `LOCATION:${esc(s.joinUrl)}`, `URL:${s.joinUrl}`,
+    'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'huddlex-session.ics' });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export function AddToCalendar({ session }: { session: MentorSession }) {
+  if (session.status !== 'confirmed' || session.meetUrl) return null;
+  const links = calendarLinks(session);
+  return (
+    <details className="mn-cal" data-testid="add-to-calendar" onClick={(e) => e.stopPropagation()}>
+      <summary className="btn btn--secondary btn--small">📅 Add to calendar</summary>
+      <div className="mn-cal__menu" role="menu">
+        <a role="menuitem" href={links.google} target="_blank" rel="noreferrer" data-testid="cal-google">Google Calendar</a>
+        <a role="menuitem" href={links.outlook} target="_blank" rel="noreferrer" data-testid="cal-outlook">Outlook</a>
+        <button role="menuitem" type="button" onClick={() => downloadIcs(session)} data-testid="cal-ics">Apple / other (.ics)</button>
+      </div>
+    </details>
+  );
+}

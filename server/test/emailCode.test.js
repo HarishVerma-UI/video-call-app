@@ -95,3 +95,17 @@ test('a sign-up ticket lets a new member read their CV before the account exists
   const anon = await fetch(`http://${t.base}/api/profile/cv/parse`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' });
   assert.equal(anon.status, 401);
 });
+
+test('sign-up names: 2–40 characters, letters only (QA #11)', async () => {
+  const email = mail();
+  const v = await verify(email, (await sendCode(email)).body.devCode);
+  const tryName = (name) => api(t.base, 'POST', '/api/auth/email-signup', { ticket: v.body.ticket, name, consent: true });
+  for (const bad of ['<b>Test</b> 12345 @#$%', 'A'.repeat(41), 'Ayaan_ved 55', 'x']) {
+    const r = await tryName(bad);
+    assert.equal(r.status, 400, bad);
+    assert.ok(r.body.fields.name, bad);
+  }
+  const ok = await tryName('Asha O’Neil-Rao');
+  assert.equal(ok.status, 201);
+  assert.equal(ok.body.user.name, 'Asha O’Neil-Rao');
+});

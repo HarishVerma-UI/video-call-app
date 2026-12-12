@@ -3,6 +3,7 @@ import { useCallback, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { activeLocale as activeLocaleFor, CURRENCIES, LANGUAGES, setCurrency, setLanguage, useMoney, type CurrencyCode, type LanguageCode } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
+import { useProfile } from '../profile/ProfileContext';
 import { KeyIcon, SignOutIcon } from './Icons';
 import { Line } from './Line';
 import { ProfileAvatar } from './social/common';
@@ -61,6 +62,7 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEdit
   const { t, i18n } = useTranslation();
   const [profileTab, setProfileTab] = useState<ProfileTab>(initialTab ?? 'account');
   const [completion, setCompletion] = useState(0);
+  const hasCv = !!useProfile().profile?.hasCv;
   const [name, setName] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
   const [emailPw, setEmailPw] = useState('');
@@ -187,7 +189,8 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEdit
             <div className="profile-settings__progress-head">
               <div>
                 <h2>{t('settings.strength')}</h2>
-                <p>{completion >= 70 ? t('settings.gateUnlocked') : t('settings.gateLocked')}</p>
+                {/* The whole rule (CV + 70%), the same one the Jobs page uses. */}
+                <p data-testid="profile-gate">{t(completion >= 70 ? (hasCv ? 'settings.gateReady' : 'settings.gateNeedsCv') : hasCv ? 'settings.gateNeedsProfile' : 'settings.gateNeedsBoth')}</p>
               </div>
               <strong className={completion >= 70 ? 'is-complete' : ''}>{completion}%</strong>
             </div>
