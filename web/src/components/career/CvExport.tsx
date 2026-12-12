@@ -83,7 +83,7 @@ export async function downloadPdf(cv: CvData, tpl: TemplateId) {
     pdf.setPage(1);
     pdf.setFontSize(6);
     pdf.text(pdf.splitTextToSize(plainText(cv), pageW - 20), 10, 10, { renderingMode: 'invisible' });
-    pdf.setProperties({ title: `${cv.name || 'CV'} | CV`, subject: cv.title, creator: 'Huddle Resume' });
+    pdf.setProperties({ title: `${cv.name || 'CV'} | CV`, subject: cv.title, creator: 'huddlex Resume' });
     pdf.save(`${fileBase(cv)}-CV.pdf`);
   } finally {
     root.unmount();

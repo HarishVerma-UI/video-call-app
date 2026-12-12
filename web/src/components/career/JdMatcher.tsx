@@ -372,7 +372,7 @@ export function StudioDashboard({ go, aiOn = true }: { go: (s: StudioSection) =>
           ['builder', P.cv, 'My CVs', 'Build and tailor CVs'],
           ...(aiOn ? [['role', P.wand, 'AI CV Builder', 'Chat, AI writes your CV'] as const] : []),
           ['expert', P.expert, 'Expert help', 'CV review or mock interview with a mentor'],
-          ['sync', P.sync, 'Edit profile', 'Your Huddle profile'],
+          ['sync', P.sync, 'Edit profile', 'Your huddlex profile'],
         ] as const).map(([id, ic, title, desc]) => (
           <button key={id} className="cd-tool" onClick={() => go(id)}><span><I d={ic} size={16} /></span><strong>{title}</strong><small>{desc}</small></button>
         ))}

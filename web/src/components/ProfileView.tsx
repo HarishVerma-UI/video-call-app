@@ -223,7 +223,7 @@ export function ProfileView({ onPreviewPublicProfile, onOpenCareerStudio, onEdit
               <header className="card__head">
                 <div>
                   <h2 id="details-h">{t('settings.tabs.account')}</h2>
-                  <p>Used to sign in to Huddle and shown to people in your meetings.</p>
+                  <p>Used to sign in to huddlex and shown to people in your meetings.</p>
                 </div>
               </header>
               <div className="card__grid">

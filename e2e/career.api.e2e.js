@@ -55,7 +55,7 @@ test.describe('Admin AI prompt API', () => {
     const res = await request.get('/api/admin/ai/cv-prompt', { headers: admin });
     expect(res.status()).toBe(200);
     const body = await res.json();
-    expect(body.defaultPrompt).toContain('Huddle AI CV Co-Pilot');
+    expect(body.defaultPrompt).toContain('huddlex AI CV Co-Pilot');
     expect(body.fixedRules).toContain('NEVER invent facts');
     expect(body.maxChars).toBe(12000);
     expect((await request.put('/api/admin/ai/cv-prompt', { headers: admin, data: { prompt: 'short' } })).status()).toBe(400);

@@ -18,7 +18,7 @@ function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="legal">
       <header className="legal__bar">
-        <a className="legal__brand" href="/" aria-label="Huddle home page"><HuddleLogo /></a>
+        <a className="legal__brand" href="/" aria-label="huddlex home page"><HuddleLogo /></a>
         <nav aria-label="Legal"><a href="/privacy" aria-current={title === 'Privacy Policy' ? 'page' : undefined}>Privacy</a><a href="/terms" aria-current={title === 'Terms of Service' ? 'page' : undefined}>Terms</a></nav>
       </header>
       <main className="legal__doc">

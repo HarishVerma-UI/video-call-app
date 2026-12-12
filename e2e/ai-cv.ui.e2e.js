@@ -154,7 +154,7 @@ test.describe('AI CV Builder: corner chat box', () => {
     await openStudio(page, '/career/role');
     const bot = page.getByTestId('cv-chat');
     await expect(bot).toHaveClass(/cp-bot--open/);
-    await expect(bot).toContainText('Huddle AI CV Co-Pilot');
+    await expect(bot).toContainText('huddlex AI CV Co-Pilot');
 
     // send, then minimise while the AI is writing → a badge shows the new reply
     await bot.locator('.cp-chip').first().click();
@@ -204,7 +204,7 @@ test.describe('Admin: AI CV Prompt editor', () => {
 
     // Step 3: the default master prompt is loaded
     await expect(page.getByTestId('ai-prompt-page')).toContainText('Using the built-in default');
-    await expect(editor).toHaveValue(/Huddle AI CV Co-Pilot/);
+    await expect(editor).toHaveValue(/huddlex AI CV Co-Pilot/);
     await expect(page.getByTestId('ai-prompt-save')).toBeDisabled(); // nothing changed
     await expect(page.locator('.aa-prompt__meta')).toContainText('/ 12,000 characters');
 

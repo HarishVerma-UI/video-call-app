@@ -4,7 +4,7 @@ import { useAuth } from './auth/AuthContext';
 import { CallingContext, IncomingCallModal } from './calling';
 import { appWhenSignedIn, isLandingPath } from './components/landing/routes.js';
 import { ProfileProvider } from './profile/ProfileContext';
-import { BrandMark } from './components/Brand';
+import { BrandMark, Wordmark } from './components/Brand';
 import { confirmDialog } from './components/ConfirmDialog';
 import { Shell, useRoute, type Route } from './components/Shell';
 import { lazyPage, PageLoading } from './lazyPage';
@@ -67,13 +67,13 @@ function AppRoutes() {
   if (isLandingPath(path) && (!appWhenSignedIn(path) || status === 'signed-out')) return <Landing initialPath={path} />;
   if (status === 'checking') {
     return (
-      <div className="splash" role="status" aria-busy="true" aria-label="Loading Huddle">
+      <div className="splash" role="status" aria-busy="true" aria-label="Loading huddlex">
         <div className="splash__orb">
           <i className="splash__ring" />
           <i className="splash__ring splash__ring--dash" />
           <BrandMark className="splash__mark" />
         </div>
-        <span className="splash__word">huddle</span>
+        <Wordmark className="splash__word" />
         <span className="splash__bar"><i /></span>
       </div>
     );

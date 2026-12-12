@@ -25,7 +25,7 @@ export function JobAiAssistant({ api, draft, onDraft, children }: {
 }) {
   return (
     <AiChatBox
-      api={api} testId="job-ai" title="Huddle AI Job Writer"
+      api={api} testId="job-ai" title="huddlex AI Job Writer"
       greeting={'Hi! 👋 I’m your AI job writer. Tell me about the role you’re hiring for: the job title, level and where it’s based.\n\nI’ll ask a few quick questions and write the description, requirements and keywords into the form.'}
       starters={['Senior Angular Developer in Bengaluru, hybrid', 'Remote Node.js backend engineer, 3-5 years', 'UI/UX designer, contract, Pune']}
       ask={(messages) => api.jobAi({ messages, draft })}
@@ -52,7 +52,7 @@ export function MailAiAssistant({ api, draft, status, onDraft, onClose, children
   const progress = Math.round(([!!draft.subject, draft.body.length > 80, draft.body.includes('{{first_name}}')].filter(Boolean).length / 3) * 100);
   return (
     <AiChatBox
-      api={api} testId="mail-ai" title="Huddle AI Email Writer" onClose={onClose}
+      api={api} testId="mail-ai" title="huddlex AI Email Writer" onClose={onClose}
       greeting={`Hi! ✉️ I’ll write the “${status}” email candidates get, in detail: greeting, what happened, next steps and your sign-off.\n\nWhat should it say? For example the tone, or anything specific to include.`}
       starters={['Write it warm and detailed', 'Formal and short', 'Add clear next steps', 'Rewrite what’s there']}
       ask={(messages) => api.mailAi({ messages, draft, status })}

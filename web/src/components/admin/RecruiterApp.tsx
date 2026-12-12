@@ -1041,10 +1041,10 @@ export function RecruiterApp({ exit }: { exit: () => void }) {
         <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Talent Partner sections">
           <div className="aa-brand">
             <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
-            <div><div className="aa-brand__name">Huddle Talent Partner</div><div className="aa-brand__sub">Talent Center</div></div>
+            <div><div className="aa-brand__name">huddlex Talent Partner</div><div className="aa-brand__sub">Talent Center</div></div>
           </div>
           <NavGroups storeKey="huddle:partner.nav" groups={grouped} current={section} onGo={go} icon={(d) => <Ic d={d} size={18} />} />
-          <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to Huddle</button>
+          <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to huddlex</button>
           <div className="aa-side__foot">
             <span className="aa-avatar">{initials(user?.name || 'R')}</span>
             <div className="aa-side__who"><strong>{user?.name}</strong><span>Talent Partner</span></div>

@@ -6,6 +6,7 @@ import { ApiError } from '@vca/shared';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { Line } from './Line';
+import { HuddleLogo } from './Brand';
 
 const tokenFromUrl = () => new URLSearchParams(location.search).get('token') ?? '';
 
@@ -15,7 +16,7 @@ export function ResetPasswordPage() {
     <div className="auth">
       <main className="auth__panel">
         <div className="auth__card">
-          <a className="auth__brandmark auth__brandmark--link" href="/" aria-label="Huddle home page">Huddle</a>
+          <a className="auth__brandmark auth__brandmark--link" href="/" aria-label="huddlex home page"><HuddleLogo /></a>
           <a className="auth__back" href="/login">← Back to sign in</a>
           {token ? <SetNewPassword token={token} /> : <NoPasswordNeeded />}
         </div>
