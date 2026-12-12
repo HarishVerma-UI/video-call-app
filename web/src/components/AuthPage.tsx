@@ -71,28 +71,28 @@ export function AuthPage() {
         <ModeToggle className="auth__mode" />
         {infoPage ? (
           <section className="auth__card auth__card--wide" aria-labelledby="public-page-title">
-            <div className="auth__brandmark" aria-label="Huddle">
+            <div className="auth__brandmark" aria-label="huddlex">
               <HuddleLogo />
             </div>
             <a className="auth__back" href="/login">← Back to sign in</a>
-            <h1 className="auth__title" id="public-page-title">{infoPage === 'about' ? 'About Huddle' : 'Privacy'}</h1>
+            <h1 className="auth__title" id="public-page-title">{infoPage === 'about' ? 'About huddlex' : 'Privacy'}</h1>
             {infoPage === 'about' ? (
               <>
-                <p>Huddle brings people together for video calls and helps job seekers, talent partners and mentors connect around professional opportunities.</p>
+                <p>huddlex brings people together for video calls and helps job seekers, talent partners and mentors connect around professional opportunities.</p>
                 <p>Job seekers and mentors can build a profile and connect with others. Talent Partner tools and job requirements are available only to accounts approved by an administrator.</p>
-                <p>Talent Partner applications are reviewed by the Huddle administrators. Choosing talent partner at sign-in does not grant access by itself.</p>
+                <p>Talent Partner applications are reviewed by the huddlex administrators. Choosing talent partner at sign-in does not grant access by itself.</p>
               </>
             ) : (
               <>
-                <p>Huddle uses account information such as your name and email to provide sign-in and account services. Profile details you add, including work history, skills, location, and education, are used to support professional features.</p>
+                <p>huddlex uses account information such as your name and email to provide sign-in and account services. Profile details you add, including work history, skills, location, and education, are used to support professional features.</p>
                 <p>If you apply for talent partner access, the company, website, and explanation you submit are visible to administrators who review the application. Approved talent partners can use the talent partner features allowed by their account role.</p>
-                <p>Video calls and messaging are provided as part of the service. Avoid adding sensitive information that is not needed for your profile. The operator of this Huddle deployment is responsible for configuring data retention and publishing any additional legal disclosures required for its users.</p>
+                <p>Video calls and messaging are provided as part of the service. Avoid adding sensitive information that is not needed for your profile. The operator of this huddlex deployment is responsible for configuring data retention and publishing any additional legal disclosures required for its users.</p>
               </>
             )}
             <a className="btn btn--primary btn--wide" href="/register">Create an account</a>
           </section>
         ) : <div className="auth__card otp-card">
-          <a className="auth__brandmark auth__brandmark--link" href="/" aria-label="Huddle home page">
+          <a className="auth__brandmark auth__brandmark--link" href="/" aria-label="huddlex home page">
             <HuddleLogo />
           </a>
           <a className="auth__back" href="/" data-testid="back-home">← Back to home</a>

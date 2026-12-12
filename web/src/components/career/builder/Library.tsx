@@ -42,7 +42,7 @@ async function importFiles(files: File[], parse: (f: File) => Promise<ParsedCv>)
       } else if (isJsonResume(j)) {
         const body = fromJsonResume(j);
         out.push({ name: body.basics.name ? `${body.basics.name}${body.basics.headline ? ` · ${body.basics.headline}` : ''}` : f.name.replace(/\.json$/i, ''), body });
-      } else throw new Error(`${f.name} isn't a Huddle resume or JSON Resume file.`);
+      } else throw new Error(`${f.name} isn't a huddlex resume or JSON Resume file.`);
     } else if (ext === 'zip') {
       const { unzipSync, strFromU8 } = await import('fflate');
       const entries = unzipSync(new Uint8Array(await f.arrayBuffer()), { filter: (e) => e.name.toLowerCase().endsWith('.csv') && e.originalSize < 5e6 });
@@ -157,7 +157,7 @@ export function Library({ trash = false }: { trash?: boolean }) {
                 <button role="menuitem" onClick={() => create('blank')} data-testid="rb-new-blank"><Ic d={I.doc} /><span><strong>Blank resume</strong><small>Start from the standard sections</small></span></button>
                 <button role="menuitem" onClick={() => create('master')} data-testid="rb-new-master"><Ic d={I.star} /><span><strong>From my master CV</strong><small>Copy the CV from your Resume studio</small></span></button>
                 <button role="menuitem" onClick={() => create('letter')} data-testid="rb-new-letter"><Ic d={I.mail} /><span><strong>Cover letter</strong><small>Standalone, or linked to a resume</small></span></button>
-                <button role="menuitem" onClick={() => file.current?.click()} data-testid="rb-import"><Ic d={I.upload} /><span><strong>Import…</strong><small>JSON Resume, Huddle JSON, LinkedIn export (ZIP/CSV), PDF, Word, TXT</small></span></button>
+                <button role="menuitem" onClick={() => file.current?.click()} data-testid="rb-import"><Ic d={I.upload} /><span><strong>Import…</strong><small>JSON Resume, huddlex JSON, LinkedIn export (ZIP/CSV), PDF, Word, TXT</small></span></button>
               </div>
             )}
             <input ref={file} type="file" hidden multiple accept=".json,.zip,.csv,.pdf,.docx,.txt,application/json,application/zip,text/csv,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => void onFiles(e.target.files)} data-testid="rb-import-file" />

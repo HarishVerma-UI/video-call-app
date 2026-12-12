@@ -101,6 +101,41 @@ test.describe('Public website: SEO (no JavaScript)', () => {
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new RegExp(`/jobs/${job.id}$`));
   });
 
+  test('shared job page: facts grid, structured description, apply card (desktop + phone)', async ({ request, page }, info) => {
+    const login = await (await request.post('/api/auth/login', { data: { email: 'admin@example.test', password: 'admin-test-1234' } })).json();
+    const description = [
+      'Eurofins is hiring a Senior Data Engineer to build our lab data platform.',
+      '',
+      'Key responsibilities:',
+      '- Design and run batch and streaming pipelines',
+      '- Own data quality checks',
+      '',
+      'What we offer: hybrid work and a learning budget.',
+    ].join('\n');
+    const made = await request.post('/api/recruiter/jobs', {
+      headers: { Authorization: `Bearer ${login.token}` },
+      data: { title: 'Senior Data Engineer', company: 'Eurofins', country: 'India', type: 'full-time', experience: 'mid', category: 'tech',
+        salaryMin: 1800000, salaryMax: 2600000, salaryCurrency: 'INR', description, requirements: ['5+ years with Python'], skills: ['Python', 'Spark', 'SQL'] },
+    });
+    expect(made.status()).toBe(201);
+    const { job } = await made.json();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/jobs/${job.id}`);
+    await expect(page.locator('.pubjob__title')).toHaveText('Senior Data Engineer');
+    const facts = page.locator('.pubjob__fact');
+    await expect(facts.filter({ hasText: 'Job type' })).toContainText('Full-time');
+    await expect(facts.filter({ hasText: 'Experience' })).toContainText('Mid level');
+    await expect(facts.filter({ hasText: 'Salary' })).toContainText('₹18 LPA – ₹26 LPA');
+    await expect(page.locator('.pubjob__desc h3')).toHaveText(['Key responsibilities', 'What we offer']);
+    await expect(page.locator('.pubjob__desc li')).toHaveCount(2);
+    await expect(page.getByTestId('pubjob-apply')).toHaveAttribute('href', new RegExp(`/register\\?next=.*${job.id}`));
+    await expect(page.locator('.pubjob__brand .wordmark__x')).toHaveText('x');
+    await page.screenshot({ path: info.outputPath('pubjob-desktop.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath('pubjob-phone.png'), fullPage: true });
+  });
+
   test('every page title names huddlex; mentor pages are live and link to booking', async ({ request }) => {
     for (const p of PAGES) {
       const html = await (await request.get(p.path)).text();
@@ -195,7 +230,7 @@ test.describe('Public website: in the browser', () => {
     await page.getByTestId('back-home').click();
     await expect(page.locator('.hl h1')).toBeVisible();
     await page.goto('/login');
-    await page.getByRole('link', { name: 'Huddle home page' }).click();
+    await page.getByRole('link', { name: 'huddlex home page' }).click();
     await expect(page).toHaveURL(/\/$/);
   });
 

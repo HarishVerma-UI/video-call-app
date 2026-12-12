@@ -1172,7 +1172,7 @@ function AiPromptPage() {
       </div>
       <p className="aa-form__hint">
         This is how the AI CV Co-Pilot behaves: its persona, how it interviews members, the suggestion chips and how it writes bullets.
-        Changes apply to the next message in every member’s chat. Huddle’s safety and output rules are always added after it, so the CV preview, downloads and public links keep working.
+        Changes apply to the next message in every member’s chat. huddlex’s safety and output rules are always added after it, so the CV preview, downloads and public links keep working.
       </p>
       <textarea className="aa-json aa-prompt" rows={22} value={text} onChange={(e) => { setText(e.target.value); setMsg(null); }} spellCheck data-testid="ai-prompt-text" />
       <div className="aa-prompt__meta">
@@ -1309,10 +1309,10 @@ export function AdminApp({ exit }: { exit: () => void }) {
         <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Admin sections">
           <div className="aa-brand">
             <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
-            <div><div className="aa-brand__name">Huddle Admin</div><div className="aa-brand__sub">Control Center</div></div>
+            <div><div className="aa-brand__name">huddlex Admin</div><div className="aa-brand__sub">Control Center</div></div>
           </div>
           <NavGroups storeKey="huddle:admin.nav" groups={grouped} current={section} onGo={go} icon={(d) => <Ic d={d} size={18} />} />
-          <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to Huddle</button>
+          <button className="aa-exit" onClick={exit}><Ic d={ICON.back} size={16} /> Back to huddlex</button>
           <div className="aa-side__foot">
             <span className="aa-avatar">{initials(user?.name || 'A')}</span>
             <div className="aa-side__who"><strong>{user?.name}</strong><span>Super Admin</span></div>

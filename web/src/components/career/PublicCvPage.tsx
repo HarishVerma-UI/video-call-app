@@ -4,6 +4,7 @@
 import { createApi, type PublicCv } from '@vca/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE } from '../../config';
+import { HuddleLogo } from '../Brand';
 import { CV_LABELS, CvPaper, TEMPLATE_IDS, type TemplateId } from './CvPaper';
 import { downloadCsv, downloadPdf } from './CvExport';
 import { ResumePage } from './builder/Page';
@@ -59,7 +60,7 @@ export function PublicCvPage({ slug }: { slug: string }) {
   return (
     <div className="pcv">
       <div className="pcv__bar">
-        <a className="pcv__brand" href="/">Huddle <span>· Resume</span></a>
+        <a className="pcv__brand" href="/" aria-label="huddlex home page"><HuddleLogo small /><span>· Resume</span></a>
         {data && (
           <div className="pcv__btns">
             <button className="pcv__btn pcv__btn--primary" onClick={() => void pdf()} disabled={busy} data-testid="pcv-pdf">{busy ? 'Preparing…' : 'Download PDF'}</button>
@@ -81,7 +82,7 @@ export function PublicCvPage({ slug }: { slug: string }) {
           </div>
         </div>
       )}
-      {data && <p className="pcv__foot">{!data.showContact && 'Contact details are hidden by the owner. · '}Updated {new Date(data.updatedAt).toLocaleDateString()} · Made with Huddle</p>}
+      {data && <p className="pcv__foot">{!data.showContact && 'Contact details are hidden by the owner. · '}Updated {new Date(data.updatedAt).toLocaleDateString()} · Made with huddlex</p>}
     </div>
   );
 }

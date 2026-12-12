@@ -68,7 +68,7 @@ export function renderEmail({ subject, body, ctaLabel, ctaUrl, baseUrl }, r, lin
   const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif;color:#0f1b3d">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px">
-<tr><td style="padding:20px 28px;border-bottom:1px solid #e2e8f0"><a href="https://huddlex.io" style="text-decoration:none"><img src="${escapeHtml(baseUrl)}/email-logo.png" width="120" height="29" alt="huddlex" style="display:block;border:0;outline:none;height:29px;width:120px"></a></td></tr>
+<tr><td style="padding:20px 28px;border-bottom:1px solid #e2e8f0"><a href="https://huddlex.io" style="text-decoration:none"><img src="${escapeHtml(baseUrl)}/email-logo.png" width="150" height="34" alt="huddlex" style="display:block;border:0;outline:none;height:34px;width:150px"></a></td></tr>
 <tr><td style="padding:24px 28px;font-size:15px;line-height:1.6">${bodyHtml(text)}${button}</td></tr>
 <tr><td style="padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;color:#7d89a6">huddlex.io · You're receiving this because you're on a huddlex list. ${unsub}</td></tr>
 </table></td></tr></table>${pixel}</body></html>`;

@@ -231,7 +231,7 @@ function ShareJobButton({ job }: { job: Job }) {
   const ref = useRef<HTMLDivElement>(null);
   const url = `${location.origin}/jobs/${encodeURIComponent(job.id)}`;
   const title = `${job.title} at ${job.company}`;
-  const text = `${title} on Huddle`;
+  const text = `${title} on huddlex`;
 
   useEffect(() => {
     if (!open) return;
@@ -526,7 +526,7 @@ function JobDetailPage({ job, fit, allJobs, saved, onToggleSave, onBack, onApply
               <>
                 <h2>{t('jobs.salaryBenefits')}</h2>
                 {sal ? <p className="jobd__salary-big">{sal}<small>{t('jobs.perYear')}</small></p> : <p className="card__empty">{t('jobs.salaryHidden')}</p>}
-                <p className="jobd__note">Benefits are set by the employer and aren’t listed on Huddle for this role. Ask during the application if they aren’t in the description.</p>
+                <p className="jobd__note">Benefits are set by the employer and aren’t listed on huddlex for this role. Ask during the application if they aren’t in the description.</p>
               </>
             )}
           </div>
@@ -552,7 +552,7 @@ function JobDetailPage({ job, fit, allJobs, saved, onToggleSave, onBack, onApply
                 <span className="jobd__recruiter-info"><strong>{job.postedByName}</strong><em>{t('jobs.postedThisRole')}</em></span>
               </button>
             ) : (
-              <p className="jobd__hire-src">{t('jobs.listedVia')} <strong>{job.source || 'Huddle'}</strong>.</p>
+              <p className="jobd__hire-src">{t('jobs.listedVia')} <strong>{job.source || 'huddlex'}</strong>.</p>
             )}
           </div>
 
@@ -758,7 +758,7 @@ export function JobsView({ openUser, jobId, onJobChange, openCvExperts, openProf
   const noScore = useCallback((job: Job): Job => (isDirect(job) ? { ...job, matchScore: undefined, matchedSkills: undefined } : job), [isDirect]);
   const [applied, setApplied] = useState<string | null>(null);
   useEffect(() => { if (!applied) return; const t = window.setTimeout(() => setApplied(null), 6000); return () => window.clearTimeout(t); }, [applied]);
-  /** Tailor my CV: for Huddle jobs, a popup right here (edit, see what's missing, apply); other jobs open My CVs. */
+  /** Tailor my CV: for huddlex jobs, a popup right here (edit, see what's missing, apply); other jobs open My CVs. */
   const tailor = (job: Job) => {
     setDrawerJob(null);
     setApplyMode('tailor');

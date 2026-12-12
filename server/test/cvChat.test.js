@@ -95,7 +95,7 @@ test('master prompt: default is used, admins can edit / reset it, members cannot
   const initial = await api(t.base, 'GET', '/api/admin/ai/cv-prompt', null, admin.token);
   assert.equal(initial.status, 200);
   assert.equal(initial.body.isDefault, true);
-  assert.match(initial.body.prompt, /Huddle AI CV Co-Pilot/);
+  assert.match(initial.body.prompt, /huddlex AI CV Co-Pilot/);
   assert.match(initial.body.fixedRules, /NEVER invent facts/);
 
   const ask = async () => {
@@ -106,7 +106,7 @@ test('master prompt: default is used, admins can edit / reset it, members cannot
     return { system: calls[0].system, chips: r.body.suggestions };
   };
   let turn = await ask();
-  assert.match(turn.system, /Huddle AI CV Co-Pilot/);
+  assert.match(turn.system, /huddlex AI CV Co-Pilot/);
   assert.match(turn.system, /NEVER invent facts/); // fixed rules always appended
   assert.equal(turn.chips.length, 6); // 4–6 chips
 
@@ -119,12 +119,12 @@ test('master prompt: default is used, admins can edit / reset it, members cannot
   turn = await ask();
   assert.ok(turn.system.startsWith(custom));
   assert.match(turn.system, /NEVER invent facts/);
-  assert.doesNotMatch(turn.system, /Huddle AI CV Co-Pilot/);
+  assert.doesNotMatch(turn.system, /huddlex AI CV Co-Pilot/);
 
   const reset = await api(t.base, 'DELETE', '/api/admin/ai/cv-prompt', null, admin.token);
   assert.equal(reset.body.isDefault, true);
   turn = await ask();
-  assert.match(turn.system, /Huddle AI CV Co-Pilot/);
+  assert.match(turn.system, /huddlex AI CV Co-Pilot/);
 });
 
 test('long dashes from the model are replaced before members see them', async () => {

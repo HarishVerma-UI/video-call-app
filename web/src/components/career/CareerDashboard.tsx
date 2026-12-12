@@ -37,7 +37,7 @@ export function StudioStatus({ go }: { go: (s: StudioSection) => void }) {
         {meta.dirty && <em className="st-dot" title="Unsaved changes">Unsaved</em>}
       </button>
       <span className={`st-badge st-badge--${atsTone(ats.score)}`} data-testid="status-ats" title="CV strength: how well an applicant-tracking system can read and rank your CV (0 to 100)">CV strength <b>{ats.score}</b></span>
-      <span className={`st-badge st-badge--${ready ? 'good' : readiness >= 50 ? 'warn' : 'crit'}`} data-testid="status-ready" title={`Ready to apply: your profile must be ${READY_GATE}% complete with a CV file to apply to Huddle jobs`}>
+      <span className={`st-badge st-badge--${ready ? 'good' : readiness >= 50 ? 'warn' : 'crit'}`} data-testid="status-ready" title={`Ready to apply: your profile must be ${READY_GATE}% complete with a CV file to apply to huddlex jobs`}>
         Ready to apply <b>{readiness}%</b><small>/ {READY_GATE}%</small>
       </span>
     </div>

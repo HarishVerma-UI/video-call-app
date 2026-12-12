@@ -188,11 +188,11 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
       </div>
 
       {/* The Co-Pilot lives in a corner chat box: minimise, restore or maximise it. */}
-      <section className={`cp-bot cp-bot--${view}`} data-testid="cv-chat" aria-label="Huddle AI CV Co-Pilot chat">
+      <section className={`cp-bot cp-bot--${view}`} data-testid="cv-chat" aria-label="huddlex AI CV Co-Pilot chat">
         <header className="cp-bot__head" onClick={minimised ? () => setView('open') : undefined}>
           <span className="cp-bot__avatar"><BrandMark /></span>
           <div className="cp-bot__who">
-            <strong>Huddle AI CV Co-Pilot</strong>
+            <strong>huddlex AI CV Co-Pilot</strong>
             <span>{busy ? 'Writing your CV…' : minimised ? `${state.progress}% complete · tap to chat` : 'Online · your CV builds as you answer'}</span>
           </div>
           {minimised && unread > 0 && <span className="cp-bot__badge" aria-label={`${unread} new message${unread > 1 ? 's' : ''}`} data-testid="chat-unread">{unread}</span>}
@@ -243,7 +243,7 @@ function AiCvChatPage({ go }: { go: (s: StudioSection) => void }) {
 // Expert CV reviews and mock interviews are 1:1 sessions with mentors: this page
 // explains them and opens the Mentors directory to book one.
 const HELP_FEATURES: { id: string; title: string; what: string[]; icon: string }[] = [
-  { id: 'expert-review', title: 'Expert CV review', icon: ICON.expert, what: ['30 minutes, 1:1 over Huddle video', 'A mentor from your field reviews your CV with you', 'You leave with a CV ready to send'] },
+  { id: 'expert-review', title: 'Expert CV review', icon: ICON.expert, what: ['30 minutes, 1:1 over huddlex video', 'A mentor from your field reviews your CV with you', 'You leave with a CV ready to send'] },
   { id: 'mock-interview', title: 'Mock interview', icon: ICON.mic, what: ['A practice interview in the frontend, backend or AI track', 'Technical, behavioural or HR rounds', 'Feedback on what to improve'] },
 ];
 function ExpertHelpPage({ go, aiOn, openMentors }: { go: (s: StudioSection) => void; aiOn: boolean; openMentors: () => void }) {
@@ -321,7 +321,7 @@ function CareerStudio({ exit, openProfile, openMentors }: { exit: () => void; op
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   const go = useCallback((s: StudioSection) => {
-    if (s === 'sync') { openProfile(); return; } // one profile editor: Huddle's Profile page
+    if (s === 'sync') { openProfile(); return; } // one profile editor: huddlex's Profile page
     if (s === 'mock' || s === 'experts') s = 'expert';
     if (s === 'cv') s = 'builder';
     // The master CV is edited in New CV: open (or refresh) its "Master CV" document there.
@@ -362,7 +362,7 @@ function CareerStudio({ exit, openProfile, openMentors }: { exit: () => void; op
           <aside className={`aa-side${menuOpen ? ' is-open' : ''}`} aria-label="Career sections">
             <div className="aa-brand">
               <span className="aa-brand__mark"><BrandMark className="aa-brand__x" /></span>
-              <div className="cp-brand__text"><div className="aa-brand__name">Resume</div><div className="aa-brand__sub">Huddle</div></div>
+              <div className="cp-brand__text"><div className="aa-brand__name">Resume</div><div className="aa-brand__sub">huddlex</div></div>
               <button className={`cp-pin${pinned ? ' is-on' : ''}`} onClick={togglePin} aria-pressed={pinned} aria-label={pinned ? 'Unpin menu (auto-hide)' : 'Pin menu open'} title={pinned ? 'Unpin: auto-hide the menu' : 'Pin the menu open'} data-testid="menu-pin">
                 <Ic d={pinned ? 'M12 17v5|M9 3h6l-1 7 4 4H6l4-4z' : 'M3 3l18 18|M12 17v5|M9 3h6l-1 7 4 4H6l4-4z'} size={16} />
               </button>
@@ -379,7 +379,7 @@ function CareerStudio({ exit, openProfile, openMentors }: { exit: () => void; op
                 </div>
               ))}
             </nav>
-            <button className="aa-exit" onClick={exit} title="Back to Huddle"><Ic d={ICON.back} size={16} /><span>Back to Huddle</span></button>
+            <button className="aa-exit" onClick={exit} title="Back to huddlex"><Ic d={ICON.back} size={16} /><span>Back to huddlex</span></button>
             <div className="aa-side__foot">
               <span className="aa-avatar">{initials(user?.name || 'U')}</span>
               <div className="aa-side__who"><strong>{user?.name}</strong><span>Member</span></div>

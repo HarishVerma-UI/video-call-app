@@ -155,7 +155,7 @@ export function ResumeEditor({ doc, initialTab }: { doc: ResumeDoc; initialTab?:
     { id: 'pdf', group: 'Export', label: 'Download PDF', run: () => void exportAs('pdf') },
     { id: 'docx', group: 'Export', label: 'Download Word (.docx)', run: () => void exportAs('docx') },
     { id: 'md', group: 'Export', label: 'Download Markdown', run: () => void exportAs('md') },
-    { id: 'json', group: 'Export', label: 'Download JSON (Huddle)', run: () => void exportAs('json') },
+    { id: 'json', group: 'Export', label: 'Download JSON (huddlex)', run: () => void exportAs('json') },
     { id: 'jr', group: 'Export', label: 'Download JSON Resume', run: () => void exportAs('jsonresume') },
     { id: 'lib', group: 'Go to', label: 'Back to documents', run: () => nav({ v: 'library' }) },
   ];
@@ -650,7 +650,7 @@ function ExportPanel({ docId, body, exportAs, busy }: { docId: string; body: Res
     { id: 'md', label: 'Markdown', desc: 'Plain text with headings, for GitHub, Notion or a personal site.' },
     { id: 'txt', label: 'Plain text', desc: 'For pasting into application forms.' },
     { id: 'csv', label: 'CSV', desc: 'One row per entry, opens in Excel or Google Sheets.' },
-    { id: 'json', label: 'JSON (Huddle)', desc: 'Full backup including design. Import it again any time.' },
+    { id: 'json', label: 'JSON (huddlex)', desc: 'Full backup including design. Import it again any time.' },
     { id: 'jsonresume', label: 'JSON Resume', desc: 'The open jsonresume.org format, works with other tools.' },
   ];
   const save = async () => {
@@ -665,7 +665,7 @@ function ExportPanel({ docId, body, exportAs, busy }: { docId: string; body: Res
   return (
     <div className="rb-export">
       <section className="aa-card rb-card" data-testid="rb-share">
-        <h3>Use on Huddle</h3>
+        <h3>Use on huddlex</h3>
         {isMain
           ? <p className="rb-hint"><strong>This is your main CV.</strong> Edits here sync to Job match, Templates, your profile and job applications automatically.</p>
           : <p className="rb-hint">Make this resume your <strong>main CV</strong>: the one talent partners see, used for job applications and every Resume tool. Later edits keep syncing.</p>}

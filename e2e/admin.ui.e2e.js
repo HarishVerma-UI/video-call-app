@@ -37,7 +37,7 @@ test.describe('UI: Admin dashboard', () => {
       await adminNav(page, label);
     }
     // Step 3: Back to Huddle leaves the console
-    await page.getByRole('button', { name: /Back to Huddle/ }).click();
+    await page.getByRole('button', { name: /Back to huddlex/ }).click();
     await expect(page.getByTestId('rail-feed')).toBeVisible();
   });
 

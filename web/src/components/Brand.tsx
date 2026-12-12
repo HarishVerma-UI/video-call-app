@@ -1,7 +1,7 @@
 import { useId } from 'react';
 
 /**
- * The Huddle X mark: three layered strokes, a blue gradient blade crossed by a
+ * The huddlex X mark: three layered strokes, a blue gradient blade crossed by a
  * mint blade with a coral cut. Colours are fixed brand colours, so the mark
  * reads the same on light, dark and the navy splash screen.
  */
@@ -22,12 +22,17 @@ export function BrandMark({ className = 'mark', title }: { className?: string; t
   );
 }
 
-/** Mark + "huddle" wordmark (lower-case by CSS, so screen readers still say "Huddle"). */
+/** The wordmark: "huddle" in navy with a brand-gradient "x" (read aloud as "huddlex"). */
+export function Wordmark({ className = 'wordmark' }: { className?: string }) {
+  return <span className={className}>huddle<span className="wordmark__x">x</span></span>;
+}
+
+/** Mark + "huddlex" wordmark: the one logo used everywhere (app, public pages, emails). */
 export function HuddleLogo({ small = false }: { small?: boolean }) {
   return (
     <>
       <BrandMark className={small ? 'mark mark--small' : 'mark'} />
-      <span className="wordmark">Huddle</span>
+      <Wordmark />
     </>
   );
 }

@@ -118,7 +118,7 @@ test.describe('Resume studio: one CV everywhere (masterCV)', () => {
     const prof = await savedProfile(request, token);
     expect(prof.headline).toContain('Front-End');
     expect(prof.skills.length).toBeGreaterThanOrEqual(5);
-    await page.getByRole('button', { name: /Back to Huddle/ }).click({ force: true });
+    await page.getByRole('button', { name: /Back to huddlex/ }).click({ force: true });
     await page.getByTestId('rail-jobs').click();
     await expect(page.getByTestId('profile-status')).toBeVisible();
     expect(Number((await page.getByTestId('profile-status').getAttribute('aria-label'))?.match(/\d+/)?.[0])).toBeGreaterThanOrEqual(60);
@@ -140,7 +140,7 @@ test.describe('Resume studio: Templates page removed', () => {
 });
 
 test.describe('Resume studio: navigation & layout', () => {
-  test('deep links, old links, Back button, Back to Huddle', async ({ page, request }) => {
+  test('deep links, old links, Back button, Back to huddlex', async ({ page, request }) => {
     await signUpAndSignIn(page, request, 'Navigator');
     for (const [path, title] of [['/career', 'Job match'], ['/career/builder', 'My CVs'], ['/career/expert', 'Expert help']]) {
       await openStudio(page, path);
@@ -159,7 +159,7 @@ test.describe('Resume studio: navigation & layout', () => {
     await studioNav(page, 'My CVs');
     await page.goBack();
     await expect(page.locator('.aa-topbar__title')).toHaveText('Expert help');
-    await page.getByRole('button', { name: /Back to Huddle/ }).click({ force: true });
+    await page.getByRole('button', { name: /Back to huddlex/ }).click({ force: true });
     await expect(page.getByTestId('rail-feed')).toBeVisible();
   });
 
